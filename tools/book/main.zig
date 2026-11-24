@@ -275,6 +275,7 @@ fn writeHeader(w: *Writer, config: Config, title: []const u8, prefix: []const u8
         try w.writeAll("<span>← Back to book</span></a><button id=\"print-button\" type=\"button\" aria-label=\"Print / Save PDF\" title=\"Print / Save PDF\">");
         try writeToolbarIcon(w, print_icon);
         try w.writeAll("<span>Print / Save PDF</span></button>");
+        try writeFontSizeControls(w);
         try w.writeAll("</div><div id=\"zig-md-main\"><div id=\"zig-md-document\" class=\"content\"><main id=\"content\">");
     } else try w.writeAll(" class=\"zig-md-page\"><a class=\"skip-link\" href=\"#content\">Skip to content</a><div id=\"zig-md-shell\" class=\"is-centered has-toc\">");
 }
@@ -366,6 +367,7 @@ fn writeToolbar(w: *Writer, config: Config, prefix: []const u8) !void {
         try writeToolbarIcon(w, "<circle cx=\"10.5\" cy=\"10.5\" r=\"6.5\"/><path d=\"m16 16 4 4\"/>");
         try w.writeAll("<svg class=\"search-chevron\" viewBox=\"0 0 24 24\" width=\"12\" height=\"12\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"m6 9 6 6 6-6\"/></svg></button>");
     }
+    try writeFontSizeControls(w);
     if (config.print) {
         try w.print("<a class=\"toolbar-icon\" href=\"{s}print.html\" aria-label=\"Print the book\" title=\"Print the book\">", .{prefix});
         try writeToolbarIcon(w, print_icon);
@@ -379,6 +381,17 @@ fn writeToolbar(w: *Writer, config: Config, prefix: []const u8) !void {
         try w.writeAll("</a>");
     }
     try w.writeAll("</div></header>");
+}
+
+fn writeFontSizeControls(w: *Writer) !void {
+    inline for (.{
+        .{ "decrease", "Decrease font size", "" },
+        .{ "increase", "Increase font size", "<path d=\"M19 8v6\"/>" },
+    }) |control| {
+        try w.print("<button id=\"font-{s}\" class=\"toolbar-icon\" type=\"button\" aria-label=\"{s}\" title=\"{s}\" hidden>", .{ control[0], control[1], control[1] });
+        try writeToolbarIcon(w, "<path d=\"m2 19 5.5-14L13 19M4 14h7M16 11h6\"/>" ++ control[2]);
+        try w.writeAll("</button>");
+    }
 }
 
 fn writeToolbarIcon(w: *Writer, paths: []const u8) !void {

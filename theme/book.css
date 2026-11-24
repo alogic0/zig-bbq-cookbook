@@ -88,6 +88,7 @@ button:hover, select:hover {
   text-decoration: none;
 }
 .menu-bar .toolbar-icon:hover { border-color: var(--zig-md-accent); color: var(--zig-md-accent); }
+.toolbar-icon:disabled { opacity: 0.45; cursor: default; }
 .toolbar-icon svg { display: block; flex-shrink: 0; }
 #search-toggle { width: 52px; gap: 4px; }
 .search-chevron { transform: rotate(180deg); transition: transform 160ms ease; }
@@ -145,8 +146,8 @@ main { min-width: 0; }
 footer { font-size: 12px; color: var(--zig-md-muted); }
 #search-results ol { padding-left: 22px; }
 #search-results li { margin-bottom: 24px; }
-#search-results li a { font-size: 18px; font-weight: 600; }
-#search-results li p { margin-top: 6px; font-size: 14px; color: var(--zig-md-muted); }
+#search-results li a { font-size: 1.125em; font-weight: 600; }
+#search-results li p { margin-top: 6px; font-size: 0.875em; color: var(--zig-md-muted); }
 .print-controls { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 8px 12px; padding: 12px 12px calc(12px + env(safe-area-inset-bottom)); font-size: 14px; }
 .print-view #contents { margin-bottom: 3rem; }
 .print-view #contents h1 { margin-top: 0; }

@@ -13,6 +13,8 @@
     {"command": "eval", "args": ["window.scrollTo(0, document.documentElement.scrollHeight); true"]},
     {"command": "wait", "args": ["scrollY > 0 && Math.abs(document.querySelector('.menu-bar').getBoundingClientRect().bottom - innerHeight) <= 1 && document.querySelector('footer').getBoundingClientRect().bottom <= document.querySelector('.menu-bar').getBoundingClientRect().top"]},
     {"command": "eval", "args": ["window.scrollTo(0, 0); true"]},
+    {"command": "click", "args": ["#font-increase"]},
+    {"command": "wait", "args": ["getComputedStyle(document.querySelector('#content p')).fontSize === '18px' && document.documentElement.scrollWidth <= innerWidth"]},
     {"command": "wait", "args": ["document.querySelectorAll('pre code .syntax-keyword').length > 0 && document.documentElement.scrollWidth <= innerWidth"]},
     {"command": "wait", "args": ["document.querySelector('.code-block .copy-code').textContent === 'Copy full source' && !document.querySelector('pre code').textContent.includes('fn parseAndDouble')"]},
     {"command": "click", "args": ["#content .code-block:has(pre[data-language=zig]) .copy-code"]},

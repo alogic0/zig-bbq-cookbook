@@ -25,6 +25,28 @@
   });
   const mobile = matchMedia("(max-width: 680px)");
   const shell = document.querySelector("#zig-md-shell");
+  const decrease = document.querySelector("#font-decrease");
+  const increase = document.querySelector("#font-increase");
+  if (decrease && increase) {
+    const key = "zig-bbq-font-size";
+    const min = 12, max = 32, step = 2, defaultSize = 16;
+    const savedSize = Number(storage.get(key));
+    let size = savedSize >= min && savedSize <= max && savedSize % step === 0 ? savedSize : defaultSize;
+    function applySize() {
+      shell.style.setProperty("--zig-md-font-size", (size / defaultSize) + "rem");
+      decrease.disabled = size === min;
+      increase.disabled = size === max;
+    }
+    function changeSize(delta) {
+      size = Math.max(min, Math.min(max, size + delta));
+      applySize();
+      storage.set(key, String(size));
+    }
+    applySize();
+    decrease.hidden = increase.hidden = false;
+    decrease.addEventListener("click", () => changeSize(-step));
+    increase.addEventListener("click", () => changeSize(step));
+  }
   const toolbar = document.querySelector(".menu-bar, .print-controls");
   if (toolbar) {
     const syncToolbarHeight = () => html.style.setProperty("--book-toolbar-height", toolbar.getBoundingClientRect().height + "px");
