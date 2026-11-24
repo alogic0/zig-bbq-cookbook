@@ -7,7 +7,7 @@ You need to pass extra state or context to callback functions that will be invok
 Use `*anyopaque` with type-safe wrappers to carry state:
 
 ```zig
-{{#include ../../../code/03-advanced/07-functions/recipe_7_10.zig:basic_callback_state}}
+{{#include ../../../code/03-advanced/07-functions/recipe_7_10.zig:basic_callback}}
 ```
 
 ## Discussion

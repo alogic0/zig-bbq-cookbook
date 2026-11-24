@@ -32,7 +32,7 @@ The Zig BBQ Cookbook is a comprehensive, cookbook-style guide teaching Zig progr
 ## Features
 
 - **Code-First Approach**: Every code example is a fully compilable, tested `.zig` file
-- **Single Source of Truth**: All markdown documentation uses mdBook's anchor system to include code directly from tested files
+- **Single Source of Truth**: Markdown documentation uses named code anchors to include code directly from tested files
 - **Comprehensive Testing**: All 239 recipes include tests using `std.testing` with memory leak detection via `testing.allocator`
 - **Beginner to Advanced**: Progressive learning path from bootcamp basics to advanced metaprogramming
 - **Tested Against Zig 0.15.2**: All code is written for and tested against Zig v0.15.2 (November 2025)
@@ -53,51 +53,88 @@ The Zig BBQ Cookbook is a comprehensive, cookbook-style guide teaching Zig progr
 
 ### Requirements
 
-- **Zig 0.15.2** - [Download](https://ziglang.org/download/)
-- **mdBook** (for building docs) - [Install instructions](https://rust-lang.github.io/mdBook/guide/installation.html)
+- **Zig 0.17.0** for the documentation builder, preview server and checks.
+- **Zig 0.15.2** for the cookbook's recipe code.
+
+The wrapper selects the required compiler from `~/.zig/<version>/files/zig`,
+then checks `zig` on PATH. Set `ZIG_EXE` to select a compiler explicitly.
+The first documentation build downloads pinned Zig packages; later builds use
+the package cache.
+
+The builder, preview server, link checker and test runners are implemented in Zig.
 
 ### Running Tests
 
-Test all recipes to verify everything compiles and works:
+Run the existing recipe suite (foundation examples and the optional ICU recipe):
 
-```bash
-# Test all recipes
-zig build test
+~~~bash
+./build.sh test
 
-# Test a specific recipe
+# With Zig 0.15.2 selected, test another recipe directly:
 zig test code/02-core/01-data-structures/recipe_1_1.zig
-```
+~~~
 
 ### Building the Documentation
 
-```bash
-# Install mdBook (one-time setup)
-cargo install mdbook
+~~~bash
+# Build all pages into book/
+./build.sh book
 
-# Build the static site
-mdbook build
+# Test parsing, includes and link handling
+./build.sh test-book
 
-# Serve with live reload during development
-mdbook serve
+# Check generated pages, local links, fragments and search
+./build.sh check
 
-# Clean build artifacts
-mdbook clean
-```
+# Serve at http://127.0.0.1:3000 with rebuilds and live reload
+./build.sh serve
+~~~
 
-The site will be built from:
-- `src/` - Markdown recipe files
-- `code/` - Compilable Zig test files
-- `book.toml` - mdBook configuration
-- `theme/` - Custom syntax highlighting
+The native generator uses the rendering core from
+[zig-markdown-viewer](https://github.com/alogic0/zig-markdown-viewer), with its
+Markdown parser and syntax highlighters. It preserves the book's mdBook
+Rust/Navy colors and bundled fonts. Rust, Cargo and mdBook are no longer
+required to build the documentation.
 
-Built output appears in `book/` directory.
+Inputs remain `src/SUMMARY.md`, Markdown under `src/`, anchored code
+under `code/`, `book.toml`, `theme/` and `assets/`.
+Pages outside SUMMARY are also rendered and searchable. Relative links and
+heading fragments work on GitHub Pages and when opening `book/index.html`
+directly. The site includes collapsible navigation, previous/next links, theme
+selection, native syntax highlighting, code copying, line numbers, full-text
+search and a combined print view.
+
+A failed render leaves the previous output intact. Successful builds replace
+the generated directory, removing stale pages.
+See [the builder notes](tools/book/README.md) for supported inputs and source
+provenance.
+
+### Checks with local Zig tools
+
+With the relevant projects built under `~/prog`:
+
+~~~bash
+# Use zigrep, jqz and zig-file-audit to check the generated output:
+./build.sh check-tools
+
+# With ./build.sh serve running, exercise the book using zig-cdp:
+./build.sh check-browser
+~~~
+
+Browser checks cover desktop and mobile navigation, search, theme persistence,
+code copying, and print anchors. Reports and screenshots are saved beneath
+`.zig-cache/`. `BOOK_TOOLS_ROOT` can replace `~/prog`; individual
+overrides are `ZIGREP_EXE`, `JQZ_EXE`, `ZIG_FILE_AUDIT_EXE` and
+`ZIG_CDP_EXE`. These tools are optional development checks.
 
 ## Project Structure
 
 ```
 zig-bbq-cookbook/
-├── book.toml                    # mdBook configuration
-├── build.zig                    # Zig build configuration (for testing)
+├── book.toml                    # Book metadata and rendering options
+├── build.sh                     # Book builds, preview and verification
+├── build.zig                    # Zig 0.15.2 recipe tests
+├── tools/book/                  # Zig 0.17 documentation generator
 ├── build.zig.zon                # Package manifest
 ├── src/                         # Markdown recipes (documentation)
 │   ├── SUMMARY.md              # Table of contents
@@ -114,7 +151,7 @@ zig-bbq-cookbook/
 │   ├── 03-advanced/            # Advanced topics code
 │   ├── 04-specialized/         # Specialized topics code
 │   └── 05-zig-paradigms/       # Zig paradigms code
-├── theme/                       # Custom mdBook theme (syntax highlighting)
+├── theme/                       # Preserved theme, fonts and browser controls
 ├── assets/                      # Images and static assets
 └── book/                        # Built documentation (generated)
 ```
@@ -143,7 +180,7 @@ How it works, Zig-specific considerations, and best practices.
 Links to related recipes.
 ```
 
-All code examples are pulled directly from tested `.zig` files in the `code/` directory using mdBook's anchor system.
+All code examples are pulled directly from tested `.zig` files in the `code/` directory using the native builder's include expansion.
 
 ## Contributing
 
@@ -154,7 +191,7 @@ Contributions are welcome! When adding recipes:
 3. **Write tests** - Use `std.testing` and `testing.allocator` to catch memory leaks
 4. **Test thoroughly** - Run `zig test` to ensure code compiles and passes
 5. **Write markdown** - Create `.md` file in `src/` using `{{#include}}` directives
-6. **Verify build** - Run `mdbook build` to ensure documentation renders correctly
+6. **Verify build** - Run `./build.sh book` to ensure documentation renders correctly
 
 ## Book Structure
 
@@ -213,7 +250,9 @@ MIT License - see [LICENSE](LICENSE) for details.
 ## Acknowledgments
 
 Built with:
-- [mdBook](https://rust-lang.github.io/mdBook/) - Documentation generator
+- [zig-markdown-viewer](https://github.com/alogic0/zig-markdown-viewer) - Native rendering and highlighting
+- [zig-html-tokenizer](https://github.com/alogic0/zig-html-tokenizer) - HTML attributes and search text
+- [mdBook](https://github.com/rust-lang/mdBook/tree/v0.4.36/src/theme) - Original colors, content styles and fonts
 - [Zig](https://ziglang.org/) - The Zig programming language
 
 Inspired by:

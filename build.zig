@@ -21,10 +21,9 @@ pub fn build(b: *std.Build) void {
         std.log.warn("ICU library not found - skipping recipe 2.14 tests. Install ICU to test Unicode normalization.", .{});
     }
 
-    // Note: To build and serve the website, install Zine separately:
-    //   zig fetch --save git+https://github.com/kristoff-it/zine
-    //   zine         # Start dev server
-    //   zine build   # Build static site
+    // The documentation renderer uses Zig 0.17 independently of these 0.15.2 recipes.
+    const book = b.addSystemCommand(&.{ "./build.sh", "book" });
+    b.step("book", "Build the book with the native Zig Markdown renderer").dependOn(&book.step);
 }
 
 fn addTest(

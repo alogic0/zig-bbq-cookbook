@@ -7,7 +7,7 @@ You need to return multiple values from a function without creating a complex da
 Use anonymous structs (tuples) for simple multiple return values:
 
 ```zig
-{{#include ../../../code/03-advanced/07-functions/recipe_7_4.zig:tuple_return}}
+{{#include ../../../code/03-advanced/07-functions/recipe_7_4.zig:basic_multiple_returns}}
 ```
 
 ## Discussion

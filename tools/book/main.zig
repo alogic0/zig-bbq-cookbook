@@ -1,0 +1,338 @@
+const std = @import("std");
+const renderer = @import("renderer");
+const core = @import("core.zig");
+const Writer = core.Writer;
+const Page = core.Page;
+const Config = core.Config;
+const Allocator = std.mem.Allocator;
+
+pub const std_options: std.Options = .{ .log_level = .info };
+
+pub fn main(init: std.process.Init) void {
+    run(init) catch |err| {
+        std.log.err("book build failed: {s}", .{@errorName(err)});
+        std.process.exit(1);
+    };
+}
+
+fn run(init: std.process.Init) !void {
+    const a = init.arena.allocator();
+    const args = try init.minimal.args.toSlice(a);
+    if (args.len < 3) return error.ExpectedCommandAndRepositoryPath;
+    const root = try std.Io.Dir.cwd().openDir(init.io, args[2], .{});
+    defer root.close(init.io);
+    if (std.mem.eql(u8, args[1], "book")) {
+        return buildBook(init.gpa, init.io, root);
+    } else if (std.mem.eql(u8, args[1], "check")) {
+        return @import("check.zig").run(init.gpa, init.io, root);
+    } else if (std.mem.eql(u8, args[1], "serve")) {
+        return @import("serve.zig").run(init.gpa, init.io, root, args[3..], buildBook);
+    } else if (std.mem.eql(u8, args[1], "check-tools") or std.mem.eql(u8, args[1], "check-browser")) {
+        return @import("tooling.zig").run(init, args[1], args[2], args[3..]);
+    }
+    return error.UnknownCommand;
+}
+
+pub fn buildBook(gpa: Allocator, io: std.Io, root: std.Io.Dir) !void {
+    var build_arena: std.heap.ArenaAllocator = .init(gpa);
+    defer build_arena.deinit();
+    const init = .{ .gpa = gpa, .io = io };
+    const a = build_arena.allocator();
+    const config = try Config.parse(a, try root.readFileAlloc(init.io, "book.toml", a, .limited(1024 * 1024)));
+    const summary_path = try std.fmt.allocPrint(a, "{s}/SUMMARY.md", .{config.src});
+    const summary_source = try root.readFileAlloc(init.io, summary_path, a, .limited(1024 * 1024));
+    const summary = try core.parseSummary(a, summary_source);
+    var pages: std.ArrayList(Page) = .empty;
+    var paths: std.StringHashMap(void) = .init(a);
+    for (summary) |entry| if (entry.path) |path| {
+        try pages.append(a, .{ .title = entry.title, .path = path, .url = try core.pageUrl(a, path) });
+        try paths.put(path, {});
+    };
+    const navigation_count = pages.items.len;
+    const source_dir = try root.openDir(init.io, config.src, .{ .iterate = true });
+    defer source_dir.close(init.io);
+    var walker = try source_dir.walk(a);
+    defer walker.deinit();
+    var extra: std.ArrayList([]const u8) = .empty;
+    while (try walker.next(init.io)) |entry| {
+        if (entry.kind != .file or !std.mem.endsWith(u8, entry.path, ".md") or
+            std.mem.eql(u8, entry.path, "SUMMARY.md") or paths.contains(entry.path)) continue;
+        try extra.append(a, try a.dupe(u8, entry.path));
+    }
+    std.mem.sort([]const u8, extra.items, {}, lessThan);
+    for (extra.items) |path| {
+        const source = try source_dir.readFileAlloc(init.io, path, a, .limited(16 * 1024 * 1024));
+        var lines = std.mem.splitScalar(u8, source, '\n');
+        var title = std.Io.Dir.path.stem(path);
+        while (lines.next()) |line| {
+            if (std.mem.startsWith(u8, line, "# ")) {
+                title = core.trim(line[2..]);
+                break;
+            }
+        }
+        try pages.append(a, .{ .title = title, .path = path, .url = try core.pageUrl(a, path) });
+    }
+    var urls: std.StringHashMap(void) = .init(a);
+    for (pages.items) |page| {
+        const gop = try urls.getOrPut(page.url);
+        if (gop.found_existing or std.mem.eql(u8, page.url, "print.html")) {
+            core.reportError("duplicate output URL: {s}", .{page.url});
+            return error.OutputCollision;
+        }
+    }
+    // Errors during generation leave the previous book usable.
+    const stage = try std.fmt.allocPrint(a, "{s}.building", .{config.output});
+    const backup = try std.fmt.allocPrint(a, "{s}.previous", .{config.output});
+    if (std.Io.Dir.path.dirname(stage)) |parent| try root.createDirPath(init.io, parent);
+    root.createDir(init.io, stage, .default_dir) catch |err| {
+        core.reportError("cannot create staging directory {s}: {s}", .{ stage, @errorName(err) });
+        return err;
+    };
+    defer root.deleteTree(init.io, stage) catch {};
+    const output = try root.openDir(init.io, stage, .{});
+    defer output.close(init.io);
+    try copyTree(a, init.io, root, "theme/mdbook", output, "theme/mdbook");
+    try copyTree(a, init.io, root, "assets", output, "assets");
+    try copyTree(a, init.io, root, "code", output, "code");
+    try copySourceAssets(a, init.io, source_dir, output);
+    try root.copyFile("theme/book.css", output, "theme/book.css", init.io, .{ .make_path = true });
+    try root.copyFile("theme/book.js", output, "theme/book.js", init.io, .{ .make_path = true });
+    try root.copyFile("tools/book/vendor/viewer/LICENSE", output, "licenses/zig-markdown-viewer.txt", init.io, .{ .make_path = true });
+    const SearchPage = struct { title: []const u8, url: []const u8, text: []const u8 };
+    var search: std.ArrayList(SearchPage) = .empty;
+    var print: Writer.Allocating = .init(init.gpa);
+    defer print.deinit();
+    if (config.print) try writeHeader(&print.writer, config, "Print the book", "", true);
+    for (pages.items, 0..) |page, i| {
+        var arena: std.heap.ArenaAllocator = .init(init.gpa);
+        defer arena.deinit();
+        const pa = arena.allocator();
+        const path = try std.fmt.allocPrint(pa, "{s}/{s}", .{ config.src, page.path });
+        const source = root.readFileAlloc(init.io, path, pa, .limited(16 * 1024 * 1024)) catch |err| {
+            core.reportError("{s}: {s}", .{ path, @errorName(err) });
+            return err;
+        };
+        const expanded = try core.expandIncludes(pa, init.io, root, path, source, 0);
+        const fragment = renderer.renderAllocOptions(pa, expanded, .{ .safe_urls = true }) catch |err| {
+            core.reportError("{s}: render failed: {s}", .{ path, @errorName(err) });
+            return err;
+        };
+        const content = try core.rewriteHtml(pa, fragment, i, pages.items, false);
+        const prefix = try core.rootPrefix(pa, page.url);
+        var html: Writer.Allocating = .init(pa);
+        try writeHeader(&html.writer, config, page.title, prefix, false);
+        try writeSidebar(&html.writer, config, summary, page.path, prefix, pa);
+        try writeToolbar(&html.writer, config, prefix);
+        try html.writer.writeAll("<div class=\"content\"><main id=\"content\" tabindex=\"-1\">");
+        if (!std.mem.startsWith(u8, core.trim(expanded), "# ")) {
+            try html.writer.writeAll("<h1>");
+            try core.escape(&html.writer, page.title);
+            try html.writer.writeAll("</h1>");
+        }
+        try html.writer.writeAll(content);
+        try html.writer.writeAll("</main>");
+        if (config.search) try html.writer.writeAll("<section id=\"search-results\" hidden aria-live=\"polite\"><h1>Search results</h1><p id=\"search-status\"></p><ol></ol></section>");
+        try html.writer.writeAll("<nav class=\"page-navigation\" aria-label=\"Page navigation\">");
+        if (i > 0 and i < navigation_count) try writePageLink(&html.writer, pages.items[i - 1], prefix, "prev", "← ");
+        if (i + 1 < navigation_count) try writePageLink(&html.writer, pages.items[i + 1], prefix, "next", "Next: ");
+        try html.writer.writeAll("</nav><footer>");
+        if (config.edit_url.len > 0) {
+            const edit = try std.mem.replaceOwned(u8, pa, config.edit_url, "{path}", page.path);
+            try html.writer.writeAll("<a href=\"");
+            try core.escape(&html.writer, edit);
+            try html.writer.writeAll("\">Edit this page</a>");
+        }
+        try html.writer.writeAll("</footer></div></div></body></html>\n");
+        try writeFile(init.io, output, page.url, html.written());
+        if (config.search) try search.append(a, .{
+            .title = page.title,
+            .url = page.url,
+            .text = try core.plainText(a, fragment),
+        });
+        if (config.print) {
+            try print.writer.print("<article class=\"print-chapter\" id=\"p{d}\">", .{i});
+            if (!std.mem.startsWith(u8, core.trim(expanded), "# ")) {
+                try print.writer.writeAll("<h1>");
+                try core.escape(&print.writer, page.title);
+                try print.writer.writeAll("</h1>");
+            }
+            try print.writer.writeAll(try core.rewriteHtml(pa, fragment, i, pages.items, true));
+            try print.writer.writeAll("</article>\n");
+        }
+    }
+    if (urls.contains("index.html") and !urls.contains("README.html"))
+        try output.copyFile("index.html", output, "README.html", init.io, .{});
+    if (!urls.contains("index.html")) {
+        var redirect: Writer.Allocating = .init(a);
+        try redirect.writer.writeAll("<!doctype html><meta charset=\"utf-8\"><meta http-equiv=\"refresh\" content=\"0;url=");
+        try core.escape(&redirect.writer, pages.items[0].url);
+        try redirect.writer.writeAll("\"><a href=\"");
+        try core.escape(&redirect.writer, pages.items[0].url);
+        try redirect.writer.writeAll("\">Open the book</a>");
+        try writeFile(init.io, output, "index.html", redirect.written());
+    }
+    if (config.search) {
+        const json = try std.json.Stringify.valueAlloc(a, .{ .limit = config.search_limit, .teaserWords = config.teaser_words, .pages = search.items }, .{});
+        try writeFile(init.io, output, "search-index.json", json);
+        try writeFile(init.io, output, "search-index.js", try std.fmt.allocPrint(a, "window.BOOK_SEARCH = {s};\n", .{json}));
+    }
+    if (config.print) {
+        try print.writer.writeAll("</main></div></body></html>\n");
+        try writeFile(init.io, output, "print.html", print.written());
+    }
+    try writeFile(init.io, output, ".nojekyll", "");
+    try writeFile(init.io, output, "build-info.json", try std.json.Stringify.valueAlloc(a, .{
+        .generator = "zig-bbq-book",
+        .zig_version = @import("builtin").zig_version_string,
+        .renderer_revision = "c9316c1f7a4ade9466634de01d93984f41755e31",
+        .page_count = pages.items.len,
+        .navigation_count = navigation_count,
+        .pages = pages.items,
+    }, .{}));
+    try writeFile(init.io, output, ".zig-bbq-book", "Generated by tools/book. Safe to rebuild.\n");
+    // Only replace an output we recognize, including a previous mdBook build.
+    var existing = false;
+    if (root.openDir(init.io, config.output, .{})) |old| {
+        defer old.close(init.io);
+        if (old.access(init.io, ".zig-bbq-book", .{})) |_| {} else |_| {
+            old.access(init.io, "book.js", .{}) catch return error.UnrecognizedOutputDirectory;
+            try old.access(init.io, "index.html", .{});
+        }
+        existing = true;
+    } else |err| if (err != error.FileNotFound) return err;
+    if (existing) try root.renamePreserve(config.output, root, backup, init.io);
+    root.rename(stage, root, config.output, init.io) catch |err| {
+        if (existing) root.rename(backup, root, config.output, init.io) catch {};
+        return err;
+    };
+    if (existing) try root.deleteTree(init.io, backup);
+    var message: [256]u8 = undefined;
+    const text = try std.fmt.bufPrint(&message, "Built {d} pages ({d} in SUMMARY) -> {s}/\n", .{ pages.items.len, navigation_count, config.output });
+    if (!@import("builtin").is_test) try std.Io.File.stdout().writeStreamingAll(init.io, text);
+}
+
+fn lessThan(_: void, lhs: []const u8, rhs: []const u8) bool {
+    return std.mem.lessThan(u8, lhs, rhs);
+}
+
+fn writeFile(io: std.Io, dir: std.Io.Dir, path: []const u8, content: []const u8) !void {
+    if (std.Io.Dir.path.dirname(path)) |parent| try dir.createDirPath(io, parent);
+    try dir.writeFile(io, .{ .sub_path = path, .data = content });
+}
+
+fn copyTree(a: Allocator, io: std.Io, root: std.Io.Dir, path: []const u8, output: std.Io.Dir, dest: []const u8) !void {
+    const dir = try root.openDir(io, path, .{ .iterate = true });
+    defer dir.close(io);
+    var walker = try dir.walk(a);
+    defer walker.deinit();
+    while (try walker.next(io)) |entry| {
+        if (entry.kind != .file) continue;
+        const target = try std.fmt.allocPrint(a, "{s}/{s}", .{ dest, entry.path });
+        defer a.free(target);
+        try dir.copyFile(entry.path, output, target, io, .{ .make_path = true });
+    }
+}
+
+fn copySourceAssets(a: Allocator, io: std.Io, source: std.Io.Dir, output: std.Io.Dir) !void {
+    var walker = try source.walk(a);
+    defer walker.deinit();
+    while (try walker.next(io)) |entry| {
+        if (entry.kind != .file or std.mem.endsWith(u8, entry.path, ".md")) continue;
+        try source.copyFile(entry.path, output, entry.path, io, .{ .make_path = true });
+    }
+}
+
+fn writeHeader(w: *Writer, config: Config, title: []const u8, prefix: []const u8, print: bool) !void {
+    try w.writeAll("<!doctype html>\n<html lang=\"");
+    try core.escape(w, config.language);
+    try w.print("\" class=\"{s}\" data-default-theme=\"{s}\" data-dark-theme=\"{s}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>", .{ config.theme, config.theme, config.dark_theme });
+    try core.escape(w, title);
+    try w.writeAll(" - ");
+    try core.escape(w, config.title);
+    try w.writeAll("</title><meta name=\"description\" content=\"");
+    try core.escape(w, config.description);
+    try w.writeAll("\">");
+    inline for (.{ "theme/mdbook/fonts/fonts.css", "theme/mdbook/css/general.css", "theme/book.css" }) |css| {
+        try w.print("<link rel=\"stylesheet\" href=\"{s}{s}\">", .{ prefix, css });
+    }
+    try w.print("<link rel=\"icon\" href=\"{s}assets/zero_bbq_logo_500px.png\"><script src=\"{s}theme/book.js\" defer></script></head>", .{ prefix, prefix });
+    try w.print("<body data-root=\"{s}\" data-copy=\"{}\" data-line-numbers=\"{}\"", .{ prefix, config.copy, config.line_numbers });
+    if (print) {
+        try w.writeAll(" class=\"print-view\"><div class=\"print-controls\"><a href=\"index.html\">← Back to book</a><button id=\"print-button\" type=\"button\">Print / Save PDF</button></div><div class=\"content\"><main id=\"content\">");
+    } else try w.writeAll("><a class=\"skip-link\" href=\"#content\">Skip to content</a>");
+}
+
+fn writeSidebar(w: *Writer, config: Config, entries: []const core.Entry, current: []const u8, prefix: []const u8, a: Allocator) !void {
+    try w.writeAll("<nav id=\"sidebar\" class=\"sidebar\" aria-label=\"Table of contents\"><a class=\"book-title\" href=\"");
+    try w.print("{s}index.html\">", .{prefix});
+    try core.escape(w, config.title);
+    try w.writeAll("</a><div class=\"chapter\">");
+    var levels: std.ArrayList(usize) = .empty;
+    defer levels.deinit(a);
+    for (entries) |entry| {
+        if (entry.path) |path| {
+            const url = try core.pageUrl(a, path);
+            try w.print("<a href=\"{s}", .{prefix});
+            try core.escape(w, url);
+            try w.writeAll("\"");
+            if (std.mem.eql(u8, current, path)) try w.writeAll(" class=\"active\" aria-current=\"page\"");
+            try w.writeAll(">");
+            try core.escape(w, entry.title);
+            try w.writeAll("</a>\n");
+        } else {
+            while (levels.items.len > 0 and levels.items[levels.items.len - 1] >= entry.level) {
+                _ = levels.pop();
+                try w.writeAll("</div></details>");
+            }
+            try levels.append(a, entry.level);
+            try w.writeAll("<details open><summary>");
+            try core.escape(w, entry.title);
+            try w.writeAll("</summary><div class=\"chapter-group\">");
+        }
+    }
+    for (levels.items) |_| try w.writeAll("</div></details>");
+    try w.writeAll("</div></nav><button id=\"sidebar-backdrop\" aria-label=\"Close table of contents\" hidden></button><div class=\"page-wrapper\">");
+}
+
+fn writeToolbar(w: *Writer, config: Config, prefix: []const u8) !void {
+    try w.writeAll("<header class=\"menu-bar\"><button id=\"sidebar-toggle\" aria-label=\"Toggle table of contents\" aria-controls=\"sidebar\" aria-expanded=\"true\">☰</button><label class=\"theme-label\">Theme <select id=\"theme-select\" aria-label=\"Theme\">");
+    inline for (.{ "rust", "navy", "light", "coal", "ayu" }) |theme| {
+        try w.print("<option value=\"{s}\"{s}>{s}</option>", .{ theme, if (std.mem.eql(u8, theme, config.theme)) " selected" else "", theme });
+    }
+    try w.writeAll("</select></label>");
+    if (config.search) try w.writeAll("<form id=\"search-form\" role=\"search\"><label class=\"sr-only\" for=\"search-input\">Search the book</label><input id=\"search-input\" type=\"search\" placeholder=\"Search the book…\" autocomplete=\"off\"><button type=\"submit\">Search</button></form>");
+    if (config.print) try w.print("<a href=\"{s}print.html\" aria-label=\"Print the book\">Print</a>", .{prefix});
+    if (config.repository.len > 0) {
+        try w.writeAll("<a href=\"");
+        try core.escape(w, config.repository);
+        try w.writeAll("\">GitHub</a>");
+    }
+    try w.writeAll("</header>");
+}
+
+fn writePageLink(w: *Writer, page: Page, prefix: []const u8, rel: []const u8, label: []const u8) !void {
+    try w.print("<a rel=\"{s}\" href=\"{s}", .{ rel, prefix });
+    try core.escape(w, page.url);
+    try w.writeAll("\">");
+    try w.writeAll(label);
+    try core.escape(w, page.title);
+    try w.writeAll("</a>");
+}
+
+test {
+    _ = core;
+    _ = @import("check.zig");
+    _ = @import("serve.zig");
+}
+
+test "failed includes preserve the previous book and allow recovery" {
+    try @import("integration.zig").failureRecovery(buildBook);
+}
+
+test "successful publication removes stale unlisted pages" {
+    try @import("integration.zig").stalePages(buildBook);
+}
+
+test "publication preserves an unrecognized output directory" {
+    try @import("integration.zig").foreignOutput(buildBook);
+}

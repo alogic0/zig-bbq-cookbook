@@ -29,7 +29,7 @@ recipe_10_5/
 Users import only the namespace aggregator:
 
 ```zig
-{{#include ../../../code/03-advanced/10-modules-build-system/recipe_10_5.zig:namespace_imports}}
+{{#include ../../../code/03-advanced/10-modules-build-system/recipe_10_5.zig:import_namespace}}
 ```
 
 All features are accessible through this single import.

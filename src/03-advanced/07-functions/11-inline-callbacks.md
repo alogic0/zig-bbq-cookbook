@@ -7,7 +7,7 @@ You want to use callbacks for flexibility but need to eliminate the function cal
 Use `inline` keyword and `comptime` to eliminate callback overhead:
 
 ```zig
-{{#include ../../../code/03-advanced/07-functions/recipe_7_11.zig:basic_inline_callback}}
+{{#include ../../../code/03-advanced/07-functions/recipe_7_11.zig:inline_callback}}
 ```
 
 ## Discussion

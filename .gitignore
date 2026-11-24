@@ -3,8 +3,11 @@ zig-out/
 zig-cache/
 .zig-cache/
 
-# mdBook output
-book/
+# Generated book and build staging directories
+/book/
+/book.building/
+/book.previous/
+zig-pkg/
 
 # Old content directory (migrated to src/)
 content/

@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "steps": [
+    {"command": "wait", "args": ["document.querySelector('#search-input') !== null"]},
+    {"command": "select", "args": ["#theme-select", "navy"]},
+    {"command": "wait", "args": ["document.documentElement.classList.contains('navy')"]},
+    {"command": "reload"},
+    {"command": "wait", "args": ["document.querySelector('#theme-select').value === 'navy'"]},
+    {"command": "select", "args": ["#theme-select", "rust"]},
+    {"command": "fill", "args": ["#search-input", "ArrayList"]},
+    {"command": "wait", "args": ["document.querySelectorAll('#search-results li').length > 0 && document.querySelector('#content').hidden"]},
+    {"command": "click", "args": ["#search-results li:first-child a"]},
+    {"command": "wait", "args": ["document.querySelectorAll('pre code .syntax-keyword').length > 0 && document.querySelectorAll('.line-numbers').length > 0"]},
+    {"command": "click", "args": [".code-block:first-of-type .copy-code"]},
+    {"command": "wait", "args": ["[...document.querySelectorAll('.copy-code')].some(b=>b.textContent==='Copied')"]},
+    {"command": "fill", "args": ["#search-input", "zznonexistentbooktermzz"]},
+    {"command": "wait", "args": ["document.querySelector('#search-status').textContent === '0 matching pages'"]},
+    {"command": "press", "args": ["Escape"]},
+    {"command": "wait", "args": ["!document.querySelector('#content').hidden && document.querySelector('#search-results').hidden"]},
+    {"command": "wait", "args": ["document.documentElement.scrollWidth <= window.innerWidth"]}
+  ]
+}

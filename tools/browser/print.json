@@ -1,0 +1,7 @@
+{
+  "version": 1,
+  "steps": [
+    {"command": "click", "args": [".menu-bar a[aria-label='Print the book']"]},
+    {"command": "wait", "args": ["location.pathname.endsWith('/print.html') && document.readyState === 'complete' && document.querySelectorAll('article.print-chapter').length > 200 && new Set([...document.querySelectorAll('[id]')].map(e=>e.id)).size === document.querySelectorAll('[id]').length"]}
+  ]
+}

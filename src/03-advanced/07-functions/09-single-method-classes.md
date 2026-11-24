@@ -7,7 +7,7 @@ You have a "class" with a single method and want a simpler, more idiomatic Zig a
 Use function pointers with context instead of classes:
 
 ```zig
-{{#include ../../../code/03-advanced/07-functions/recipe_7_9.zig:basic_single_method}}
+{{#include ../../../code/03-advanced/07-functions/recipe_7_9.zig:basic_pattern}}
 ```
 
 ## Discussion

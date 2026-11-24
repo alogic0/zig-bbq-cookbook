@@ -1,0 +1,37 @@
+.{
+    .name = .zig_bbq_book,
+    .version = "0.1.0",
+    .fingerprint = 0x1e9a96b0e9509abc,
+    .minimum_zig_version = "0.17.0",
+    .dependencies = .{
+        .markdown_parser = .{
+            .url = "git+https://github.com/alogic0/zig-markdown-parser.git#f1c34b5348d080a577d4e3317afcce95a97b805d",
+            .hash = "zig_markdown_parser-0.2.0-Hjn7-EaYAgAspbYQFbOgofwSB1ECRmqFj2E5hn3PHXEQ",
+        },
+        .math_typesetter = .{
+            .url = "git+https://github.com/alogic0/zig-math-typesetter.git#d0f0f1b4be23008c21e0606211535a225a109c19",
+            .hash = "zig_math_typesetter-0.4.0-sPTkik4xGgAOiNaQyhDbOhlueHrJXgZ6u-vLijgNVaVV",
+        },
+        .native_syntax = .{
+            .url = "git+https://github.com/alogic0/zig-native-syntax.git#611aa9522aa16e86b27ce19f1c90feae0c1844f9",
+            .hash = "zig_native_syntax-0.1.0-rNAusbE2FwALiaGP3FqhXxJIpXqTu5hpAPySbSBnes0I",
+        },
+        .mermaid_viewer = .{
+            .url = "git+https://github.com/alogic0/zig-mermaid-viewer.git#efd60fa8e47c7d4900f4dae839f8f8e34302d317",
+            .hash = "zig_mermaid-0.9.1-sAKmomhAAwAVotN5WyvFZjCwHZzCvP-KiLwk3hPp9BZ5",
+        },
+        .regex = .{
+            .url = "git+https://github.com/alogic0/zig-regex.git#b9cff7ce90e17449ce388dca67dfaf177a88e23f",
+            .hash = "regex-0.1.0-ez7ct3GiDgDs4FXspHuL00_WQJjgTuxRJZJdKAZfwR94",
+        },
+        .html_tokenizer = .{
+            .url = "git+https://github.com/alogic0/zig-html-tokenizer.git#a5cfa335a3066bdfa2224618c7b3c539584cf5af",
+            .hash = "zig_html_tokenizer-0.1.0-e-neHvEmCQCvfIl0dQ8tee99oL1LvdDnq3LEQU5a5mSG",
+        },
+        .process = .{
+            .url = "git+https://github.com/alogic0/zig-process.git#e9fcfccecc84f44a362b12de1bee78258b1e811f",
+            .hash = "process-0.6.1-BnTYqMjtAgBVigoM1rPejjGnCcLGv25lTJpl9MH9pLzf",
+        },
+    },
+    .paths = .{ "build.zig", "build.zig.zon", "main.zig", "core.zig", "check.zig", "serve.zig", "tooling.zig", "integration.zig", "README.md", "vendor" },
+}
