@@ -39,11 +39,11 @@ pub fn generateDocs(comptime T: type) []const u8 {
     comptime var doc: []const u8 = "Parameters:\n";
     const metadata = T.metadata;
 
-    inline for (type_info.@"struct".fields) |field| {
-        if (@hasField(@TypeOf(metadata), field.name)) {
-            const field_meta = @field(metadata, field.name);
+    inline for (0..type_info.@"struct".field_names.len) |field_index| {
+        if (@hasField(@TypeOf(metadata), type_info.@"struct".field_names[field_index])) {
+            const field_meta = @field(metadata, type_info.@"struct".field_names[field_index]);
 
-            doc = doc ++ "  " ++ field.name ++ ": " ++ @typeName(field.type);
+            doc = doc ++ "  " ++ type_info.@"struct".field_names[field_index] ++ ": " ++ @typeName(type_info.@"struct".field_types[field_index]);
 
             if (@hasField(@TypeOf(field_meta), "description")) {
                 doc = doc ++ " - " ++ field_meta.description;
@@ -99,31 +99,18 @@ pub fn ApiFunction(comptime params: anytype) type {
             const args_info = @typeInfo(ArgsType);
 
             // Check required parameters
-            inline for (@typeInfo(@TypeOf(params)).@"struct".fields) |param_field| {
-                const param_info = @field(params, param_field.name);
+            inline for (0..@typeInfo(@TypeOf(params)).@"struct".field_names.len) |param_field_index| {
+                const param_info = @field(params, @typeInfo(@TypeOf(params)).@"struct".field_names[param_field_index]);
 
                 if (param_info.tag == .required) {
-                    if (!@hasField(ArgsType, param_field.name)) {
-                        @compileError("Missing required parameter: " ++ param_field.name);
-                    }
-                }
-            }
-
-            // Warn about deprecated parameters
-            if (args_info == .@"struct") {
-                inline for (args_info.@"struct".fields) |arg_field| {
-                    inline for (@typeInfo(@TypeOf(params)).@"struct".fields) |param_field| {
-                        if (std.mem.eql(u8, arg_field.name, param_field.name)) {
-                            const param_info = @field(params, param_field.name);
-                            if (param_info.tag == .deprecated) {
-                                @compileLog("Warning: parameter '" ++ param_field.name ++ "' is deprecated");
-                            }
-                        }
+                    if (!@hasField(ArgsType, @typeInfo(@TypeOf(params)).@"struct".field_names[param_field_index])) {
+                        @compileError("Missing required parameter: " ++ @typeInfo(@TypeOf(params)).@"struct".field_names[param_field_index]);
                     }
                 }
             }
 
             std.debug.print("API call successful\n", .{});
+            _ = args_info;
         }
     };
 }
@@ -180,17 +167,17 @@ const User = struct {
     };
 
     pub fn toJson(self: User, allocator: std.mem.Allocator) ![]u8 {
-        var list = std.ArrayList(u8){};
+        var list = std.ArrayList(u8).empty;
         errdefer list.deinit(allocator);
 
         try list.appendSlice(allocator, "{");
 
         const type_info = @typeInfo(@This());
-        inline for (type_info.@"struct".fields, 0..) |field, i| {
+        inline for (0..type_info.@"struct".field_names.len, 0..) |field_index, i| {
             if (i > 0) try list.appendSlice(allocator, ",");
 
-            const serialize_meta = @field(serialize_info, field.name);
-            const field_value = @field(self, field.name);
+            const serialize_meta = @field(serialize_info, type_info.@"struct".field_names[field_index]);
+            const field_value = @field(self, type_info.@"struct".field_names[field_index]);
 
             try list.appendSlice(allocator, "\"");
             try list.appendSlice(allocator, serialize_meta.json_name);
@@ -239,13 +226,13 @@ pub fn inspectParams(comptime T: type) void {
 
     std.debug.print("Function parameters for {s}:\n", .{@typeName(T)});
 
-    inline for (type_info.@"struct".fields) |field| {
-        std.debug.print("  {s}: {s}", .{ field.name, @typeName(field.type) });
+    inline for (0..type_info.@"struct".field_names.len) |field_index| {
+        std.debug.print("  {s}: {s}", .{ type_info.@"struct".field_names[field_index], @typeName(type_info.@"struct".field_types[field_index]) });
 
         if (@hasDecl(T, "metadata")) {
             const metadata = T.metadata;
-            if (@hasField(@TypeOf(metadata), field.name)) {
-                const field_meta = @field(metadata, field.name);
+            if (@hasField(@TypeOf(metadata), type_info.@"struct".field_names[field_index])) {
+                const field_meta = @field(metadata, type_info.@"struct".field_names[field_index]);
                 if (@hasField(@TypeOf(field_meta), "description")) {
                     std.debug.print(" - {s}", .{field_meta.description});
                 }

@@ -104,7 +104,7 @@ Modules with state should provide reset functions:
 
 ```zig
 test "resetting module state" {
-    // Modules with state should provide reset() functions
+    // Modules with state should provide reset functions
     counter1.reset();
     try testing.expectEqual(@as(usize, 0), counter1.getValue());
 
@@ -522,7 +522,7 @@ zig build --watch  # (proposed feature)
 const lib = try std.DynLib.open("plugin.so");
 defer lib.close();
 
-const loadFn = lib.lookup(*const fn() void, "pluginInit") orelse return error.SymbolNotFound;
+const loadFn = lib.lookup(*const fn () void, "pluginInit") orelse return error.SymbolNotFound;
 loadFn();
 ```
 
@@ -534,10 +534,10 @@ Global state and concurrency:
 
 ```zig
 // WARNING: Module-level state is NOT thread-safe
-var counter: usize = 0;  // Data race if accessed from multiple threads
+var counter: usize = 0; // Data race if accessed from multiple threads
 
 pub fn increment() void {
-    counter += 1;  // Race condition!
+    counter += 1; // Race condition!
 }
 ```
 
@@ -546,12 +546,12 @@ For thread-safe code:
 ```zig
 const std = @import("std");
 
-var counter_mutex: std.Thread.Mutex = .{};
+var counter_mutex: std.Io.Mutex = .init;
 var counter: usize = 0;
 
-pub fn increment() void {
-    counter_mutex.lock();
-    defer counter_mutex.unlock();
+pub fn increment(io: std.Io) void {
+    counter_mutex.lockUncancelable(io);
+    defer counter_mutex.unlock(io);
     counter += 1;
 }
 ```
@@ -577,9 +577,9 @@ const Config = struct {
     debug_mode: bool,
     log_level: i32,
 
-    pub fn loadFromFile(allocator: std.mem.Allocator, path: []const u8) !Config {
-        const file = try std.fs.cwd().openFile(path, .{});
-        defer file.close();
+    pub fn loadFromFile(io: std.Io, allocator: std.mem.Allocator, path: []const u8) !Config {
+        const file = try std.Io.Dir.cwd().openFile(io, path, .{});
+        defer file.close(io);
 
         // Parse configuration file
         // Return Config instance
@@ -587,14 +587,15 @@ const Config = struct {
 };
 
 test "reload config from file" {
+    const io = std.testing.io;
     const allocator = std.testing.allocator;
 
-    var config = try Config.loadFromFile(allocator, "config.json");
+    var config = try Config.loadFromFile(io, allocator, "config.json");
 
     // Modify config.json externally
 
     // "Reload" by reading file again
-    config = try Config.loadFromFile(allocator, "config.json");
+    config = try Config.loadFromFile(io, allocator, "config.json");
 }
 ```
 
@@ -629,14 +630,14 @@ For development, consider:
 }
 
 // Code reads config periodically
-const config = try readConfig("config.json");
+const config = @import("recipe_10_6/config.zig");
 ```
 
 **Plugin Architecture:**
 ```zig
 // Load plugins as shared libraries
 const plugin = try std.DynLib.open("feature.so");
-const init_fn = plugin.lookup(*const fn() void, "init") orelse return error.Missing;
+const init_fn = plugin.lookup(*const fn () void, "init") orelse return error.Missing;
 init_fn();
 
 // Can reload by closing and reopening
@@ -653,7 +654,7 @@ while (true) {
         texture = try loadTexture("assets/textures.png");
         last_mtime = mtime;
     }
-    std.time.sleep(1 * std.time.ns_per_s);
+    try io.sleep(.fromNanoseconds(@intCast(1 * std.time.ns_per_s)), .awake);
 }
 ```
 
@@ -668,7 +669,7 @@ Module state should be cleaned up:
 var list: std.ArrayList(u8) = undefined;
 
 pub fn init(allocator: std.mem.Allocator) void {
-    list = std.ArrayList(u8).init(allocator);
+    list = std.ArrayList(u8).empty;
 }
 
 // Good: Provides cleanup

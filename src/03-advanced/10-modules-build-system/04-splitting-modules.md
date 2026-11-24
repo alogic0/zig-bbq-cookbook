@@ -34,8 +34,13 @@ Access all functionality through the aggregator:
 
 ```zig
 test "using split module" {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
-    defer _ = gpa.deinit();
+    var gpa = std.heap.DebugAllocator(.{}){};
+    defer {
+        const leaked = gpa.deinit();
+        if (leaked == .leak) {
+            @panic("Memory leak detected!");
+        }
+    }
     const allocator = gpa.allocator();
 
     // Use the aggregated API - implementation is split across files
@@ -321,8 +326,13 @@ Storage operations work seamlessly:
 
 ```zig
 test "storage operations" {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
-    defer _ = gpa.deinit();
+    var gpa = std.heap.DebugAllocator(.{}){};
+    defer {
+        const leaked = gpa.deinit();
+        if (leaked == .leak) {
+            @panic("Memory leak detected!");
+        }
+    }
     const allocator = gpa.allocator();
 
     var manager = try UserManager.init(allocator);
@@ -362,8 +372,13 @@ Errors propagate through the aggregator:
 
 ```zig
 test "error handling in split module" {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
-    defer _ = gpa.deinit();
+    var gpa = std.heap.DebugAllocator(.{}){};
+    defer {
+        const leaked = gpa.deinit();
+        if (leaked == .leak) {
+            @panic("Memory leak detected!");
+        }
+    }
     const allocator = gpa.allocator();
 
     var manager = try UserManager.init(allocator);
@@ -451,8 +466,13 @@ Manage multiple users:
 
 ```zig
 test "bulk operations" {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
-    defer _ = gpa.deinit();
+    var gpa = std.heap.DebugAllocator(.{}){};
+    defer {
+        const leaked = gpa.deinit();
+        if (leaked == .leak) {
+            @panic("Memory leak detected!");
+        }
+    }
     const allocator = gpa.allocator();
 
     var manager = try UserManager.init(allocator);
@@ -489,8 +509,13 @@ Reset the storage:
 
 ```zig
 test "clear all users" {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
-    defer _ = gpa.deinit();
+    var gpa = std.heap.DebugAllocator(.{}){};
+    defer {
+        const leaked = gpa.deinit();
+        if (leaked == .leak) {
+            @panic("Memory leak detected!");
+        }
+    }
     const allocator = gpa.allocator();
 
     var manager = try UserManager.init(allocator);
@@ -699,9 +724,41 @@ test "validation logic" {
 
 // Test storage with mocked validation
 test "storage operations" {
-    var manager = try Storage.init(allocator);
+    var gpa = std.heap.DebugAllocator(.{}){};
+    defer {
+        const leaked = gpa.deinit();
+        if (leaked == .leak) {
+            @panic("Memory leak detected!");
+        }
+    }
+    const allocator = gpa.allocator();
+
+    var manager = try UserManager.init(allocator);
     defer manager.deinit();
-    // ...
+
+    const user1 = UserManager.User{
+        .id = 1,
+        .username = "dave",
+        .email = "dave@example.com",
+        .age = 28,
+    };
+
+    const user2 = UserManager.User{
+        .id = 2,
+        .username = "eve",
+        .email = "eve@example.com",
+        .age = 32,
+    };
+
+    try manager.addUser(user1);
+    try manager.addUser(user2);
+
+    const found = manager.findUser(1);
+    try testing.expect(found != null);
+    try testing.expectEqualStrings("dave", found.?.username);
+
+    const not_found = manager.findUser(999);
+    try testing.expect(not_found == null);
 }
 
 // Integration test through aggregator

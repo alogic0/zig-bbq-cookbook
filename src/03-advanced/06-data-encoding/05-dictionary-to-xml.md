@@ -42,7 +42,7 @@ pub fn structToXml(
     value: T,
     root_name: []const u8,
 ) ![]u8 {
-    var xml = std.ArrayList(u8){};
+    var xml = std.ArrayList(u8).empty;
     errdefer xml.deinit(allocator);
 
     try xml.appendSlice(allocator, "<");
@@ -50,19 +50,32 @@ pub fn structToXml(
     try xml.appendSlice(allocator, ">\n");
 
     const info = @typeInfo(T);
-    inline for (info.Struct.fields) |field| {
-        try xml.appendSlice(allocator, "  <");
-        try xml.appendSlice(allocator, field.name);
-        try xml.appendSlice(allocator, ">");
+    switch (info) {
+        .@"struct" => |struct_info| {
+            inline for (0..struct_info.field_names.len) |field_index| {
+                try xml.appendSlice(allocator, "  <");
+                try xml.appendSlice(allocator, struct_info.field_names[field_index]);
+                try xml.appendSlice(allocator, ">");
 
-        const field_value = @field(value, field.name);
-        const field_str = try std.fmt.allocPrint(allocator, "{any}", .{field_value});
-        defer allocator.free(field_str);
-        try xml.appendSlice(allocator, field_str);
+                const field_value = @field(value, struct_info.field_names[field_index]);
+                const FieldType = @TypeOf(field_value);
+                const field_str = if (FieldType == []const u8 or FieldType == []u8)
+                    try std.fmt.allocPrint(allocator, "{s}", .{field_value})
+                else
+                    try std.fmt.allocPrint(allocator, "{any}", .{field_value});
+                defer allocator.free(field_str);
 
-        try xml.appendSlice(allocator, "</");
-        try xml.appendSlice(allocator, field.name);
-        try xml.appendSlice(allocator, ">\n");
+                // Escape field value to prevent XML injection
+                const escaped_field = try escapeXml(allocator, field_str);
+                defer allocator.free(escaped_field);
+                try xml.appendSlice(allocator, escaped_field);
+
+                try xml.appendSlice(allocator, "</");
+                try xml.appendSlice(allocator, struct_info.field_names[field_index]);
+                try xml.appendSlice(allocator, ">\n");
+            }
+        },
+        else => return error.UnsupportedType,
     }
 
     try xml.appendSlice(allocator, "</");
@@ -91,6 +104,7 @@ test "struct to XML" {
     try std.testing.expect(std.mem.indexOf(u8, xml, "<person>") != null);
     try std.testing.expect(std.mem.indexOf(u8, xml, "<name>Bob</name>") != null);
     try std.testing.expect(std.mem.indexOf(u8, xml, "<age>25</age>") != null);
+    try std.testing.expect(std.mem.indexOf(u8, xml, "</person>") != null);
 }
 ```
 
@@ -106,7 +120,7 @@ pub fn arrayToXml(
     root_name: []const u8,
     item_name: []const u8,
 ) ![]u8 {
-    var xml = std.ArrayList(u8){};
+    var xml = std.ArrayList(u8).empty;
     errdefer xml.deinit(allocator);
 
     try xml.appendSlice(allocator, "<");
@@ -120,7 +134,11 @@ pub fn arrayToXml(
 
         const item_str = try std.fmt.allocPrint(allocator, "{any}", .{item});
         defer allocator.free(item_str);
-        try xml.appendSlice(allocator, item_str);
+
+        // Escape item value to prevent XML injection
+        const escaped_item = try escapeXml(allocator, item_str);
+        defer allocator.free(escaped_item);
+        try xml.appendSlice(allocator, escaped_item);
 
         try xml.appendSlice(allocator, "</");
         try xml.appendSlice(allocator, item_name);
@@ -144,6 +162,8 @@ test "array to XML" {
 
     try std.testing.expect(std.mem.indexOf(u8, xml, "<numbers>") != null);
     try std.testing.expect(std.mem.indexOf(u8, xml, "<number>1</number>") != null);
+    try std.testing.expect(std.mem.indexOf(u8, xml, "<number>5</number>") != null);
+    try std.testing.expect(std.mem.indexOf(u8, xml, "</numbers>") != null);
 }
 ```
 
@@ -158,7 +178,7 @@ pub fn dictToXmlWithAttrs(
     attrs: std.StringHashMap([]const u8),
     root_name: []const u8,
 ) ![]u8 {
-    var xml = std.ArrayList(u8){};
+    var xml = std.ArrayList(u8).empty;
     errdefer xml.deinit(allocator);
 
     // Opening tag with attributes
@@ -170,7 +190,12 @@ pub fn dictToXmlWithAttrs(
         try xml.appendSlice(allocator, " ");
         try xml.appendSlice(allocator, attr.key_ptr.*);
         try xml.appendSlice(allocator, "=\"");
-        try xml.appendSlice(allocator, attr.value_ptr.*);
+
+        // Escape attribute value to prevent XML injection
+        const escaped_attr = try escapeXml(allocator, attr.value_ptr.*);
+        defer allocator.free(escaped_attr);
+        try xml.appendSlice(allocator, escaped_attr);
+
         try xml.appendSlice(allocator, "\"");
     }
 
@@ -182,7 +207,12 @@ pub fn dictToXmlWithAttrs(
         try xml.appendSlice(allocator, "  <");
         try xml.appendSlice(allocator, entry.key_ptr.*);
         try xml.appendSlice(allocator, ">");
-        try xml.appendSlice(allocator, entry.value_ptr.*);
+
+        // Escape element value to prevent XML injection
+        const escaped_value = try escapeXml(allocator, entry.value_ptr.*);
+        defer allocator.free(escaped_value);
+        try xml.appendSlice(allocator, escaped_value);
+
         try xml.appendSlice(allocator, "</");
         try xml.appendSlice(allocator, entry.key_ptr.*);
         try xml.appendSlice(allocator, ">\n");
@@ -211,6 +241,8 @@ test "XML with attributes" {
     defer allocator.free(xml);
 
     try std.testing.expect(std.mem.indexOf(u8, xml, "id=\"123\"") != null);
+    try std.testing.expect(std.mem.indexOf(u8, xml, "version=\"1.0\"") != null);
+    try std.testing.expect(std.mem.indexOf(u8, xml, "<title>Book</title>") != null);
 }
 ```
 
@@ -220,7 +252,7 @@ Handle special characters:
 
 ```zig
 pub fn escapeXml(allocator: std.mem.Allocator, text: []const u8) ![]u8 {
-    var result = std.ArrayList(u8){};
+    var result = std.ArrayList(u8).empty;
     errdefer result.deinit(allocator);
 
     for (text) |char| {
@@ -257,7 +289,7 @@ pub fn nestedDictToXml(
     map: std.StringHashMap(std.StringHashMap([]const u8)),
     root_name: []const u8,
 ) ![]u8 {
-    var xml = std.ArrayList(u8){};
+    var xml = std.ArrayList(u8).empty;
     errdefer xml.deinit(allocator);
 
     try xml.appendSlice(allocator, "<");
@@ -306,7 +338,7 @@ pub const XmlWriter = struct {
 
     pub fn init(allocator: std.mem.Allocator) XmlWriter {
         return .{
-            .list = std.ArrayList(u8){},
+            .list = std.ArrayList(u8).empty,
             .indent_level = 0,
             .allocator = allocator,
         };
@@ -333,7 +365,10 @@ pub const XmlWriter = struct {
     }
 
     pub fn writeText(self: *XmlWriter, text: []const u8) !void {
-        try self.list.appendSlice(self.allocator, text);
+        // Escape text to prevent XML injection
+        const escaped_text = try escapeXml(self.allocator, text);
+        defer self.allocator.free(escaped_text);
+        try self.list.appendSlice(self.allocator, escaped_text);
     }
 
     pub fn toOwnedSlice(self: *XmlWriter) ![]u8 {
@@ -345,6 +380,49 @@ pub const XmlWriter = struct {
         while (i < self.indent_level) : (i += 1) {
             try self.list.appendSlice(self.allocator, "  ");
         }
+    }
+
+    pub fn startElementWithAttrs(
+        self: *XmlWriter,
+        name: []const u8,
+        attrs: std.StringHashMap([]const u8),
+    ) !void {
+        try self.writeIndent();
+        try self.list.appendSlice(self.allocator, "<");
+        try self.list.appendSlice(self.allocator, name);
+
+        var iter = attrs.iterator();
+        while (iter.next()) |attr| {
+            try self.list.appendSlice(self.allocator, " ");
+            try self.list.appendSlice(self.allocator, attr.key_ptr.*);
+            try self.list.appendSlice(self.allocator, "=\"");
+
+            // Escape attribute value to prevent XML injection
+            const escaped_attr = try escapeXml(self.allocator, attr.value_ptr.*);
+            defer self.allocator.free(escaped_attr);
+            try self.list.appendSlice(self.allocator, escaped_attr);
+
+            try self.list.appendSlice(self.allocator, "\"");
+        }
+
+        try self.list.appendSlice(self.allocator, ">\n");
+        self.indent_level += 1;
+    }
+
+    pub fn writeElement(self: *XmlWriter, name: []const u8, text: []const u8) !void {
+        try self.writeIndent();
+        try self.list.appendSlice(self.allocator, "<");
+        try self.list.appendSlice(self.allocator, name);
+        try self.list.appendSlice(self.allocator, ">");
+
+        // Escape text to prevent XML injection
+        const escaped_text = try escapeXml(self.allocator, text);
+        defer self.allocator.free(escaped_text);
+        try self.list.appendSlice(self.allocator, escaped_text);
+
+        try self.list.appendSlice(self.allocator, "</");
+        try self.list.appendSlice(self.allocator, name);
+        try self.list.appendSlice(self.allocator, ">\n");
     }
 };
 
@@ -363,7 +441,9 @@ test "XML writer" {
     const xml = try writer.toOwnedSlice();
     defer allocator.free(xml);
 
+    try std.testing.expect(std.mem.indexOf(u8, xml, "<root>") != null);
     try std.testing.expect(std.mem.indexOf(u8, xml, "  <item>") != null);
+    try std.testing.expect(std.mem.indexOf(u8, xml, "</root>") != null);
 }
 ```
 
@@ -380,11 +460,11 @@ test "XML writer" {
 const xml = try dictToXml(allocator, map, "root");
 
 // Validate element names (no spaces, start with letter)
-fn isValidElementName(name: []const u8) bool {
+pub fn isValidElementName(name: []const u8) bool {
     if (name.len == 0) return false;
-    if (!std.ascii.isAlphabetic(name[0])) return false;
+    if (!std.ascii.isAlphabetic(name[0]) and name[0] != '_') return false;
     for (name) |c| {
-        if (!std.ascii.isAlphanumeric(c) and c != '_' and c != '-') {
+        if (!std.ascii.isAlphanumeric(c) and c != '_' and c != '-' and c != '.') {
             return false;
         }
     }

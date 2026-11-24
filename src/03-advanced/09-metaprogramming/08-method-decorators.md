@@ -56,6 +56,10 @@ const Math = struct {
     pub fn square(x: i32) i32 {
         return x * x;
     }
+
+    pub fn cube(x: i32) i32 {
+        return x * x * x;
+    }
 };
 
 // Usage
@@ -97,6 +101,10 @@ const Calculator = struct {
 
     pub fn multiply(self: Calculator, x: i32) i32 {
         return x * self.multiplier;
+    }
+
+    pub fn add(a: i32, b: i32) i32 {
+        return a + b;
     }
 };
 
@@ -241,7 +249,7 @@ fn ComposeDecorators(comptime method: anytype) type {
             self.time_count += 1;
             // Call the method
             const result = method(instance, x);
-            // Apply transformation
+            // Apply additional transformation
             return result * 2;
         }
 
@@ -347,7 +355,7 @@ fn Memoized(comptime method: anytype) type {
             output: i32,
         };
 
-        cache: [10]?Entry = [_]?Entry{null} ** 10,
+        cache: [10]?Entry = @as([10]?Entry, @splat(null)),
         cache_size: usize = 0,
 
         pub fn call(self: *Self, instance: anytype, x: i32) i32 {
@@ -511,7 +519,7 @@ Each creates separate type.
 **Per-decorator state**:
 ```zig
 return struct {
-    call_count: u32 = 0,  // Instance state
+    call_count: u32 = 0, // Instance state
     // ...
 };
 ```
@@ -565,7 +573,8 @@ Decorator's `call` should match wrapped method's signature where possible for ty
 **Python-style bound methods**:
 ```zig
 var bound = BoundMethod(Counter, Counter.add).init(&counter);
-bound.call(5);  // No need to pass &counter
+bound.call(5); // No need to pass &counter
+
 ```
 
 Instance bound at initialization, calls simplified.
@@ -605,14 +614,14 @@ Caller handles validation errors.
 
 **Simple cache**:
 ```zig
-cache: ?CacheEntry = null,  // Single entry
+cache: ?CacheEntry = null, // Single entry
 ```
 
 Useful for repeated calls with same input.
 
 **Fixed-size cache**:
 ```zig
-cache: [10]?Entry = [_]?Entry{null} ** 10,
+cache: [10]?Entry = @as([10]?Entry, @splat(null)),
 cache_size: usize = 0,
 ```
 
@@ -634,7 +643,26 @@ pub fn clearCache(self: *Self) void {
 **Single composite decorator**:
 ```zig
 fn ComposeDecorators(comptime method: anytype) type {
-    // Multiple behaviors in one decorator
+    return struct {
+        const Self = @This();
+        log_count: u32 = 0,
+        time_count: u32 = 0,
+
+        pub fn call(self: *Self, instance: anytype, x: i32) i32 {
+            // Log the call
+            self.log_count += 1;
+            // Time the call
+            self.time_count += 1;
+            // Call the method
+            const result = method(instance, x);
+            // Apply additional transformation
+            return result * 2;
+        }
+
+        pub fn getLogCount(self: Self) u32 {
+            return self.log_count;
+        }
+    };
 }
 ```
 

@@ -162,7 +162,7 @@ pub fn findAllElements(
     xml: []const u8,
     tag: []const u8,
 ) ![][]const u8 {
-    var results: std.ArrayList([]const u8) = .{};
+    var results: std.ArrayList([]const u8) = .empty;
     errdefer results.deinit(allocator);
 
     const open_tag = try std.fmt.allocPrint(allocator, "<{s}", .{tag});
@@ -203,7 +203,7 @@ pub fn findAllElements(
 
 /// Unescape XML entities
 pub fn unescapeXml(allocator: std.mem.Allocator, text: []const u8) ![]u8 {
-    var result: std.ArrayList(u8) = .{};
+    var result: std.ArrayList(u8) = .empty;
     errdefer result.deinit(allocator);
 
     var i: usize = 0;
@@ -261,13 +261,17 @@ pub fn isWellFormed(xml: []const u8) bool {
 
 /// Read XML from file
 pub fn parseXmlFile(
+    io: std.Io,
     allocator: std.mem.Allocator,
     path: []const u8,
 ) ![]u8 {
-    const file = try std.fs.cwd().openFile(path, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().openFile(io, path, .{});
+    defer file.close(io);
 
-    const xml_content = try file.readToEndAlloc(allocator, 10 * 1024 * 1024);
+    const xml_content = try (read_bytes: {
+        var raw_reader = file.readerStreaming(io, &.{});
+        break :read_bytes raw_reader.interface.allocRemaining(allocator, .limited(10 * 1024 * 1024));
+    });
     return xml_content;
 }
 
@@ -481,28 +485,33 @@ test "validate xml with declaration" {
 }
 
 test "read xml file" {
+    const io = std.testing.io;
     const xml_content = "<test>content</test>";
 
     // Create temporary file
     var tmp_dir = std.testing.tmpDir(.{});
     defer tmp_dir.cleanup();
 
-    var tmp_file = try tmp_dir.dir.createFile("test.xml", .{});
-    try tmp_file.writeAll(xml_content);
-    tmp_file.close();
+    var tmp_file = try tmp_dir.dir.createFile(io, "test.xml", .{});
+    try tmp_file.writeStreamingAll(io, xml_content);
+    tmp_file.close(io);
 
     // Read it back using the tmp_dir
-    const file = try tmp_dir.dir.openFile("test.xml", .{});
-    defer file.close();
+    const file = try tmp_dir.dir.openFile(io, "test.xml", .{});
+    defer file.close(io);
 
-    const content = try file.readToEndAlloc(std.testing.allocator, 10 * 1024 * 1024);
+    const content = try (read_bytes: {
+        var raw_reader = file.readerStreaming(io, &.{});
+        break :read_bytes raw_reader.interface.allocRemaining(std.testing.allocator, .limited(10 * 1024 * 1024));
+    });
     defer std.testing.allocator.free(content);
 
     try std.testing.expectEqualStrings(xml_content, content);
 }
 
 test "read xml file not found" {
-    const result = parseXmlFile(std.testing.allocator, "nonexistent.xml");
+    const io = std.testing.io;
+    const result = parseXmlFile(io, std.testing.allocator, "nonexistent.xml");
     try std.testing.expectError(error.FileNotFound, result);
 }
 

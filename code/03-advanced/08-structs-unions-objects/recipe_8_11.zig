@@ -1,5 +1,5 @@
 // Recipe 8.11: Simplifying the Initialization of Data Structures
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 
 const std = @import("std");
 const testing = std.testing;
@@ -328,7 +328,7 @@ const StringBuilder = struct {
 
     pub fn init(allocator: std.mem.Allocator) StringBuilder {
         return StringBuilder{
-            .buffer = std.ArrayList(u8){},
+            .buffer = std.ArrayList(u8).empty,
             .allocator = allocator,
         };
     }

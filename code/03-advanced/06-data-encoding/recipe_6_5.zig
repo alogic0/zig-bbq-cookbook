@@ -7,7 +7,7 @@ pub fn dictToXml(
     map: std.StringHashMap([]const u8),
     root_name: []const u8,
 ) ![]u8 {
-    var xml = std.ArrayList(u8){};
+    var xml = std.ArrayList(u8).empty;
     errdefer xml.deinit(allocator);
 
     // Write opening tag
@@ -49,7 +49,7 @@ pub fn structToXml(
     value: T,
     root_name: []const u8,
 ) ![]u8 {
-    var xml = std.ArrayList(u8){};
+    var xml = std.ArrayList(u8).empty;
     errdefer xml.deinit(allocator);
 
     try xml.appendSlice(allocator, "<");
@@ -59,12 +59,12 @@ pub fn structToXml(
     const info = @typeInfo(T);
     switch (info) {
         .@"struct" => |struct_info| {
-            inline for (struct_info.fields) |field| {
+            inline for (0..struct_info.field_names.len) |field_index| {
                 try xml.appendSlice(allocator, "  <");
-                try xml.appendSlice(allocator, field.name);
+                try xml.appendSlice(allocator, struct_info.field_names[field_index]);
                 try xml.appendSlice(allocator, ">");
 
-                const field_value = @field(value, field.name);
+                const field_value = @field(value, struct_info.field_names[field_index]);
                 const FieldType = @TypeOf(field_value);
                 const field_str = if (FieldType == []const u8 or FieldType == []u8)
                     try std.fmt.allocPrint(allocator, "{s}", .{field_value})
@@ -78,7 +78,7 @@ pub fn structToXml(
                 try xml.appendSlice(allocator, escaped_field);
 
                 try xml.appendSlice(allocator, "</");
-                try xml.appendSlice(allocator, field.name);
+                try xml.appendSlice(allocator, struct_info.field_names[field_index]);
                 try xml.appendSlice(allocator, ">\n");
             }
         },
@@ -101,7 +101,7 @@ pub fn arrayToXml(
     root_name: []const u8,
     item_name: []const u8,
 ) ![]u8 {
-    var xml = std.ArrayList(u8){};
+    var xml = std.ArrayList(u8).empty;
     errdefer xml.deinit(allocator);
 
     try xml.appendSlice(allocator, "<");
@@ -140,7 +140,7 @@ pub fn dictToXmlWithAttrs(
     attrs: std.StringHashMap([]const u8),
     root_name: []const u8,
 ) ![]u8 {
-    var xml = std.ArrayList(u8){};
+    var xml = std.ArrayList(u8).empty;
     errdefer xml.deinit(allocator);
 
     // Opening tag with attributes
@@ -189,7 +189,7 @@ pub fn dictToXmlWithAttrs(
 
 /// Escape XML special characters
 pub fn escapeXml(allocator: std.mem.Allocator, text: []const u8) ![]u8 {
-    var result = std.ArrayList(u8){};
+    var result = std.ArrayList(u8).empty;
     errdefer result.deinit(allocator);
 
     for (text) |char| {
@@ -227,7 +227,7 @@ pub const XmlWriter = struct {
 
     pub fn init(allocator: std.mem.Allocator) XmlWriter {
         return .{
-            .list = std.ArrayList(u8){},
+            .list = std.ArrayList(u8).empty,
             .indent_level = 0,
             .allocator = allocator,
         };

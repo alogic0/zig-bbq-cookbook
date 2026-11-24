@@ -1,5 +1,5 @@
 // Recipe 9.7: Defining Decorators as Structs
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 
 const std = @import("std");
 const testing = std.testing;
@@ -252,7 +252,7 @@ fn HistoryDecorator(comptime Func: type) type {
             return .{
                 .func = func,
                 .allocator = allocator,
-                .history = .{ .items = &.{}, .capacity = 0 },
+                .history = .empty,
             };
         }
 

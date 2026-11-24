@@ -1,5 +1,5 @@
 // Recipe 9.9: Writing Decorators That Add Arguments to Wrapped Functions
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 
 const std = @import("std");
 const testing = std.testing;

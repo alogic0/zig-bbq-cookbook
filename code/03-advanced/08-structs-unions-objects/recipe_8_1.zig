@@ -231,12 +231,12 @@ test "user debug format" {
     };
 
     var buf: [200]u8 = undefined;
-    var stream = std.io.fixedBufferStream(&buf);
-    try user.formatDebug(stream.writer());
+    var stream = std.Io.Writer.fixed(&buf);
+    try user.formatDebug(&stream);
 
     try std.testing.expectEqualStrings(
         "User{ id=12345, username=\"alice\", email=\"alice@example.com\" }",
-        stream.getWritten(),
+        stream.buffered(),
     );
 }
 
@@ -300,8 +300,8 @@ test "config pretty formatting" {
     };
 
     var buf: [200]u8 = undefined;
-    var stream = std.io.fixedBufferStream(&buf);
-    try cfg.formatPretty(stream.writer());
+    var stream = std.Io.Writer.fixed(&buf);
+    try cfg.formatPretty(&stream);
 
     const expected =
         \\Config {
@@ -310,7 +310,7 @@ test "config pretty formatting" {
         \\  timeout_ms: 5000
         \\}
     ;
-    try std.testing.expectEqualStrings(expected, stream.getWritten());
+    try std.testing.expectEqualStrings(expected, stream.buffered());
 }
 
 test "conditional formatting active" {
@@ -349,7 +349,7 @@ test "temperature precise formatting" {
     const temp = Temperature{ .celsius = 23.456 };
 
     var buf: [100]u8 = undefined;
-    var stream = std.io.fixedBufferStream(&buf);
-    try temp.formatPrecise(stream.writer());
-    try std.testing.expectEqualStrings("23.46°C", stream.getWritten());
+    var stream = std.Io.Writer.fixed(&buf);
+    try temp.formatPrecise(&stream);
+    try std.testing.expectEqualStrings("23.46°C", stream.buffered());
 }

@@ -1,5 +1,5 @@
 // Recipe 9.16: Defining Structs Programmatically
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates how to create struct types at compile time using @Type.
 // All struct generation happens during compilation with zero runtime overhead.
@@ -11,29 +11,7 @@ const builtin = @import("builtin");
 // ANCHOR: basic_struct_creation
 // Create a simple struct type programmatically
 fn createSimpleStruct() type {
-    return @Type(.{
-        .@"struct" = .{
-            .layout = .auto,
-            .fields = &[_]std.builtin.Type.StructField{
-                .{
-                    .name = "x",
-                    .type = i32,
-                    .default_value_ptr = null,
-                    .is_comptime = false,
-                    .alignment = @alignOf(i32),
-                },
-                .{
-                    .name = "y",
-                    .type = i32,
-                    .default_value_ptr = null,
-                    .is_comptime = false,
-                    .alignment = @alignOf(i32),
-                },
-            },
-            .decls = &[_]std.builtin.Type.Declaration{},
-            .is_tuple = false,
-        },
-    });
+    return @Struct(.auto, null, &.{ "x", "y" }, &.{ i32, i32 }, &.{ .{}, .{} });
 }
 
 test "basic struct creation" {
@@ -48,27 +26,9 @@ test "basic struct creation" {
 // ANCHOR: add_fields
 // Generate a struct with a variable number of fields
 fn createFieldsStruct(comptime count: usize, comptime T: type) type {
-    var fields: [count]std.builtin.Type.StructField = undefined;
-
-    for (0..count) |i| {
-        const name = std.fmt.comptimePrint("field_{d}", .{i});
-        fields[i] = .{
-            .name = name,
-            .type = T,
-            .default_value_ptr = null,
-            .is_comptime = false,
-            .alignment = @alignOf(T),
-        };
-    }
-
-    return @Type(.{
-        .@"struct" = .{
-            .layout = .auto,
-            .fields = &fields,
-            .decls = &[_]std.builtin.Type.Declaration{},
-            .is_tuple = false,
-        },
-    });
+    var names: [count][:0]const u8 = undefined;
+    for (&names, 0..) |*name, i| name.* = std.fmt.comptimePrint("field_{d}", .{i});
+    return @Struct(.auto, null, &names, &@as([count]type, @splat(T)), &@splat(.{}));
 }
 
 test "add fields" {
@@ -88,28 +48,13 @@ test "add fields" {
 // ANCHOR: struct_from_tuples
 // Create a struct from a tuple of name-type pairs
 fn structFromPairs(comptime pairs: anytype) type {
-    const fields_tuple = @typeInfo(@TypeOf(pairs)).@"struct".fields;
-    var fields: [fields_tuple.len]std.builtin.Type.StructField = undefined;
-
-    inline for (fields_tuple, 0..) |field, i| {
-        const pair = @field(pairs, field.name);
-        fields[i] = .{
-            .name = pair[0],
-            .type = pair[1],
-            .default_value_ptr = null,
-            .is_comptime = false,
-            .alignment = @alignOf(pair[1]),
-        };
+    var names: [pairs.len][:0]const u8 = undefined;
+    var types: [pairs.len]type = undefined;
+    inline for (pairs, 0..) |pair, i| {
+        names[i] = pair[0];
+        types[i] = pair[1];
     }
-
-    return @Type(.{
-        .@"struct" = .{
-            .layout = .auto,
-            .fields = &fields,
-            .decls = &[_]std.builtin.Type.Declaration{},
-            .is_tuple = false,
-        },
-    });
+    return @Struct(.auto, null, &names, &types, &@splat(.{}));
 }
 
 test "struct from tuples" {
@@ -135,36 +80,12 @@ test "struct from tuples" {
 // Merge two struct types into one
 // Note: Produces compile error if both structs have fields with the same name
 fn mergeStructs(comptime A: type, comptime B: type) type {
-    const a_fields = @typeInfo(A).@"struct".fields;
-    const b_fields = @typeInfo(B).@"struct".fields;
-
-    // Check for name collisions
-    inline for (a_fields) |a_field| {
-        inline for (b_fields) |b_field| {
-            if (std.mem.eql(u8, a_field.name, b_field.name)) {
-                @compileError("Cannot merge structs: field '" ++ a_field.name ++ "' exists in both types");
-            }
-        }
+    const lhs = @typeInfo(A).@"struct";
+    const rhs = @typeInfo(B).@"struct";
+    for (lhs.field_names) |name| {
+        if (@hasField(B, name)) @compileError("Cannot merge duplicate field '" ++ name ++ "'");
     }
-
-    var merged: [a_fields.len + b_fields.len]std.builtin.Type.StructField = undefined;
-
-    inline for (a_fields, 0..) |field, i| {
-        merged[i] = field;
-    }
-
-    inline for (b_fields, 0..) |field, i| {
-        merged[a_fields.len + i] = field;
-    }
-
-    return @Type(.{
-        .@"struct" = .{
-            .layout = .auto,
-            .fields = &merged,
-            .decls = &[_]std.builtin.Type.Declaration{},
-            .is_tuple = false,
-        },
-    });
+    return @Struct(.auto, null, lhs.field_names ++ rhs.field_names, lhs.field_types ++ rhs.field_types, lhs.field_attrs ++ rhs.field_attrs);
 }
 
 test "merge structs" {
@@ -189,37 +110,25 @@ test "merge structs" {
 
 // ANCHOR: filter_fields
 // Create a new struct with only fields matching a predicate
-fn filterFields(comptime T: type, comptime predicate: fn (std.builtin.Type.StructField) bool) type {
-    const fields = @typeInfo(T).@"struct".fields;
-
-    comptime var count: usize = 0;
-    inline for (fields) |field| {
-        if (predicate(field)) {
+fn filterFields(comptime T: type, comptime predicate: fn (type) bool) type {
+    const info = @typeInfo(T).@"struct";
+    var names: [info.field_names.len][:0]const u8 = undefined;
+    var types: [info.field_names.len]type = undefined;
+    var attrs: [info.field_names.len]std.lang.Type.Struct.FieldAttributes = undefined;
+    var count: usize = 0;
+    for (info.field_names, info.field_types, info.field_attrs) |name, Field, attr| {
+        if (predicate(Field)) {
+            names[count] = name;
+            types[count] = Field;
+            attrs[count] = attr;
             count += 1;
         }
     }
-
-    var filtered: [count]std.builtin.Type.StructField = undefined;
-    comptime var index: usize = 0;
-    inline for (fields) |field| {
-        if (predicate(field)) {
-            filtered[index] = field;
-            index += 1;
-        }
-    }
-
-    return @Type(.{
-        .@"struct" = .{
-            .layout = .auto,
-            .fields = &filtered,
-            .decls = &[_]std.builtin.Type.Declaration{},
-            .is_tuple = false,
-        },
-    });
+    return @Struct(.auto, null, names[0..count], types[0..count], attrs[0..count]);
 }
 
-fn isIntegerField(field: std.builtin.Type.StructField) bool {
-    return @typeInfo(field.type) == .int or @typeInfo(field.type) == .comptime_int;
+fn isIntegerField(comptime T: type) bool {
+    return @typeInfo(T) == .int or @typeInfo(T) == .comptime_int;
 }
 
 test "filter fields" {
@@ -245,27 +154,10 @@ test "filter fields" {
 // ANCHOR: add_prefix
 // Add a prefix to all field names
 fn prefixFields(comptime T: type, comptime prefix: []const u8) type {
-    const fields = @typeInfo(T).@"struct".fields;
-    var prefixed: [fields.len]std.builtin.Type.StructField = undefined;
-
-    inline for (fields, 0..) |field, i| {
-        prefixed[i] = .{
-            .name = prefix ++ field.name,
-            .type = field.type,
-            .default_value_ptr = null,
-            .is_comptime = field.is_comptime,
-            .alignment = field.alignment,
-        };
-    }
-
-    return @Type(.{
-        .@"struct" = .{
-            .layout = .auto,
-            .fields = &prefixed,
-            .decls = &[_]std.builtin.Type.Declaration{},
-            .is_tuple = false,
-        },
-    });
+    const info = @typeInfo(T).@"struct";
+    var names: [info.field_names.len][:0]const u8 = undefined;
+    for (info.field_names, 0..) |name, i| names[i] = prefix ++ name;
+    return @Struct(.auto, null, &names, info.field_types, info.field_attrs);
 }
 
 test "add prefix" {
@@ -289,27 +181,10 @@ test "add prefix" {
 // ANCHOR: optional_wrapper
 // Wrap all fields in Optional
 fn makeFieldsOptional(comptime T: type) type {
-    const fields = @typeInfo(T).@"struct".fields;
-    var optional_fields: [fields.len]std.builtin.Type.StructField = undefined;
-
-    inline for (fields, 0..) |field, i| {
-        optional_fields[i] = .{
-            .name = field.name,
-            .type = ?field.type,
-            .default_value_ptr = null,
-            .is_comptime = false,
-            .alignment = @alignOf(?field.type),
-        };
-    }
-
-    return @Type(.{
-        .@"struct" = .{
-            .layout = .auto,
-            .fields = &optional_fields,
-            .decls = &[_]std.builtin.Type.Declaration{},
-            .is_tuple = false,
-        },
-    });
+    const info = @typeInfo(T).@"struct";
+    var types: [info.field_names.len]type = undefined;
+    for (info.field_types, 0..) |Field, i| types[i] = ?Field;
+    return @Struct(.auto, null, info.field_names, &types, &@splat(.{}));
 }
 
 test "optional wrapper" {
@@ -334,31 +209,21 @@ test "optional wrapper" {
 // Create a struct with only specific fields
 // Note: Produces compile error if any field_name doesn't exist in T
 fn selectFields(comptime T: type, comptime field_names: []const []const u8) type {
-    const all_fields = @typeInfo(T).@"struct".fields;
-    var selected: [field_names.len]std.builtin.Type.StructField = undefined;
-
-    inline for (field_names, 0..) |name, i| {
-        var found = false;
-        inline for (all_fields) |field| {
-            if (std.mem.eql(u8, field.name, name)) {
-                selected[i] = field;
-                found = true;
+    const info = @typeInfo(T).@"struct";
+    var names: [field_names.len][:0]const u8 = undefined;
+    var types: [field_names.len]type = undefined;
+    var attrs: [field_names.len]std.lang.Type.Struct.FieldAttributes = undefined;
+    for (field_names, 0..) |wanted, i| {
+        for (info.field_names, info.field_types, info.field_attrs) |name, Field, attr| {
+            if (std.mem.eql(u8, name, wanted)) {
+                names[i] = name;
+                types[i] = Field;
+                attrs[i] = attr;
                 break;
             }
-        }
-        if (!found) {
-            @compileError("Field '" ++ name ++ "' not found in type " ++ @typeName(T));
-        }
+        } else @compileError("Unknown field: " ++ wanted);
     }
-
-    return @Type(.{
-        .@"struct" = .{
-            .layout = .auto,
-            .fields = &selected,
-            .decls = &[_]std.builtin.Type.Declaration{},
-            .is_tuple = false,
-        },
-    });
+    return @Struct(.auto, null, &names, &types, &attrs);
 }
 
 test "select fields" {

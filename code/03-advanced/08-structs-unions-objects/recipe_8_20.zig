@@ -1,5 +1,5 @@
 // Recipe 8.20: Implementing the Visitor Pattern
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 
 const std = @import("std");
 const testing = std.testing;
@@ -85,7 +85,7 @@ const PrintVisitor = struct {
 };
 
 test "visitor with context" {
-    var buffer = std.ArrayList(u8){};
+    var buffer = std.ArrayList(u8).empty;
     defer buffer.deinit(testing.allocator);
 
     const visitor = PrintVisitor{
@@ -239,7 +239,7 @@ test "transforming visitor" {
     const three = Expr{ .number = 3 };
     const add = Expr{ .add = .{ .left = @constCast(&five), .right = @constCast(&three) } };
 
-    var buffer = std.ArrayList(u8){};
+    var buffer = std.ArrayList(u8).empty;
     defer buffer.deinit(testing.allocator);
 
     var visitor = StringifyVisitor{
@@ -299,7 +299,7 @@ fn Visitor(comptime T: type) type {
 
         visitFn: *const fn (item: anytype) T,
 
-        pub fn visit(self: @This(), item: anytype) T {
+        pub fn visit(comptime self: @This(), item: anytype) T {
             return self.visitFn(item);
         }
     };
@@ -435,7 +435,7 @@ test "filter visitor" {
     const children = [_]FileNode{ file1, file2, file3 };
     const dir = FileNode{ .directory = .{ .name = "docs", .children = children[0..] } };
 
-    var matches = std.ArrayList([]const u8){};
+    var matches = std.ArrayList([]const u8).empty;
     defer matches.deinit(testing.allocator);
 
     var visitor = FilterVisitor{

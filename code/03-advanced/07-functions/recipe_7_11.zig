@@ -36,7 +36,7 @@ pub fn map(
     items: []const i32,
     comptime transform: fn (i32) i32,
 ) ![]i32 {
-    var result = std.ArrayList(i32){};
+    var result = std.ArrayList(i32).empty;
     errdefer result.deinit(allocator);
 
     for (items) |item| {
@@ -52,7 +52,7 @@ pub fn filter(
     items: []const i32,
     comptime predicate: fn (i32) bool,
 ) ![]i32 {
-    var result = std.ArrayList(i32){};
+    var result = std.ArrayList(i32).empty;
     errdefer result.deinit(allocator);
 
     for (items) |item| {
@@ -86,7 +86,7 @@ pub fn pipeline(
     comptime transform: fn (i32) i32,
     comptime pred: fn (i32) bool,
 ) ![]i32 {
-    var result = std.ArrayList(i32){};
+    var result = std.ArrayList(i32).empty;
     errdefer result.deinit(allocator);
 
     for (items) |item| {
@@ -108,7 +108,7 @@ pub fn GenericMap(comptime T: type, comptime R: type) type {
             items: []const T,
             comptime transform: fn (T) R,
         ) ![]R {
-            var result = std.ArrayList(R){};
+            var result = std.ArrayList(R).empty;
             errdefer result.deinit(allocator);
 
             for (items) |item| {
@@ -138,7 +138,7 @@ pub fn Iterator(comptime T: type) type {
             allocator: std.mem.Allocator,
             comptime transform: fn (T) T,
         ) ![]T {
-            var result = std.ArrayList(T){};
+            var result = std.ArrayList(T).empty;
             errdefer result.deinit(allocator);
 
             while (self.next()) |item| {

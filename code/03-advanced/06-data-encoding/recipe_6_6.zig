@@ -1,9 +1,9 @@
 // Recipe 6.6: Interacting with a Relational Database (SQLite)
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates two approaches to SQLite database interaction:
 // 1. Beginner: Using a simple wrapper library (zqlite.zig)
-// 2. Expert: Using raw C bindings via @cImport
+// 2. Expert: Using raw C bindings via build-time C header translation
 //
 // NOTE: To run these examples, you need:
 // - SQLite3 development library installed on your system
@@ -132,7 +132,7 @@ const testing = std.testing;
 // ANCHOR_END: query_multiple_beginner
 
 // ============================================================================
-// EXPERT APPROACH: Raw C bindings with @cImport
+// EXPERT APPROACH: Raw C bindings with build-time C header translation
 // ============================================================================
 
 // ANCHOR: setup_expert
@@ -143,9 +143,7 @@ const testing = std.testing;
 //   exe.linkSystemLibrary("sqlite3");
 //   exe.linkLibC();
 
-const c = @cImport({
-    @cInclude("sqlite3.h");
-});
+const c = @import("c");
 
 // SQLite error codes we'll check
 const SQLITE_OK = 0;

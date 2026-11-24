@@ -126,7 +126,7 @@ Child modules access parent packages using `../`:
 const std = @import("std");
 
 // Import from parent package using relative path
-const core = @import("../core.zig");
+const core = @import("recipe_10_3/core.zig");
 
 pub const Database = struct {
     config: core.Config,
@@ -186,7 +186,7 @@ const std = @import("std");
 const database = @import("database.zig");
 
 // Import from parent package
-const core = @import("../core.zig");
+const core = @import("recipe_10_3/core.zig");
 
 pub const API = struct {
     db: database.Database,
@@ -237,9 +237,11 @@ Access modules either directly or through re-exports:
 test "accessing through hierarchy" {
     // Can access through parent module
     const config1 = core.Config.init("host1", 1111);
+    _ = config1;
 
     // Or through re-exported type
     const config2 = core.config.Config.init("host2", 2222);
+    _ = config2;
 
     // Both work the same way
     try testing.expect(true);
@@ -297,24 +299,24 @@ Follow these rules for relative imports:
 **Rule 1: Paths are relative to the importing file**
 ```zig
 // In core.zig
-@import("core/logger.zig")  // Child in subdirectory
+@import("core/logger.zig") // Child in subdirectory
 ```
 
 **Rule 2: Use ".." to go up one directory level**
 ```zig
 // In services/database.zig
-@import("../core.zig")  // Parent directory
+@import("../core.zig") // Parent directory
 ```
 
 **Rule 3: Sibling imports use just the filename**
 ```zig
 // In core/config.zig
-@import("logger.zig")  // Same directory
+@import("logger.zig") // Same directory
 ```
 
 **Rule 4: Can chain ".." to go up multiple levels**
 ```zig
-@import("../../module.zig")  // Two levels up
+@import("../../module.zig") // Two levels up
 ```
 
 ### Import Pattern Summary
@@ -389,7 +391,7 @@ application/ (depends on foundation)
 **Keep Imports at Top:**
 ```zig
 const std = @import("std");
-const core = @import("../core.zig");
+const core = @import("recipe_10_3/core.zig");
 const sibling = @import("sibling.zig");
 
 // Then your code
@@ -484,7 +486,9 @@ In `build.zig`, configure module paths:
 ```zig
 const exe = b.addExecutable(.{
     .name = "myapp",
-    .root_source_file = b.path("src/main.zig"),
+    .root_module = b.createModule(.{
+        .root_source_file = b.path("src/main.zig"),
+    }),
 });
 
 // Modules can now import relative to src/

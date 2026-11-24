@@ -146,7 +146,7 @@ pub fn decodeBase64Lenient(
     encoded: []const u8,
 ) ![]u8 {
     // Remove whitespace
-    var cleaned = std.ArrayList(u8){};
+    var cleaned = std.ArrayList(u8).empty;
     errdefer cleaned.deinit(allocator);
 
     for (encoded) |char| {
@@ -215,12 +215,12 @@ test "streaming base64 encoding" {
 
     const data = "The quick brown fox jumps over the lazy dog";
 
-    var list = std.ArrayList(u8){};
-    errdefer list.deinit(allocator);
+    var list = std.Io.Writer.Allocating.init(allocator);
+    errdefer list.deinit();
 
-    try encodeBase64Stream(list.writer(allocator), data, 10);
+    try encodeBase64Stream((&list.writer), data, 10);
 
-    const encoded = try list.toOwnedSlice(allocator);
+    const encoded = try list.toOwnedSlice();
     defer allocator.free(encoded);
 
     // Verify it decodes correctly

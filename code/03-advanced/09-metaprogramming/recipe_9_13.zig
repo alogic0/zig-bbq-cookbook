@@ -1,5 +1,5 @@
 // Recipe 9.13: Defining a Generic That Takes Optional Arguments
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 
 const std = @import("std");
 const testing = std.testing;
@@ -89,21 +89,21 @@ test "optional config" {
 // ANCHOR: variadic_tuple
 // Process variable number of arguments via tuple
 fn sum(args: anytype) i32 {
-    const fields = @typeInfo(@TypeOf(args)).@"struct".fields;
+    const fields = @typeInfo(@TypeOf(args)).@"struct";
     var total: i32 = 0;
-    inline for (fields) |field| {
-        total += @field(args, field.name);
+    inline for (0..fields.field_names.len) |field_index| {
+        total += @field(args, fields.field_names[field_index]);
     }
     return total;
 }
 
 fn concat(allocator: std.mem.Allocator, args: anytype) ![]const u8 {
-    const fields = @typeInfo(@TypeOf(args)).@"struct".fields;
+    const fields = @typeInfo(@TypeOf(args)).@"struct";
 
     // Calculate total length
     var total_len: usize = 0;
-    inline for (fields) |field| {
-        const value = @field(args, field.name);
+    inline for (0..fields.field_names.len) |field_index| {
+        const value = @field(args, fields.field_names[field_index]);
         total_len += value.len;
     }
 
@@ -113,8 +113,8 @@ fn concat(allocator: std.mem.Allocator, args: anytype) ![]const u8 {
 
     // Copy strings
     var pos: usize = 0;
-    inline for (fields) |field| {
-        const value = @field(args, field.name);
+    inline for (0..fields.field_names.len) |field_index| {
+        const value = @field(args, fields.field_names[field_index]);
         @memcpy(buffer[pos..][0..value.len], value);
         pos += value.len;
     }

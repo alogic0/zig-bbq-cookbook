@@ -96,7 +96,7 @@ const QueryBuilder = struct {
     }
 
     pub fn build(self: QueryBuilder) ![]const u8 {
-        var list = std.ArrayList(u8){};
+        var list = std.ArrayList(u8).empty;
         errdefer list.deinit(self.allocator);
 
         try list.appendSlice(self.allocator, "SELECT * FROM ");
@@ -253,12 +253,11 @@ pub fn Logger(comptime config: struct {
         const Self = @This();
 
         pub fn log(comptime level: @TypeOf(config.level), message: []const u8) void {
-            // Compile-time check - no runtime overhead
-            const level_value = @intFromEnum(level);
-            const config_level_value = @intFromEnum(config.level);
+            const level_value = @backingInt(level);
+            const config_level_value = @backingInt(config.level);
 
             if (level_value < config_level_value) {
-                return; // Log filtered out at compile time
+                return;
             }
 
             if (config.with_timestamp) {
@@ -266,13 +265,13 @@ pub fn Logger(comptime config: struct {
             }
 
             if (config.with_color) {
-                std.debug.print("\x1b[32m", .{}); // Green color
+                std.debug.print("\x1b[32m", .{});
             }
 
             std.debug.print("[{s}] {s}", .{ @tagName(level), message });
 
             if (config.with_color) {
-                std.debug.print("\x1b[0m", .{}); // Reset color
+                std.debug.print("\x1b[0m", .{});
             }
 
             std.debug.print("\n", .{});
@@ -340,6 +339,7 @@ try connect(.{ .host = "example.com", .port = 443, .use_ssl = true });
 
 // Bad: Positional parameters are unclear
 // try connect("example.com", 443, true); // What does 'true' mean?
+
 ```
 
 **Default Values:**

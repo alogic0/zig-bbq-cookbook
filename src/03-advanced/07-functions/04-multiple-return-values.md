@@ -375,7 +375,10 @@ test "builder pattern return" {
 fn getCoordinates() struct { x: f32, y: f32 }
 
 // Reused type: use named struct
-const Point = struct { x: f32, y: f32 };
+const Point = struct {
+    x: f32,
+    y: f32,
+};
 fn getPoint() Point
 
 // Different result types: use tagged union

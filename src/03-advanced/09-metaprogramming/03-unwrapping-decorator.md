@@ -62,15 +62,15 @@ const L1 = Layer1(base);
 const L2 = Layer2(L1.call);
 
 // Through both layers: (x + 1) * 2
-const result = L2.call(5);  // 12
+const result = L2.call(5); // 12
 
 // Unwrap one layer
 const unwrapped_once = L2.unwrap();
-const result2 = unwrapped_once(5);  // 6
+const result2 = unwrapped_once(5); // 6
 
 // Access inner layer
 const inner = L1.unwrap();
-const result3 = inner(5);  // 5
+const result3 = inner(5); // 5
 ```
 
 Each layer can be unwrapped independently.
@@ -87,7 +87,7 @@ fn MetadataWrapper(comptime func: anytype) type {
     return struct {
         pub const original_function = func;
         pub const original_name = @typeName(@TypeOf(func));
-        pub const param_count = func_info.@"fn".params.len;
+        pub const param_count = func_info.@"fn".param_types.len;
 
         pub fn call(args: anytype) ReturnType {
             return @call(.auto, func, args);
@@ -111,7 +111,7 @@ fn add(a: i32, b: i32) i32 {
 const Wrapped = MetadataWrapper(add);
 // Wrapped.param_count == 2
 const orig = Wrapped.getOriginal();
-const result = orig(3, 7);  // 10
+const result = orig(3, 7); // 10
 ```
 
 Metadata survives unwrapping operations.
@@ -280,10 +280,10 @@ fn triple(x: i32) i32 {
 
 // Usage
 const wrapper = FuncWrapper.init(&triple);
-const result1 = wrapper.call(5);  // 15
+const result1 = wrapper.call(5); // 15
 
 const orig = wrapper.unwrap();
-const result2 = orig(5);  // 15
+const result2 = orig(5); // 15
 ```
 
 Runtime wrappers track original function pointers.
@@ -325,7 +325,7 @@ const W3 = ChainableWrapper(W2.call, "Third");
 // W2.getName() == "Second"
 // W1.getName() == "First"
 
-const result = W3.call(42);  // 42
+const result = W3.call(42); // 42
 ```
 
 Named wrappers help track layer identity.
@@ -362,7 +362,7 @@ fn square(x: i32) i32 {
 const Wrapped = Unwrappable(square);
 const Unwrapper = TypeSafeUnwrap(Wrapped, @TypeOf(square));
 const orig = Unwrapper.unwrap();
-const result = orig(7);  // 49
+const result = orig(7); // 49
 ```
 
 Type mismatches cause compile errors.
@@ -390,10 +390,10 @@ const L1 = Layer1(base);
 const L2 = Layer2(L1.call);
 
 // Unwrap to depth 0 (no unwrapping)
-const Depth0 = UnwrapToDepth(L2, 0);  // L2
+const Depth0 = UnwrapToDepth(L2, 0); // L2
 
 // Unwrap to depth 1
-const Depth1 = UnwrapToDepth(L2, 1);  // L1.call type
+const Depth1 = UnwrapToDepth(L2, 1); // L1.call type
 ```
 
 Control how many layers to peel off.
@@ -457,7 +457,7 @@ Type annotation for clarity.
 
 **Inner reference**:
 ```zig
-pub const inner = func;  // For nested wrappers
+pub const inner = func; // For nested wrappers
 ```
 
 Indicates another layer exists.
@@ -503,7 +503,7 @@ pub fn isUnwrappable(comptime T: type) bool {
 
 **Direct unwrap**:
 ```zig
-const orig = Wrapper.unwrap();  // One layer
+const orig = Wrapper.unwrap(); // One layer
 ```
 
 **Chain unwrap**:
@@ -537,7 +537,7 @@ pub const original_name = @typeName(@TypeOf(func));
 
 **Parameter count**:
 ```zig
-pub const param_count = @typeInfo(@TypeOf(func)).@"fn".params.len;
+pub const param_count = @typeInfo(@TypeOf(func)).@"fn".param_types.len;
 ```
 
 **Return type**:
@@ -618,7 +618,7 @@ pub fn unwrap() @TypeOf(func) {
 ```zig
 // Ensure unwrap returns correct type
 pub fn unwrap() @TypeOf(func) {
-    return func;  // Type-checked
+    return func; // Type-checked
 }
 ```
 

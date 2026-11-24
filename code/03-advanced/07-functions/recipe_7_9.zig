@@ -187,7 +187,7 @@ pub fn filterWithPredicate(
     items: []const i32,
     predicate: Predicate,
 ) ![]i32 {
-    var result = std.ArrayList(i32){};
+    var result = std.ArrayList(i32).empty;
     errdefer result.deinit(allocator);
 
     for (items) |item| {

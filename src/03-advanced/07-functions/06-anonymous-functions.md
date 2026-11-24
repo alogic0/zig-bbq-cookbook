@@ -132,16 +132,16 @@ pub fn filter(
     items: []const i32,
     predicate: fn (i32) bool,
 ) ![]i32 {
-    var result = std.ArrayList(i32).init(allocator);
-    errdefer result.deinit();
+    var result = std.ArrayList(i32).empty;
+    errdefer result.deinit(allocator);
 
     for (items) |item| {
         if (predicate(item)) {
-            try result.append(item);
+            try result.append(allocator, item);
         }
     }
 
-    return result.toOwnedSlice();
+    return try result.toOwnedSlice(allocator);
 }
 
 test "anonymous predicates" {
@@ -214,13 +214,13 @@ test "anonymous transformations" {
     try std.testing.expectEqual(@as(i32, 10), doubled[4]);
 
     // Square all values
-    const square = struct {
+    const square_fn = struct {
         fn call(n: i32) i32 {
             return n * n;
         }
     }.call;
 
-    const squared = try map(allocator, &numbers, square);
+    const squared = try map(allocator, &numbers, square_fn);
     defer allocator.free(squared);
 
     try std.testing.expectEqual(@as(i32, 1), squared[0]);
@@ -235,10 +235,10 @@ Generate functions at compile time:
 ```zig
 pub fn makeAdder(comptime n: i32) fn (i32) i32 {
     return struct {
-        fn add(x: i32) i32 {
+        fn add_impl(x: i32) i32 {
             return x + n;
         }
-    }.add;
+    }.add_impl;
 }
 
 test "comptime function generation" {
@@ -383,10 +383,11 @@ Use inline functions for loop unrolling:
 
 ```zig
 pub fn processVector(data: @Vector(4, i32)) @Vector(4, i32) {
+    var result = data;
     inline for (0..4) |i| {
-        data[i] = data[i] * 2;
+        result[i] = result[i] * 2;
     }
-    return data;
+    return result;
 }
 
 test "inline loop unrolling" {

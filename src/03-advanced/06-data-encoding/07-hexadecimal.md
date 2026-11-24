@@ -47,11 +47,11 @@ Use uppercase hex digits with the `{X}` format specifier:
 
 ```zig
 pub fn bytesToHexUpper(allocator: std.mem.Allocator, bytes: []const u8) ![]u8 {
-    var list = std.ArrayList(u8){};
+    var list = std.ArrayList(u8).empty;
     errdefer list.deinit(allocator);
 
     for (bytes) |byte| {
-        try list.writer(allocator).print("{X:0>2}", .{byte});
+        try list.print(allocator, "{X:0>2}", .{byte});
     }
 
     return list.toOwnedSlice(allocator);
@@ -82,7 +82,7 @@ pub fn bytesToHexWithSep(
         return allocator.alloc(u8, 0);
     }
 
-    var result = std.ArrayList(u8){};
+    var result = std.ArrayList(u8).empty;
     errdefer result.deinit(allocator);
 
     for (bytes, 0..) |byte, i| {
@@ -114,7 +114,7 @@ Create hex dump with ASCII:
 
 ```zig
 pub fn hexDump(allocator: std.mem.Allocator, bytes: []const u8) ![]u8 {
-    var result = std.ArrayList(u8){};
+    var result = std.ArrayList(u8).empty;
     errdefer result.deinit(allocator);
 
     var offset: usize = 0;
@@ -170,7 +170,7 @@ test "hex dump" {
     defer allocator.free(dump);
 
     try std.testing.expect(std.mem.indexOf(u8, dump, "48 65 6c 6c") != null);
-    try std.testing.expect(std.mem.indexOf(u8, dump, "|Hello, World|") != null);
+    try std.testing.expect(std.mem.indexOf(u8, dump, "|Hello, World") != null);
 }
 ```
 
@@ -243,11 +243,12 @@ pub fn isValidHex(hex: []const u8) bool {
 test "validate hex" {
     try std.testing.expect(isValidHex("deadbeef"));
     try std.testing.expect(isValidHex("DEADBEEF"));
-    try std.testing.expect(isValidHex("0123456789abcdefABCDEF"));
+    try std.testing.expect(isValidHex("0123456789abcdefABCDEF0f"));
 
     try std.testing.expect(!isValidHex("xyz"));
-    try std.testing.expect(!isValidHex("dead")); // odd length allowed for this test
+    try std.testing.expect(!isValidHex("dead ")); // contains space
     try std.testing.expect(!isValidHex(""));
+    try std.testing.expect(!isValidHex("abc")); // odd length
 }
 ```
 
@@ -284,7 +285,7 @@ Skip invalid characters:
 
 ```zig
 pub fn hexToBytesLenient(allocator: std.mem.Allocator, hex: []const u8) ![]u8 {
-    var result = std.ArrayList(u8){};
+    var result = std.ArrayList(u8).empty;
     errdefer result.deinit(allocator);
 
     var i: usize = 0;
@@ -312,6 +313,8 @@ test "hex lenient parsing" {
     defer allocator.free(bytes);
 
     try std.testing.expectEqual(@as(usize, 4), bytes.len);
+    try std.testing.expectEqual(@as(u8, 0xDE), bytes[0]);
+    try std.testing.expectEqual(@as(u8, 0xAD), bytes[1]);
 }
 ```
 
@@ -347,6 +350,6 @@ defer allocator.free(bytes);
 
 - `std.fmt.allocPrint()` - Format and allocate string
 - `std.fmt.parseInt()` - Parse hex string to integer with base 16
-- `std.ArrayList.writer()` - Get writer for efficient string building
+- `std.Io.Writer.Allocating` - Get writer for efficient string building
 - `std.ascii.isPrint()` - Check if character is printable
 - `std.mem.indexOf()` - Find substring

@@ -340,7 +340,7 @@ pub const ExitCode = enum(u8) {
 };
 
 fn exitWithCode(code: ExitCode) noreturn {
-    std.process.exit(@intFromEnum(code));
+    std.process.exit(@backingInt(code));
 }
 ```
 
@@ -348,9 +348,9 @@ Test exit code values:
 
 ```zig
 test "exit codes" {
-    try testing.expectEqual(@as(u8, 0), @intFromEnum(ExitCode.success));
-    try testing.expectEqual(@as(u8, 1), @intFromEnum(ExitCode.general_error));
-    try testing.expectEqual(@as(u8, 2), @intFromEnum(ExitCode.usage_error));
+    try testing.expectEqual(@as(u8, 0), @backingInt(ExitCode.success));
+    try testing.expectEqual(@as(u8, 1), @backingInt(ExitCode.general_error));
+    try testing.expectEqual(@as(u8, 2), @backingInt(ExitCode.usage_error));
 }
 ```
 
@@ -368,12 +368,8 @@ pub const Version = struct {
 
     pub fn format(
         self: Version,
-        comptime fmt: []const u8,
-        options: std.fmt.FormatOptions,
-        writer: anytype,
-    ) !void {
-        _ = fmt;
-        _ = options;
+        writer: *std.Io.Writer,
+    ) std.Io.Writer.Error!void {
         try writer.print("{d}.{d}.{d}", .{ self.major, self.minor, self.patch });
     }
 };
@@ -455,7 +451,7 @@ test "comprehensive executable package patterns" {
     try testing.expect(ctx.verbose);
 
     // Exit codes
-    try testing.expectEqual(@as(u8, 0), @intFromEnum(ExitCode.success));
+    try testing.expectEqual(@as(u8, 0), @backingInt(ExitCode.success));
 
     // Version
     try testing.expectEqual(@as(u32, 1), version.major);
@@ -514,9 +510,11 @@ pub fn build(b: *std.Build) void {
     // Define the executable
     const exe = b.addExecutable(.{
         .name = "myapp",
-        .root_source_file = b.path("src/main.zig"),
-        .target = target,
-        .optimize = optimize,
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/main.zig"),
+            .target = target,
+            .optimize = optimize,
+        }),
     });
 
     // Install the executable
@@ -527,18 +525,18 @@ pub fn build(b: *std.Build) void {
     run_cmd.step.dependOn(b.getInstallStep());
 
     // Allow passing args: zig build run -- arg1 arg2
-    if (b.args) |args| {
-        run_cmd.addArgs(args);
-    }
+    run_cmd.addPassthruArgs();
 
     const run_step = b.step("run", "Run the app");
     run_step.dependOn(&run_cmd.step);
 
     // Add tests
     const unit_tests = b.addTest(.{
-        .root_source_file = b.path("src/main.zig"),
-        .target = target,
-        .optimize = optimize,
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/main.zig"),
+            .target = target,
+            .optimize = optimize,
+        }),
     });
 
     const run_unit_tests = b.addRunArtifact(unit_tests);
@@ -554,9 +552,9 @@ This creates both `zig build run` and `zig build test` commands.
 Implement a complete command dispatcher:
 
 ```zig
-pub fn executeCommand(allocator: std.mem.Allocator, args: []const []const u8) !void {
+pub fn executeCommand(io: std.Io, allocator: std.mem.Allocator, args: []const []const u8) !void {
     const cmd_name = try parseArgs(args) orelse {
-        try showHelp();
+        try showHelp(io);
         return;
     };
 
@@ -570,8 +568,9 @@ pub fn executeCommand(allocator: std.mem.Allocator, args: []const []const u8) !v
     return ParseError.UnknownCommand;
 }
 
-fn showHelp() !void {
-    const stdout = std.io.getStdOut().writer();
+fn showHelp(io: std.Io) !void {
+    var stdout_writer = std.Io.File.stdout().writerStreaming(io, &.{});
+    const stdout = &stdout_writer.interface;
     try stdout.print("Available commands:\n", .{});
     for (commands) |cmd| {
         try stdout.print("  {s}: {s}\n", .{ cmd.name, cmd.description });
@@ -586,20 +585,21 @@ This pattern dispatches to the appropriate command handler.
 Process arguments in main:
 
 ```zig
-pub fn main() !void {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
+pub fn main(init: std.process.Init) !void {
+    const io = init.io;
+    var gpa = std.heap.DebugAllocator(.{}){};
     defer _ = gpa.deinit();
     const allocator = gpa.allocator();
 
     // Get command-line arguments
-    const args = try std.process.argsAlloc(allocator);
-    defer std.process.argsFree(allocator, args);
+    const args = try init.minimal.args.toSlice(init.arena.allocator());
 
     // Execute command
-    executeCommand(allocator, args) catch |err| {
-        const stderr = std.io.getStdErr().writer();
+    executeCommand(io, allocator, args) catch |err| {
+        var stderr_writer = std.Io.File.stderr().writerStreaming(io, &.{});
+        const stderr = &stderr_writer.interface;
         try stderr.print("Error: {}\n", .{err});
-        std.process.exit(@intFromEnum(ExitCode.general_error));
+        std.process.exit(@backingInt(ExitCode.general_error));
     };
 }
 ```
@@ -611,8 +611,9 @@ Always clean up allocated arguments.
 Handle errors at the appropriate level:
 
 ```zig
-pub fn main() !void {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
+pub fn main(init: std.process.Init) !void {
+    const io = init.io;
+    var gpa = std.heap.DebugAllocator(.{}){};
     defer {
         const deinit_status = gpa.deinit();
         if (deinit_status == .leak) {
@@ -621,20 +622,21 @@ pub fn main() !void {
     }
     const allocator = gpa.allocator();
 
-    const args = try std.process.argsAlloc(allocator);
-    defer std.process.argsFree(allocator, args);
+    const args = try init.minimal.args.toSlice(init.arena.allocator());
 
     // Try to execute, catch and report errors
-    executeCommand(allocator, args) catch |err| switch (err) {
+    executeCommand(io, allocator, args) catch |err| switch (err) {
         ParseError.UnknownCommand => {
-            const stderr = std.io.getStdErr().writer();
+            var stderr_writer = std.Io.File.stderr().writerStreaming(io, &.{});
+            const stderr = &stderr_writer.interface;
             try stderr.print("Unknown command. Use 'help' for available commands.\n", .{});
-            std.process.exit(@intFromEnum(ExitCode.usage_error));
+            std.process.exit(@backingInt(ExitCode.usage_error));
         },
         else => {
-            const stderr = std.io.getStdErr().writer();
+            var stderr_writer = std.Io.File.stderr().writerStreaming(io, &.{});
+            const stderr = &stderr_writer.interface;
             try stderr.print("Error: {}\n", .{err});
-            std.process.exit(@intFromEnum(ExitCode.general_error));
+            std.process.exit(@backingInt(ExitCode.general_error));
         },
     };
 }
@@ -652,11 +654,12 @@ const Config = struct {
     log_level: i32,
     output_path: []const u8,
 
-    pub fn loadFromFile(allocator: std.mem.Allocator, path: []const u8) !Config {
-        const file = try std.fs.cwd().openFile(path, .{});
-        defer file.close();
+    pub fn loadFromFile(io: std.Io, allocator: std.mem.Allocator, path: []const u8) !Config {
+        const file = try std.Io.Dir.cwd().openFile(io, path, .{});
+        defer file.close(io);
 
-        const contents = try file.readToEndAlloc(allocator, 1024 * 1024);
+        var file_reader = file.reader(io, &.{});
+        const contents = try file_reader.interface.allocRemaining(allocator, .limited(1024 * 1024));
         defer allocator.free(contents);
 
         // Parse config file (JSON, TOML, etc.)
@@ -701,11 +704,25 @@ Zig's approach produces faster, standalone executables.
 // Good: Specific errors
 const ParseError = error{
     UnknownCommand,
-    MissingArgument,
 };
 
 // Bad: Too general
-fn parseArgs(args: []const u8) anyerror!void { ... }
+fn parseArgs(args: []const []const u8) ParseError!?[]const u8 {
+    if (args.len < 2) {
+        return null; // No command specified
+    }
+
+    // Find command
+    const cmd_name = args[1];
+    for (commands) |cmd| {
+        if (std.mem.eql(u8, cmd.name, cmd_name)) {
+            return cmd.name;
+        }
+    }
+
+    // Command not found
+    return ParseError.UnknownCommand;
+} }
 ```
 
 **Centralize Application State:**
@@ -713,8 +730,24 @@ fn parseArgs(args: []const u8) anyerror!void { ... }
 // Good: Single context
 const AppContext = struct {
     allocator: std.mem.Allocator,
-    config: Config,
     verbose: bool,
+    config_path: ?[]const u8,
+
+    pub fn init(allocator: std.mem.Allocator) AppContext {
+        return .{
+            .allocator = allocator,
+            .verbose = false,
+            .config_path = null,
+        };
+    }
+
+    pub fn setVerbose(self: *AppContext, verbose: bool) void {
+        self.verbose = verbose;
+    }
+
+    pub fn setConfigPath(self: *AppContext, path: []const u8) void {
+        self.config_path = path;
+    }
 };
 
 // Bad: Global variables
@@ -725,9 +758,8 @@ var config: Config = undefined;
 **Provide Help Text:**
 ```zig
 const commands = [_]Command{
-    .{ .name = "help", .description = "Show this help message", .run = showHelp },
-    .{ .name = "version", .description = "Show version information", .run = showVersion },
-    .{ .name = "build", .description = "Build the project", .run = runBuild },
+    .{ .name = "help", .description = "Show help", .run = runHelp },
+    .{ .name = "version", .description = "Show version", .run = runVersion },
 };
 ```
 

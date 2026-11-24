@@ -19,10 +19,11 @@ Generate specialized versions at compile time:
 ```zig
 pub fn forEach(
     items: []const i32,
-    comptime callback: fn (i32) void,
+    context: anytype,
+    comptime callback: fn (@TypeOf(context), i32) void,
 ) void {
     for (items) |item| {
-        callback(item);
+        callback(context, item);
     }
 }
 
@@ -30,23 +31,13 @@ test "comptime callback specialization" {
     var sum: i32 = 0;
 
     const Adder = struct {
-        total: *i32,
-
-        fn add(self: *@This(), value: i32) void {
-            self.total.* += value;
+        fn add(ctx: *i32, value: i32) void {
+            ctx.* += value;
         }
     };
 
-    var adder = Adder{ .total = &sum };
-
     const numbers = [_]i32{ 1, 2, 3, 4, 5 };
-
-    // Comptime specialization
-    forEach(&numbers, struct {
-        fn call(x: i32) void {
-            adder.add(x);
-        }
-    }.call);
+    forEach(&numbers, &sum, Adder.add);
 
     try std.testing.expectEqual(@as(i32, 15), sum);
 }
@@ -62,7 +53,7 @@ pub fn map(
     items: []const i32,
     comptime transform: fn (i32) i32,
 ) ![]i32 {
-    var result = std.ArrayList(i32){};
+    var result = std.ArrayList(i32).empty;
     errdefer result.deinit(allocator);
 
     for (items) |item| {
@@ -99,7 +90,7 @@ pub fn filter(
     items: []const i32,
     comptime predicate: fn (i32) bool,
 ) ![]i32 {
-    var result = std.ArrayList(i32){};
+    var result = std.ArrayList(i32).empty;
     errdefer result.deinit(allocator);
 
     for (items) |item| {
@@ -176,7 +167,7 @@ pub fn pipeline(
     comptime transform: fn (i32) i32,
     comptime pred: fn (i32) bool,
 ) ![]i32 {
-    var result = std.ArrayList(i32){};
+    var result = std.ArrayList(i32).empty;
     errdefer result.deinit(allocator);
 
     for (items) |item| {
@@ -198,10 +189,10 @@ test "inline pipeline" {
         allocator,
         &numbers,
         struct {
-            fn double(x: i32) i32 {
+            fn double_fn(x: i32) i32 {
                 return x * 2;
             }
-        }.double,
+        }.double_fn,
         struct {
             fn greaterThanFive(x: i32) bool {
                 return x > 5;
@@ -229,7 +220,7 @@ pub fn GenericMap(comptime T: type, comptime R: type) type {
             items: []const T,
             comptime transform: fn (T) R,
         ) ![]R {
-            var result = std.ArrayList(R){};
+            var result = std.ArrayList(R).empty;
             errdefer result.deinit(allocator);
 
             for (items) |item| {
@@ -246,10 +237,10 @@ test "generic inline map" {
 
     const numbers = [_]i32{ 1, 2, 3 };
     const doubled = try GenericMap(i32, i32).map(allocator, &numbers, struct {
-        fn double(x: i32) i32 {
+        fn double_fn(x: i32) i32 {
             return x * 2;
         }
-    }.double);
+    }.double_fn);
     defer allocator.free(doubled);
 
     try std.testing.expectEqual(@as(usize, 3), doubled.len);
@@ -279,7 +270,7 @@ pub fn Iterator(comptime T: type) type {
             allocator: std.mem.Allocator,
             comptime transform: fn (T) T,
         ) ![]T {
-            var result = std.ArrayList(T){};
+            var result = std.ArrayList(T).empty;
             errdefer result.deinit(allocator);
 
             while (self.next()) |item| {
@@ -298,10 +289,10 @@ test "inline iterator processing" {
     var iter = Iterator(i32){ .items = &numbers };
 
     const doubled = try iter.collect(allocator, struct {
-        fn double(x: i32) i32 {
+        fn double_fn(x: i32) i32 {
             return x * 2;
         }
-    }.double);
+    }.double_fn);
     defer allocator.free(doubled);
 
     try std.testing.expectEqual(@as(usize, 5), doubled.len);
@@ -320,10 +311,10 @@ pub fn processWithStrategy(
 ) i32 {
     if (inline_it) {
         return processInline(items, struct {
-            fn double(x: i32) i32 {
+            fn double_fn(x: i32) i32 {
                 return x * 2;
             }
-        }.double);
+        }.double_fn);
     } else {
         var sum: i32 = 0;
         for (items) |item| {
@@ -355,7 +346,6 @@ pub fn sortWith(
 ) void {
     if (items.len <= 1) return;
 
-    // Simple bubble sort for demonstration
     for (items, 0..) |_, i| {
         for (items[0 .. items.len - i - 1], 0..) |_, j| {
             if (!lessThan(items[j], items[j + 1])) {
@@ -395,12 +385,12 @@ test "inline comparison" {
 **When to Inline:**
 ```zig
 // Good: Small, frequently called callbacks
-pub fn fastMap(items: []const i32, comptime f: fn(i32) i32) []i32 {
+pub fn fastMap(items: []const i32, comptime f: fn (i32) i32) []i32 {
     // Compiler can inline f() completely
 }
 
 // Avoid: Large callbacks that bloat code size
-pub fn slowMap(items: []const i32, comptime f: fn(i32) ComplexResult) []ComplexResult {
+pub fn slowMap(items: []const i32, comptime f: fn (i32) ComplexResult) []ComplexResult {
     // May increase binary size significantly
 }
 ```
@@ -438,12 +428,12 @@ processInline(&items, struct {
 **Comptime vs Runtime:**
 ```zig
 // Comptime: Callback known at compile time
-pub fn compiletimeProcess(comptime callback: fn(i32) i32) type {
+pub fn compiletimeProcess(comptime callback: fn (i32) i32) type {
     // Can use callback in type construction
 }
 
 // Runtime: Callback determined at runtime
-pub fn runtimeProcess(callback: *const fn(i32) i32) void {
+pub fn runtimeProcess(callback: *const fn (i32) i32) void {
     // Cannot inline, regular function pointer
 }
 ```

@@ -17,7 +17,7 @@ pub const User = struct {
 // Production alternative pattern:
 //   const AuthContext = struct {
 //       current_user: ?User = null,
-//       mutex: std.Thread.Mutex = .{},
+//       mutex: std.Io.Mutex = .init,
 //       pub fn authenticate(self: *AuthContext, username: []const u8, password: []const u8) bool { ... }
 //   };
 // Then pass *AuthContext to functions instead of using global state.

@@ -1,5 +1,5 @@
 // Recipe 9.12: Capturing Struct Attribute Definition Order
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 
 const std = @import("std");
 const testing = std.testing;
@@ -7,10 +7,10 @@ const testing = std.testing;
 // ANCHOR: get_field_order
 // Extract field names in definition order
 fn getFieldNames(comptime T: type) []const []const u8 {
-    const fields = @typeInfo(T).@"struct".fields;
-    comptime var names: [fields.len][]const u8 = undefined;
-    inline for (fields, 0..) |field, i| {
-        names[i] = field.name;
+    const fields = @typeInfo(T).@"struct";
+    comptime var names: [fields.field_names.len][]const u8 = undefined;
+    inline for (0..fields.field_names.len, 0..) |field_index, i| {
+        names[i] = fields.field_names[field_index];
     }
     const final = names;
     return &final;
@@ -34,9 +34,9 @@ test "get field order" {
 // ANCHOR: field_positions
 // Get position of specific field
 fn getFieldPosition(comptime T: type, comptime field_name: []const u8) ?usize {
-    const fields = @typeInfo(T).@"struct".fields;
-    inline for (fields, 0..) |field, i| {
-        if (std.mem.eql(u8, field.name, field_name)) {
+    const fields = @typeInfo(T).@"struct";
+    inline for (0..fields.field_names.len, 0..) |field_index, i| {
+        if (std.mem.eql(u8, fields.field_names[field_index], field_name)) {
             return i;
         }
     }
@@ -44,7 +44,7 @@ fn getFieldPosition(comptime T: type, comptime field_name: []const u8) ?usize {
 }
 
 fn fieldCount(comptime T: type) usize {
-    return @typeInfo(T).@"struct".fields.len;
+    return @typeInfo(T).@"struct".field_names.len;
 }
 
 test "field positions" {
@@ -59,18 +59,18 @@ test "field positions" {
 // ANCHOR: ordered_iteration
 // Iterate fields in definition order
 fn printFieldOrder(comptime T: type) void {
-    const fields = @typeInfo(T).@"struct".fields;
-    inline for (fields, 0..) |field, i| {
+    const fields = @typeInfo(T).@"struct";
+    inline for (0..fields.field_names.len, 0..) |field_index, i| {
         _ = i;
-        _ = field;
-        // In real code: std.debug.print("Field {}: {s}\n", .{ i, field.name });
+        _ = field_index;
+        // In real code: std.debug.print("Field {}: {s}\n", .{ i, fields.field_names[field_index] });
     }
 }
 
 fn forEachField(comptime T: type, comptime func: anytype) void {
-    const fields = @typeInfo(T).@"struct".fields;
-    inline for (fields, 0..) |field, i| {
-        func(i, field.name);
+    const fields = @typeInfo(T).@"struct";
+    inline for (0..fields.field_names.len, 0..) |field_index, i| {
+        func(i, fields.field_names[field_index]);
     }
 }
 
@@ -104,15 +104,15 @@ fn WithPrefix(comptime T: type, comptime prefix: []const u8) type {
         }
 
         pub fn getFieldCount() usize {
-            return @typeInfo(T).@"struct".fields.len;
+            return @typeInfo(T).@"struct".field_names.len;
         }
 
         pub fn getFieldName(comptime index: usize) []const u8 {
-            const fields = @typeInfo(T).@"struct".fields;
-            if (index >= fields.len) {
+            const fields = @typeInfo(T).@"struct";
+            if (index >= fields.field_names.len) {
                 @compileError("Field index out of bounds");
             }
-            return fields[index].name;
+            return fields.field_names[index];
         }
     };
 }
@@ -130,23 +130,23 @@ test "preserve order" {
 // ANCHOR: field_metadata
 // Attach metadata to fields based on order
 fn isFirstField(comptime T: type, comptime name: []const u8) bool {
-    const fields = @typeInfo(T).@"struct".fields;
-    if (fields.len == 0) return false;
-    return std.mem.eql(u8, fields[0].name, name);
+    const fields = @typeInfo(T).@"struct";
+    if (fields.field_names.len == 0) return false;
+    return std.mem.eql(u8, fields.field_names[0], name);
 }
 
 fn isLastField(comptime T: type, comptime name: []const u8) bool {
-    const fields = @typeInfo(T).@"struct".fields;
-    if (fields.len == 0) return false;
-    return std.mem.eql(u8, fields[fields.len - 1].name, name);
+    const fields = @typeInfo(T).@"struct";
+    if (fields.field_names.len == 0) return false;
+    return std.mem.eql(u8, fields.field_names[fields.field_names.len - 1], name);
 }
 
 fn getFieldTypeAtIndex(comptime T: type, comptime index: usize) type {
-    const fields = @typeInfo(T).@"struct".fields;
-    if (index >= fields.len) {
+    const fields = @typeInfo(T).@"struct";
+    if (index >= fields.field_names.len) {
         @compileError("Field index out of bounds");
     }
-    return fields[index].type;
+    return fields.field_types[index];
 }
 
 test "field metadata" {
@@ -168,13 +168,13 @@ fn OrderedSerializer(comptime T: type) type {
         const Self = @This();
 
         pub fn serializeFieldNames(allocator: std.mem.Allocator) ![]const u8 {
-            const fields = @typeInfo(T).@"struct".fields;
+            const fields = @typeInfo(T).@"struct";
 
             // Calculate total length needed
             comptime var total_len: usize = 0;
-            inline for (fields, 0..) |field, i| {
-                total_len += field.name.len;
-                if (i < fields.len - 1) {
+            inline for (0..fields.field_names.len, 0..) |field_index, i| {
+                total_len += fields.field_names[field_index].len;
+                if (i < fields.field_names.len - 1) {
                     total_len += 1; // for comma
                 }
             }
@@ -185,10 +185,10 @@ fn OrderedSerializer(comptime T: type) type {
 
             // Fill buffer
             var pos: usize = 0;
-            inline for (fields, 0..) |field, i| {
-                @memcpy(buffer[pos..][0..field.name.len], field.name);
-                pos += field.name.len;
-                if (i < fields.len - 1) {
+            inline for (0..fields.field_names.len, 0..) |field_index, i| {
+                @memcpy(buffer[pos..][0..fields.field_names[field_index].len], fields.field_names[field_index]);
+                pos += fields.field_names[field_index].len;
+                if (i < fields.field_names.len - 1) {
                     buffer[pos] = ',';
                     pos += 1;
                 }
@@ -198,7 +198,7 @@ fn OrderedSerializer(comptime T: type) type {
         }
 
         pub fn getFieldCount() usize {
-            return @typeInfo(T).@"struct".fields.len;
+            return @typeInfo(T).@"struct".field_names.len;
         }
     };
 }
@@ -216,11 +216,11 @@ test "ordered serialization" {
 // ANCHOR: validate_order
 // Validate field order matches expected
 fn validateFieldOrder(comptime T: type, comptime expected: []const []const u8) bool {
-    const fields = @typeInfo(T).@"struct".fields;
-    if (fields.len != expected.len) return false;
+    const fields = @typeInfo(T).@"struct";
+    if (fields.field_names.len != expected.len) return false;
 
-    inline for (fields, 0..) |field, i| {
-        if (!std.mem.eql(u8, field.name, expected[i])) {
+    inline for (0..fields.field_names.len, 0..) |field_index, i| {
+        if (!std.mem.eql(u8, fields.field_names[field_index], expected[i])) {
             return false;
         }
     }
@@ -244,16 +244,16 @@ test "validate order" {
 // ANCHOR: field_pairs
 // Generate adjacent field pairs
 fn getFieldPair(comptime T: type, comptime index: usize) struct { []const u8, []const u8 } {
-    const fields = @typeInfo(T).@"struct".fields;
-    const pair_count = if (fields.len < 2) 0 else fields.len - 1;
+    const fields = @typeInfo(T).@"struct";
+    const pair_count = if (fields.field_names.len < 2) 0 else fields.field_names.len - 1;
     if (index >= pair_count) {
         @compileError("Pair index out of bounds");
     }
-    return .{ fields[index].name, fields[index + 1].name };
+    return .{ fields.field_names[index], fields.field_names[index + 1] };
 }
 
 fn getFieldPairCount(comptime T: type) usize {
-    const field_count = @typeInfo(T).@"struct".fields.len;
+    const field_count = @typeInfo(T).@"struct".field_names.len;
     if (field_count < 2) return 0;
     return field_count - 1;
 }
@@ -274,14 +274,14 @@ test "field pairs" {
 // ANCHOR: field_range
 // Get fields in a range
 fn getFieldRange(comptime T: type, comptime start: usize, comptime end: usize) []const []const u8 {
-    const fields = @typeInfo(T).@"struct".fields;
-    if (start > end or end > fields.len) {
+    const fields = @typeInfo(T).@"struct";
+    if (start > end or end > fields.field_names.len) {
         @compileError("Invalid field range");
     }
 
     comptime var result: [end - start][]const u8 = undefined;
     inline for (start..end, 0..) |i, j| {
-        result[j] = fields[i].name;
+        result[j] = fields.field_names[i];
     }
     const final = result;
     return &final;
@@ -302,11 +302,11 @@ test "field range" {
 // ANCHOR: reverse_order
 // Get fields in reverse order
 fn reverseFieldOrder(comptime T: type) []const []const u8 {
-    const fields = @typeInfo(T).@"struct".fields;
-    comptime var reversed: [fields.len][]const u8 = undefined;
+    const fields = @typeInfo(T).@"struct";
+    comptime var reversed: [fields.field_names.len][]const u8 = undefined;
 
-    inline for (fields, 0..) |field, i| {
-        reversed[fields.len - 1 - i] = field.name;
+    inline for (0..fields.field_names.len, 0..) |field_index, i| {
+        reversed[fields.field_names.len - 1 - i] = fields.field_names[field_index];
     }
     const final = reversed;
     return &final;
@@ -324,20 +324,20 @@ test "reverse order" {
 // ANCHOR: field_filter
 // Filter fields by type
 fn getStringFields(comptime T: type) []const []const u8 {
-    const fields = @typeInfo(T).@"struct".fields;
+    const fields = @typeInfo(T).@"struct";
 
     comptime var count: usize = 0;
-    inline for (fields) |field| {
-        if (field.type == []const u8) {
+    inline for (0..fields.field_names.len) |field_index| {
+        if (fields.field_types[field_index] == []const u8) {
             count += 1;
         }
     }
 
     comptime var result: [count][]const u8 = undefined;
     comptime var index: usize = 0;
-    inline for (fields) |field| {
-        if (field.type == []const u8) {
-            result[index] = field.name;
+    inline for (0..fields.field_names.len) |field_index| {
+        if (fields.field_types[field_index] == []const u8) {
+            result[index] = fields.field_names[field_index];
             index += 1;
         }
     }
@@ -347,11 +347,11 @@ fn getStringFields(comptime T: type) []const []const u8 {
 }
 
 fn getNumericFields(comptime T: type) []const []const u8 {
-    const fields = @typeInfo(T).@"struct".fields;
+    const fields = @typeInfo(T).@"struct";
 
     comptime var count: usize = 0;
-    inline for (fields) |field| {
-        const is_numeric = switch (@typeInfo(field.type)) {
+    inline for (0..fields.field_names.len) |field_index| {
+        const is_numeric = switch (@typeInfo(fields.field_types[field_index])) {
             .int, .float => true,
             else => false,
         };
@@ -362,13 +362,13 @@ fn getNumericFields(comptime T: type) []const []const u8 {
 
     comptime var result: [count][]const u8 = undefined;
     comptime var index: usize = 0;
-    inline for (fields) |field| {
-        const is_numeric = switch (@typeInfo(field.type)) {
+    inline for (0..fields.field_names.len) |field_index| {
+        const is_numeric = switch (@typeInfo(fields.field_types[field_index])) {
             .int, .float => true,
             else => false,
         };
         if (is_numeric) {
-            result[index] = field.name;
+            result[index] = fields.field_names[field_index];
             index += 1;
         }
     }
@@ -392,16 +392,16 @@ test "field filter" {
 // ANCHOR: field_grouping
 // Group consecutive fields by type
 fn countFieldGroups(comptime T: type) usize {
-    const fields = @typeInfo(T).@"struct".fields;
-    if (fields.len == 0) return 0;
+    const fields = @typeInfo(T).@"struct";
+    if (fields.field_names.len == 0) return 0;
 
     comptime var groups: usize = 1;
-    comptime var prev_type = fields[0].type;
+    comptime var prev_type = fields.field_types[0];
 
-    inline for (fields[1..]) |field| {
-        if (field.type != prev_type) {
+    inline for (fields.field_types[1..]) |Field| {
+        if (Field != prev_type) {
             groups += 1;
-            prev_type = field.type;
+            prev_type = Field;
         }
     }
 
@@ -409,9 +409,9 @@ fn countFieldGroups(comptime T: type) usize {
 }
 
 fn isFieldGroupBoundary(comptime T: type, comptime index: usize) bool {
-    const fields = @typeInfo(T).@"struct".fields;
-    if (index == 0 or index >= fields.len) return true;
-    return fields[index].type != fields[index - 1].type;
+    const fields = @typeInfo(T).@"struct";
+    if (index == 0 or index >= fields.field_names.len) return true;
+    return fields.field_types[index] != fields.field_types[index - 1];
 }
 
 const Mixed = struct {

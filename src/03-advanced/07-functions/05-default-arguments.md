@@ -100,11 +100,11 @@ test "generic with defaults" {
     const allocator = std.testing.allocator;
 
     // Use default alignment
-    var list1 = ArrayList(i32).init(allocator);
+    const list1 = ArrayList(i32).init(allocator);
     _ = list1;
 
     // Specify custom alignment
-    var list2 = ArrayListAligned(i32, 16).init(allocator);
+    const list2 = ArrayListAligned(i32, 16).init(allocator);
     _ = list2;
 }
 ```
@@ -390,9 +390,10 @@ test "default error handler" {
 
     // Use custom handler
     const customHandler = struct {
+        var error_captured: ?anyerror = null;
+
         fn handle(err: anyerror) void {
-            _ = err;
-            // Custom handling
+            error_captured = err;
         }
     }.handle;
 
@@ -433,7 +434,7 @@ fn process(size: ?usize, enabled: ?bool) void {
 /// - create_if_missing: false
 const OpenOptions = struct {
     path: []const u8, // Required
-    mode: std.fs.File.OpenMode = .read_only,
+    mode: std.Io.File.OpenMode = .read_only,
     buffer_size: usize = 4096,
     create_if_missing: bool = false,
 };

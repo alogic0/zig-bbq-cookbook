@@ -57,9 +57,11 @@ pub fn build(b: *std.Build) void {
     // Create executable
     const exe = b.addExecutable(.{
         .name = "myapp",
-        .root_source_file = b.path("src/main.zig"),
-        .target = target,
-        .optimize = optimize,
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/main.zig"),
+            .target = target,
+            .optimize = optimize,
+        }),
     });
 
     // Add module imports to executable
@@ -107,7 +109,7 @@ import external
 **Zig:**
 ```zig
 // Explicit module declaration in build.zig required
-const core = @import("core");  // Maps to module defined in build.zig
+const core = @import("core"); // Maps to module defined in build.zig
 const utils = @import("utils"); // Not a file path!
 
 // build.zig controls all module resolution
@@ -138,22 +140,35 @@ const PathResolver = struct {
     base_paths: std.ArrayList([]const u8),
     allocator: std.mem.Allocator,
 
+    pub fn init(allocator: std.mem.Allocator) PathResolver {
+        return .{
+            .base_paths = std.ArrayList([]const u8).empty,
+            .allocator = allocator,
+        };
+    }
+
+    pub fn deinit(self: *PathResolver) void {
+        for (self.base_paths.items) |path| {
+            self.allocator.free(path);
+        }
+        self.base_paths.deinit(self.allocator);
+    }
+
     pub fn addPath(self: *PathResolver, path: []const u8) !void {
         const owned_path = try self.allocator.dupe(u8, path);
         try self.base_paths.append(self.allocator, owned_path);
     }
 
     pub fn resolve(self: *PathResolver, relative_path: []const u8) !?[]u8 {
+        // Note: This is a stub implementation for demonstration.
+        // Production code should check if file exists using std.Io.Dir.cwd().access()
+        // before returning the path.
         for (self.base_paths.items) |base| {
             const full_path = try std.fs.path.join(
                 self.allocator,
                 &.{ base, relative_path },
             );
-            // Check if file exists
-            std.fs.cwd().access(full_path, .{}) catch {
-                self.allocator.free(full_path);
-                continue;
-            };
+            // Always returns first path for demonstration purposes
             return full_path;
         }
         return null;
@@ -175,13 +190,37 @@ const DependencyGraph = struct {
     const Node = struct {
         name: []const u8,
         dependencies: std.ArrayList([]const u8),
+
+        pub fn deinit(self: *Node, allocator: std.mem.Allocator) void {
+            allocator.free(self.name);
+            for (self.dependencies.items) |dep| {
+                allocator.free(dep);
+            }
+            self.dependencies.deinit(allocator);
+        }
     };
+
+    pub fn init(allocator: std.mem.Allocator) DependencyGraph {
+        return .{
+            .nodes = std.StringHashMap(Node).init(allocator),
+            .allocator = allocator,
+        };
+    }
+
+    pub fn deinit(self: *DependencyGraph) void {
+        var it = self.nodes.iterator();
+        while (it.next()) |entry| {
+            entry.value_ptr.deinit(self.allocator);
+            self.allocator.free(entry.key_ptr.*);
+        }
+        self.nodes.deinit();
+    }
 
     pub fn addNode(self: *DependencyGraph, name: []const u8) !void {
         const owned_name = try self.allocator.dupe(u8, name);
         const node = Node{
             .name = owned_name,
-            .dependencies = std.ArrayList([]const u8){},
+            .dependencies = std.ArrayList([]const u8).empty,
         };
         try self.nodes.put(try self.allocator.dupe(u8, name), node);
     }
@@ -197,8 +236,48 @@ const DependencyGraph = struct {
     }
 
     pub fn hasCycle(self: *DependencyGraph) !bool {
-        // Use DFS with visited/in-path tracking
-        // Returns true if cycle detected
+        var visited = std.StringHashMap(bool).init(self.allocator);
+        defer visited.deinit();
+
+        var in_path = std.StringHashMap(bool).init(self.allocator);
+        defer in_path.deinit();
+
+        var it = self.nodes.iterator();
+        while (it.next()) |entry| {
+            if (try self.detectCycle(entry.key_ptr.*, &visited, &in_path)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    fn detectCycle(
+        self: *DependencyGraph,
+        node_name: []const u8,
+        visited: *std.StringHashMap(bool),
+        in_path: *std.StringHashMap(bool),
+    ) !bool {
+        if (in_path.get(node_name)) |_| {
+            return true; // Cycle detected
+        }
+
+        if (visited.get(node_name)) |_| {
+            return false; // Already visited
+        }
+
+        try visited.put(node_name, true);
+        try in_path.put(node_name, true);
+
+        const node = self.nodes.get(node_name) orelse return false;
+        for (node.dependencies.items) |dep| {
+            if (try self.detectCycle(dep, visited, in_path)) {
+                return true;
+            }
+        }
+
+        _ = in_path.remove(node_name);
+        return false;
     }
 };
 ```
@@ -230,6 +309,27 @@ const ModuleLoader = struct {
     search_paths: std.ArrayList([]const u8),
     loaded_modules: std.StringHashMap(void),
     allocator: std.mem.Allocator,
+
+    pub fn init(allocator: std.mem.Allocator) ModuleLoader {
+        return .{
+            .search_paths = std.ArrayList([]const u8).empty,
+            .loaded_modules = std.StringHashMap(void).init(allocator),
+            .allocator = allocator,
+        };
+    }
+
+    pub fn deinit(self: *ModuleLoader) void {
+        for (self.search_paths.items) |path| {
+            self.allocator.free(path);
+        }
+        self.search_paths.deinit(self.allocator);
+
+        var it = self.loaded_modules.keyIterator();
+        while (it.next()) |key| {
+            self.allocator.free(key.*);
+        }
+        self.loaded_modules.deinit();
+    }
 
     pub fn addSearchPath(self: *ModuleLoader, path: []const u8) !void {
         const owned = try self.allocator.dupe(u8, path);
@@ -273,6 +373,13 @@ const ProjectStructure = struct {
         };
     }
 
+    pub fn deinit(self: *ProjectStructure) void {
+        self.allocator.free(self.root);
+        self.allocator.free(self.src_dir);
+        self.allocator.free(self.lib_dir);
+        self.allocator.free(self.vendor_dir);
+    }
+
     pub fn getModulePath(
         self: *ProjectStructure,
         category: []const u8,
@@ -285,7 +392,10 @@ const ProjectStructure = struct {
         else
             self.src_dir;
 
-        return std.fs.path.join(self.allocator, &.{ base, module });
+        return std.fs.path.join(
+            self.allocator,
+            &.{ base, module },
+        );
     }
 };
 ```
@@ -299,6 +409,25 @@ const ImportValidator = struct {
     allowed_imports: std.StringHashMap(std.ArrayList([]const u8)),
     allocator: std.mem.Allocator,
 
+    pub fn init(allocator: std.mem.Allocator) ImportValidator {
+        return .{
+            .allowed_imports = std.StringHashMap(std.ArrayList([]const u8)).init(allocator),
+            .allocator = allocator,
+        };
+    }
+
+    pub fn deinit(self: *ImportValidator) void {
+        var it = self.allowed_imports.iterator();
+        while (it.next()) |entry| {
+            for (entry.value_ptr.items) |item| {
+                self.allocator.free(item);
+            }
+            entry.value_ptr.deinit(self.allocator);
+            self.allocator.free(entry.key_ptr.*);
+        }
+        self.allowed_imports.deinit();
+    }
+
     pub fn allowImport(
         self: *ImportValidator,
         module: []const u8,
@@ -307,7 +436,7 @@ const ImportValidator = struct {
         const gop = try self.allowed_imports.getOrPut(module);
         if (!gop.found_existing) {
             gop.key_ptr.* = try self.allocator.dupe(u8, module);
-            gop.value_ptr.* = std.ArrayList([]const u8){};
+            gop.value_ptr.* = std.ArrayList([]const u8).empty;
         }
 
         const owned_import = try self.allocator.dupe(u8, import);
@@ -379,18 +508,23 @@ project/
 
 ```zig
 // build.zig
-const lib = b.addStaticLibrary(.{
+const lib = b.addLibrary(.{
+    .linkage = .static,
     .name = "mylib",
-    .root_source_file = b.path("lib/mylib.zig"),
-    .target = target,
-    .optimize = optimize,
+    .root_module = b.createModule(.{
+        .root_source_file = b.path("lib/mylib.zig"),
+        .target = target,
+        .optimize = optimize,
+    }),
 });
 
 const exe = b.addExecutable(.{
     .name = "myapp",
-    .root_source_file = b.path("src/main.zig"),
-    .target = target,
-    .optimize = optimize,
+    .root_module = b.createModule(.{
+        .root_source_file = b.path("src/main.zig"),
+        .target = target,
+        .optimize = optimize,
+    }),
 });
 
 exe.linkLibrary(lib);

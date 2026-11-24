@@ -54,8 +54,8 @@ const StringBuilder = struct {
 
     pub fn init(allocator: std.mem.Allocator) StringBuilder {
         return .{
-            .parts = std.ArrayList([]const u8){},
-            .owned = std.ArrayList([]const u8){},
+            .parts = std.ArrayList([]const u8).empty,
+            .owned = std.ArrayList([]const u8).empty,
             .allocator = allocator,
         };
     }
@@ -158,7 +158,7 @@ const TableFormatter = struct {
 
     pub fn format(self: TableFormatter, writer: anytype) !void {
         // Calculate column widths
-        var widths = [_]usize{0} ** 10;
+        var widths = @as([10]usize, @splat(0));
         for (self.headers, 0..) |header, i| {
             widths[i] = header.len;
         }
@@ -448,8 +448,8 @@ test "table formatter" {
     };
 
     var buf: [500]u8 = undefined;
-    var stream = std.io.fixedBufferStream(&buf);
-    try table.format(stream.writer());
+    var stream = std.Io.Writer.fixed(&buf);
+    try table.format(&stream);
 
     const expected =
         \\Name  | Age | City
@@ -459,7 +459,7 @@ test "table formatter" {
         \\
     ;
 
-    try std.testing.expectEqualStrings(expected, stream.getWritten());
+    try std.testing.expectEqualStrings(expected, stream.buffered());
 }
 
 test "json-like formatter" {
@@ -470,10 +470,10 @@ test "json-like formatter" {
     };
 
     var buf: [500]u8 = undefined;
-    var stream = std.io.fixedBufferStream(&buf);
+    var stream = std.Io.Writer.fixed(&buf);
 
     const formatter = JsonLikeFormatter{};
-    try formatter.formatStruct(stream.writer(), "User", &fields);
+    try formatter.formatStruct(&stream, "User", &fields);
 
     const expected =
         \\User {
@@ -483,7 +483,7 @@ test "json-like formatter" {
         \\}
     ;
 
-    try std.testing.expectEqualStrings(expected, stream.getWritten());
+    try std.testing.expectEqualStrings(expected, stream.buffered());
 }
 
 test "colored formatter" {

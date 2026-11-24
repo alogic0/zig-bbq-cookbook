@@ -28,21 +28,19 @@ const PrintVisitor = struct {
     pub const ResultType = void;
 
     pub fn visitCircle(self: PrintVisitor, circle: Circle) void {
-        const msg = std.fmt.allocPrint(
-            self.allocator,
-            "Circle(r={d})",
-            .{circle.radius}
-        ) catch return;
+        const msg = std.fmt.allocPrint(self.allocator, "Circle(r={d})", .{circle.radius}) catch return;
         defer self.allocator.free(msg);
         self.buffer.appendSlice(self.allocator, msg) catch return;
     }
 
     pub fn visitRectangle(self: PrintVisitor, rectangle: Rectangle) void {
-        const msg = std.fmt.allocPrint(
-            self.allocator,
-            "Rectangle(w={d},h={d})",
-            .{ rectangle.width, rectangle.height }
-        ) catch return;
+        const msg = std.fmt.allocPrint(self.allocator, "Rectangle(w={d},h={d})", .{ rectangle.width, rectangle.height }) catch return;
+        defer self.allocator.free(msg);
+        self.buffer.appendSlice(self.allocator, msg) catch return;
+    }
+
+    pub fn visitTriangle(self: PrintVisitor, triangle: Triangle) void {
+        const msg = std.fmt.allocPrint(self.allocator, "Triangle(b={d},h={d})", .{ triangle.base, triangle.height }) catch return;
         defer self.allocator.free(msg);
         self.buffer.appendSlice(self.allocator, msg) catch return;
     }
@@ -127,12 +125,18 @@ const NodeVisitor = struct {
         left.accept(self);
         right.accept(self);
     }
+
+    pub fn visitNeg(self: *NodeVisitor, expr: *Expr) void {
+        self.count += 1;
+        expr.accept(self);
+    }
 };
 
 // Usage
 var visitor = NodeVisitor{ .count = 0 };
 expression.accept(&visitor);
 // visitor.count now has total node count
+
 ```
 
 Mutable visitors accumulate state during traversal.
@@ -161,6 +165,20 @@ const StringifyVisitor = struct {
         right.accept(self);
         self.buffer.append(self.allocator, ')') catch return;
     }
+
+    pub fn visitMul(self: *StringifyVisitor, left: *Expr, right: *Expr) void {
+        self.buffer.append(self.allocator, '(') catch return;
+        left.accept(self);
+        self.buffer.appendSlice(self.allocator, " * ") catch return;
+        right.accept(self);
+        self.buffer.append(self.allocator, ')') catch return;
+    }
+
+    pub fn visitNeg(self: *StringifyVisitor, expr: *Expr) void {
+        self.buffer.appendSlice(self.allocator, "-(") catch return;
+        expr.accept(self);
+        self.buffer.append(self.allocator, ')') catch return;
+    }
 };
 
 // Transforms: (5 + 3) into string "(5 + 3)"
@@ -183,6 +201,13 @@ const ValidationVisitor = struct {
 
     pub fn visitRectangle(_: ValidationVisitor, rectangle: Rectangle) !bool {
         if (rectangle.width <= 0 or rectangle.height <= 0) {
+            return error.InvalidDimensions;
+        }
+        return true;
+    }
+
+    pub fn visitTriangle(_: ValidationVisitor, triangle: Triangle) !bool {
+        if (triangle.base <= 0 or triangle.height <= 0) {
             return error.InvalidDimensions;
         }
         return true;
@@ -294,7 +319,7 @@ const FilterVisitor = struct {
 };
 
 // Find all .txt files
-var matches = std.ArrayList([]const u8).init(allocator);
+var matches = std.ArrayList([]const u8).empty;
 var visitor = FilterVisitor{
     .matches = &matches,
     .allocator = allocator,
@@ -319,8 +344,8 @@ The visitor pattern separates operations from data structures, making both easie
 **Tagged union dispatch**:
 ```zig
 pub fn accept(self: *const Shape, visitor: anytype) ResultType {
-    return switch (self.*) {  // Dispatch on shape type
-        .circle => |c| visitor.visitCircle(c),  // Call visitor method
+    return switch (self.*) { // Dispatch on shape type
+        .circle => |c| visitor.visitCircle(c), // Call visitor method
         .rectangle => |r| visitor.visitRectangle(r),
         // ...
     };
@@ -360,7 +385,7 @@ Zig's comptime checks that the visitor has required methods.
 
 **ResultType pattern**:
 ```zig
-pub const ResultType = T;  // What accept() returns
+pub const ResultType = T; // What accept() returns
 
 pub fn visitX(self: Visitor, ...) ResultType {
     // Must return ResultType
@@ -374,7 +399,7 @@ pub fn visitX(self: Visitor, ...) ResultType {
 
 **Error handling**:
 ```zig
-pub const ResultType = !T;  // Visitor can fail
+pub const ResultType = !T; // Visitor can fail
 
 pub fn visitX(...) !T {
     if (invalid) return error.Invalid;
@@ -447,7 +472,7 @@ pub fn visit(item: anytype) void {
 
 **Accumulating visitor**:
 ```zig
-var results = std.ArrayList(Result).init(allocator);
+var results = std.ArrayList(Result).empty;
 var visitor = CollectVisitor{ .results = &results };
 ```
 
@@ -478,7 +503,7 @@ Visitor pattern:
 
 **Method-based dispatch**:
 ```zig
-shape.calculateArea()  // Method on Shape
+shape.calculateArea() // Method on Shape
 ```
 
 Visitor:

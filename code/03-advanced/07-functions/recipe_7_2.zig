@@ -20,7 +20,7 @@ pub fn connect(config: ConnectionConfig) !void {
 /// File options with required and optional fields
 const FileOptions = struct {
     path: []const u8, // Required
-    mode: std.fs.File.OpenMode = .read_only,
+    mode: std.Io.Dir.OpenFileOptions.Mode = .read_only,
     buffer_size: usize = 4096,
     create_if_missing: bool = false,
 };
@@ -77,7 +77,7 @@ const QueryBuilder = struct {
     }
 
     pub fn build(self: QueryBuilder) ![]const u8 {
-        var list = std.ArrayList(u8){};
+        var list = std.ArrayList(u8).empty;
         errdefer list.deinit(self.allocator);
 
         try list.appendSlice(self.allocator, "SELECT * FROM ");
@@ -176,8 +176,8 @@ pub fn Logger(comptime config: struct {
         const Self = @This();
 
         pub fn log(comptime level: @TypeOf(config.level), message: []const u8) void {
-            const level_value = @intFromEnum(level);
-            const config_level_value = @intFromEnum(config.level);
+            const level_value = @backingInt(level);
+            const config_level_value = @backingInt(config.level);
 
             if (level_value < config_level_value) {
                 return;

@@ -12,14 +12,6 @@ Create a dynamic stack that grows as needed:
 
 ```zig
 {{#include ../../../code/03-advanced/08-structs-unions-objects/recipe_8_14.zig:generic_stack}}
-
-        pub fn pop(self: *Self) ?T {
-            if (self.len == 0) return null;
-            self.len -= 1;
-            return self.items[self.len];
-        }
-    };
-}
 ```
 
 The function returns a struct type, creating a new specialized stack for each type parameter.
@@ -36,6 +28,17 @@ fn CircularBuffer(comptime T: type, comptime capacity: usize) type {
         write_index: usize,
         count: usize,
 
+        const Self = @This();
+
+        pub fn init() Self {
+            return Self{
+                .buffer = undefined,
+                .read_index = 0,
+                .write_index = 0,
+                .count = 0,
+            };
+        }
+
         pub fn write(self: *Self, item: T) !void {
             if (self.isFull()) return error.BufferFull;
 
@@ -51,6 +54,18 @@ fn CircularBuffer(comptime T: type, comptime capacity: usize) type {
             self.read_index = (self.read_index + 1) % capacity;
             self.count -= 1;
             return item;
+        }
+
+        pub fn isEmpty(self: *const Self) bool {
+            return self.count == 0;
+        }
+
+        pub fn isFull(self: *const Self) bool {
+            return self.count == capacity;
+        }
+
+        pub fn size(self: *const Self) usize {
+            return self.count;
         }
     };
 }
@@ -75,6 +90,26 @@ fn LinkedList(comptime T: type) type {
         len: usize,
         allocator: std.mem.Allocator,
 
+        const Self = @This();
+
+        pub fn init(allocator: std.mem.Allocator) Self {
+            return Self{
+                .head = null,
+                .tail = null,
+                .len = 0,
+                .allocator = allocator,
+            };
+        }
+
+        pub fn deinit(self: *Self) void {
+            var current = self.head;
+            while (current) |node| {
+                const next = node.next;
+                self.allocator.destroy(node);
+                current = next;
+            }
+        }
+
         pub fn append(self: *Self, data: T) !void {
             const node = try self.allocator.create(Node);
             node.* = Node{ .data = data, .next = null };
@@ -86,6 +121,18 @@ fn LinkedList(comptime T: type) type {
             }
 
             self.tail = node;
+            self.len += 1;
+        }
+
+        pub fn prepend(self: *Self, data: T) !void {
+            const node = try self.allocator.create(Node);
+            node.* = Node{ .data = data, .next = self.head };
+
+            self.head = node;
+            if (self.tail == null) {
+                self.tail = node;
+            }
+
             self.len += 1;
         }
 
@@ -102,6 +149,10 @@ fn LinkedList(comptime T: type) type {
             self.len -= 1;
             return data;
         }
+
+        pub fn size(self: *const Self) usize {
+            return self.len;
+        }
     };
 }
 ```
@@ -116,6 +167,19 @@ Min-heap based priority queue:
 fn PriorityQueue(comptime T: type) type {
     return struct {
         items: std.ArrayList(T),
+
+        const Self = @This();
+
+        pub fn init(allocator: std.mem.Allocator) Self {
+            _ = allocator;
+            return Self{
+                .items = std.ArrayList(T).empty,
+            };
+        }
+
+        pub fn deinit(self: *Self, allocator: std.mem.Allocator) void {
+            self.items.deinit(allocator);
+        }
 
         pub fn insert(self: *Self, allocator: std.mem.Allocator, value: T) !void {
             try self.items.append(allocator, value);
@@ -139,12 +203,45 @@ fn PriorityQueue(comptime T: type) type {
             return min;
         }
 
+        pub fn peek(self: *const Self) ?T {
+            if (self.items.items.len == 0) return null;
+            return self.items.items[0];
+        }
+
+        pub fn size(self: *const Self) usize {
+            return self.items.items.len;
+        }
+
         fn bubbleUp(self: *Self, index: usize) void {
             if (index == 0) return;
 
             const parent_index = (index - 1) / 2;
             if (self.items.items[index] < self.items.items[parent_index]) {
-                // Swap and recurse
+                const temp = self.items.items[index];
+                self.items.items[index] = self.items.items[parent_index];
+                self.items.items[parent_index] = temp;
+                self.bubbleUp(parent_index);
+            }
+        }
+
+        fn bubbleDown(self: *Self, index: usize) void {
+            const left = 2 * index + 1;
+            const right = 2 * index + 2;
+            var smallest = index;
+
+            if (left < self.items.items.len and self.items.items[left] < self.items.items[smallest]) {
+                smallest = left;
+            }
+
+            if (right < self.items.items.len and self.items.items[right] < self.items.items[smallest]) {
+                smallest = right;
+            }
+
+            if (smallest != index) {
+                const temp = self.items.items[index];
+                self.items.items[index] = self.items.items[smallest];
+                self.items.items[smallest] = temp;
+                self.bubbleDown(smallest);
             }
         }
     };
@@ -161,6 +258,10 @@ Custom containers can provide iterators:
 const IntRange = struct {
     start: i32,
     end: i32,
+
+    pub fn init(start: i32, end: i32) IntRange {
+        return IntRange{ .start = start, .end = end };
+    }
 
     pub const Iterator = struct {
         current: i32,
@@ -194,8 +295,8 @@ Zig's generic containers are fundamentally different from templates in C++ or ge
 Every generic container creates a unique type at compile time:
 
 ```zig
-const IntStack = Stack(i32);    // Distinct type
-const StrStack = Stack([]u8);   // Different distinct type
+const IntStack = Stack(i32); // Distinct type
+const StrStack = Stack([]u8); // Different distinct type
 ```
 
 This allows:
@@ -250,9 +351,10 @@ Example memory-safe pattern:
 
 ```zig
 var list = LinkedList(i32).init(allocator);
-defer list.deinit();  // Ensures cleanup
+defer list.deinit(); // Ensures cleanup
 
-try list.append(42);  // Propagate allocation errors
+try list.append(42); // Propagate allocation errors
+
 ```
 
 ### Performance Considerations
@@ -286,7 +388,7 @@ Containers can require specific capabilities:
 fn SortedList(comptime T: type) type {
     // Verify type supports comparison at compile time
     const dummy: T = undefined;
-    _ = dummy < dummy;  // Compile error if < not supported
+    _ = dummy < dummy; // Compile error if < not supported
 
     return struct {
         // Implementation

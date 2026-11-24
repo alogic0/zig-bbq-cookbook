@@ -1,5 +1,5 @@
 // Recipe 9.5: Enforcing Type Checking on a Function Using a Decorator
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 
 const std = @import("std");
 const testing = std.testing;
@@ -8,17 +8,17 @@ const testing = std.testing;
 // Enforce parameter types at compile time
 fn WithParameterCheck(comptime func: anytype, comptime ExpectedParams: []const type) type {
     const func_info = @typeInfo(@TypeOf(func));
-    const params = func_info.@"fn".params;
+    const params = func_info.@"fn".param_types;
 
     if (params.len != ExpectedParams.len) {
         @compileError("Parameter count mismatch");
     }
 
     inline for (params, ExpectedParams, 0..) |param, expected, i| {
-        if (param.type.? != expected) {
+        if (param.? != expected) {
             @compileError(std.fmt.comptimePrint(
                 "Parameter {d} type mismatch: expected {s}, got {s}",
-                .{ i, @typeName(expected), @typeName(param.type.?) },
+                .{ i, @typeName(expected), @typeName(param.?) },
             ));
         }
     }
@@ -126,8 +126,8 @@ fn NumericOnly(comptime func: anytype) type {
         @compileError("Function must return numeric type");
     }
 
-    for (func_info.@"fn".params) |param| {
-        const param_info = @typeInfo(param.type.?);
+    for (func_info.@"fn".param_types) |param| {
+        const param_info = @typeInfo(param.?);
         if (param_info != .int and param_info != .float) {
             @compileError("All parameters must be numeric");
         }
@@ -156,8 +156,8 @@ test "numeric constraint" {
 fn SignedIntegersOnly(comptime func: anytype) type {
     const func_info = @typeInfo(@TypeOf(func));
 
-    for (func_info.@"fn".params) |param| {
-        const param_info = @typeInfo(param.type.?);
+    for (func_info.@"fn".param_types) |param| {
+        const param_info = @typeInfo(param.?);
         if (param_info != .int) {
             @compileError("All parameters must be integers");
         }
@@ -188,13 +188,13 @@ test "signed integer check" {
 // Enforce pointer parameter types
 fn RequiresPointer(comptime func: anytype, comptime index: usize) type {
     const func_info = @typeInfo(@TypeOf(func));
-    const params = func_info.@"fn".params;
+    const params = func_info.@"fn".param_types;
 
     if (index >= params.len) {
         @compileError("Parameter index out of range");
     }
 
-    const param_info = @typeInfo(params[index].type.?);
+    const param_info = @typeInfo(params[index].?);
     if (param_info != .pointer) {
         @compileError(std.fmt.comptimePrint(
             "Parameter {d} must be a pointer",
@@ -226,12 +226,12 @@ test "pointer check" {
 // Enforce slice types
 fn RequiresSlice(comptime func: anytype, comptime ElementType: type) type {
     const func_info = @typeInfo(@TypeOf(func));
-    const params = func_info.@"fn".params;
+    const params = func_info.@"fn".param_types;
 
     var found_slice = false;
     for (params) |param| {
         // Check if this is a slice by seeing if it matches []const T or []T pattern
-        const param_type = param.type.?;
+        const param_type = param.?;
         const type_name = @typeName(param_type);
 
         // Slices start with "[]" in their type name
@@ -326,13 +326,13 @@ test "optional check" {
 // Enforce struct parameter with specific fields
 fn RequiresStructWithFields(comptime func: anytype, comptime required_fields: []const []const u8) type {
     const func_info = @typeInfo(@TypeOf(func));
-    const params = func_info.@"fn".params;
+    const params = func_info.@"fn".param_types;
 
     if (params.len == 0) {
         @compileError("Function must have at least one parameter");
     }
 
-    const first_param = params[0].type.?;
+    const first_param = params[0].?;
     const param_info = @typeInfo(first_param);
 
     if (param_info != .@"struct") {
@@ -378,13 +378,13 @@ test "struct field check" {
 // Ensure function takes allocator as first parameter
 fn RequiresAllocator(comptime func: anytype) type {
     const func_info = @typeInfo(@TypeOf(func));
-    const params = func_info.@"fn".params;
+    const params = func_info.@"fn".param_types;
 
     if (params.len == 0) {
         @compileError("Function must have at least one parameter");
     }
 
-    const first_param = params[0].type.?;
+    const first_param = params[0].?;
     if (first_param != std.mem.Allocator) {
         @compileError(std.fmt.comptimePrint(
             "First parameter must be std.mem.Allocator, got {s}",
@@ -422,8 +422,8 @@ fn PureFunction(comptime func: anytype) type {
         @compileError("Pure function must return a value");
     }
 
-    for (func_info.@"fn".params) |param| {
-        const param_type = param.type.?;
+    for (func_info.@"fn".param_types) |param| {
+        const param_type = param.?;
         const param_info = @typeInfo(param_type);
 
         if (param_info == .pointer) {

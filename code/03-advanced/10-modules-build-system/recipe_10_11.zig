@@ -1,5 +1,5 @@
 // Recipe 10.11: Distributing Packages
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates how to prepare and distribute Zig packages.
 // Unlike Python's setup.py and PyPI, Zig uses build.zig.zon and Git-based packages.
@@ -28,13 +28,9 @@ pub const PackageMetadata = struct {
 
     pub fn format(
         self: PackageMetadata,
-        comptime fmt: []const u8,
-        options: std.fmt.FormatOptions,
-        writer: anytype,
-    ) !void {
-        _ = fmt;
-        _ = options;
-        try writer.print("{s} v{}", .{ self.name, self.version });
+        writer: *std.Io.Writer,
+    ) std.Io.Writer.Error!void {
+        try writer.print("{s} v{f}", .{ self.name, self.version });
     }
 };
 
@@ -64,12 +60,8 @@ pub const SemanticVersion = struct {
 
     pub fn format(
         self: SemanticVersion,
-        comptime fmt: []const u8,
-        options: std.fmt.FormatOptions,
-        writer: anytype,
-    ) !void {
-        _ = fmt;
-        _ = options;
+        writer: *std.Io.Writer,
+    ) std.Io.Writer.Error!void {
         try writer.print("{d}.{d}.{d}", .{ self.major, self.minor, self.patch });
         if (self.prerelease) |pre| {
             try writer.print("-{s}", .{pre});
@@ -277,7 +269,7 @@ pub const PackageBuilder = struct {
     pub fn init(allocator: std.mem.Allocator, metadata: PackageMetadata) PackageBuilder {
         return .{
             .metadata = metadata,
-            .dependencies = std.ArrayList(DependencySpec){},
+            .dependencies = std.ArrayList(DependencySpec).empty,
             .allocator = allocator,
         };
     }
@@ -421,21 +413,21 @@ test "documentation metadata" {
 
 // ANCHOR: build_configuration
 pub const BuildConfig = struct {
-    optimization: OptimizationMode = .Debug,
+    optimization: OptimizationMode = .debug,
     target_arch: ?[]const u8 = null,
     target_os: ?[]const u8 = null,
     strip_debug: bool = false,
     enable_tests: bool = true,
 
     pub const OptimizationMode = enum {
-        Debug,
-        ReleaseSafe,
-        ReleaseFast,
-        ReleaseSmall,
+        debug,
+        safe,
+        fast,
+        small,
     };
 
     pub fn isRelease(self: BuildConfig) bool {
-        return self.optimization != .Debug;
+        return self.optimization != .debug;
     }
 };
 
@@ -443,7 +435,7 @@ test "build configuration" {
     const debug_config = BuildConfig{};
     try testing.expect(!debug_config.isRelease());
 
-    const release_config = BuildConfig{ .optimization = .ReleaseFast };
+    const release_config = BuildConfig{ .optimization = .fast };
     try testing.expect(release_config.isRelease());
 }
 // ANCHOR_END: build_configuration

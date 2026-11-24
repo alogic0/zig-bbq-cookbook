@@ -1,5 +1,5 @@
 // Recipe 8.21: Managing Memory in Cyclic Data Structures
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 
 const std = @import("std");
 const testing = std.testing;
@@ -82,7 +82,7 @@ const TreeNode = struct {
         const node = try allocator.create(TreeNode);
         node.* = TreeNode{
             .value = value,
-            .children = std.ArrayList(*TreeNode){},
+            .children = std.ArrayList(*TreeNode).empty,
             .parent = null,
         };
         return node;
@@ -128,7 +128,7 @@ const GraphNode = struct {
         const node = try allocator.create(GraphNode);
         node.* = GraphNode{
             .id = id,
-            .neighbors = std.ArrayList(*GraphNode){},
+            .neighbors = std.ArrayList(*GraphNode).empty,
             .allocator = allocator,
         };
         return node;
@@ -141,7 +141,7 @@ const GraphNode = struct {
 
     pub fn breakCycles(self: *GraphNode) void {
         self.neighbors.deinit(self.allocator);
-        self.neighbors = std.ArrayList(*GraphNode){};
+        self.neighbors = std.ArrayList(*GraphNode).empty;
     }
 
     pub fn deinit(self: *GraphNode) void {
@@ -309,7 +309,7 @@ const NodePool = struct {
     pub fn init(allocator: std.mem.Allocator) NodePool {
         _ = allocator;
         return NodePool{
-            .nodes = std.ArrayList(PoolNode){},
+            .nodes = std.ArrayList(PoolNode).empty,
         };
     }
 
@@ -371,8 +371,8 @@ const GenerationalPool = struct {
     pub fn init(allocator: std.mem.Allocator) GenerationalPool {
         _ = allocator;
         return GenerationalPool{
-            .entries = std.ArrayList(Entry){},
-            .free_list = std.ArrayList(u32){},
+            .entries = std.ArrayList(Entry).empty,
+            .free_list = std.ArrayList(u32).empty,
         };
     }
 

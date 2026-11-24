@@ -23,9 +23,9 @@ Tagged unions carry state-specific data and behavior:
 ```zig
 const DoorState = union(enum) {
     closed: void,
-    opening: u32,    // progress percentage
+    opening: u32,
     open: void,
-    closing: u32,    // progress percentage
+    closing: u32,
 
     pub fn handle(self: *DoorState) []const u8 {
         return switch (self.*) {
@@ -64,9 +64,20 @@ const DoorState = union(enum) {
 const Door = struct {
     state: DoorState,
 
+    pub fn init() Door {
+        return Door{ .state = .{ .closed = {} } };
+    }
+
     pub fn open(self: *Door) void {
         switch (self.state) {
             .closed => self.state = .{ .opening = 0 },
+            else => {},
+        }
+    }
+
+    pub fn close(self: *Door) void {
+        switch (self.state) {
+            .open => self.state = .{ .closing = 0 },
             else => {},
         }
     }
@@ -100,6 +111,13 @@ const TrafficLight = struct {
 
     state: State,
     timer: u32,
+
+    pub fn init() TrafficLight {
+        return TrafficLight{
+            .state = .red,
+            .timer = 0,
+        };
+    }
 
     pub fn handle(self: *TrafficLight, event: Event) void {
         switch (event) {
@@ -154,6 +172,13 @@ const OrderState = enum {
 const Order = struct {
     state: OrderState,
     notifications_sent: u32,
+
+    pub fn init() Order {
+        return Order{
+            .state = .pending,
+            .notifications_sent = 0,
+        };
+    }
 
     fn onEnter(self: *Order, new_state: OrderState) void {
         switch (new_state) {
@@ -224,6 +249,14 @@ const PlayerState = union(enum) {
 
 const Player = struct {
     state: PlayerState,
+    health: u32,
+
+    pub fn init() Player {
+        return Player{
+            .state = .{ .idle = {} },
+            .health = 100,
+        };
+    }
 
     pub fn move(self: *Player, speed: f32) void {
         if (!self.state.isInCombat()) {
@@ -233,6 +266,12 @@ const Player = struct {
 
     pub fn attack(self: *Player) void {
         self.state = .{ .combat = .{ .attacking = 0 } };
+    }
+
+    pub fn stopCombat(self: *Player) void {
+        if (self.state.isInCombat()) {
+            self.state = .{ .idle = {} };
+        }
     }
 };
 ```
@@ -260,7 +299,7 @@ const Workflow = struct {
     pub fn init(allocator: std.mem.Allocator) Workflow {
         return Workflow{
             .current = .draft,
-            .history = std.ArrayList(WorkflowState){},
+            .history = std.ArrayList(WorkflowState).empty,
             .allocator = allocator,
         };
     }
@@ -278,6 +317,10 @@ const Workflow = struct {
         if (self.history.items.len == 0) return error.NoHistory;
         self.current = self.history.pop().?;
     }
+
+    pub fn getHistoryCount(self: *const Workflow) usize {
+        return self.history.items.len;
+    }
 };
 ```
 
@@ -289,17 +332,23 @@ Add conditions that must be met for transitions:
 
 ```zig
 const ATM = struct {
-    const State = enum {
-        idle,
-        card_inserted,
-        pin_entered,
-        authenticated,
-        dispensing,
-    };
-
-    state: State,
+    state: ATMState,
     balance: u32,
     pin_attempts: u32,
+
+    pub fn init(balance: u32) ATM {
+        return ATM{
+            .state = .idle,
+            .balance = balance,
+            .pin_attempts = 0,
+        };
+    }
+
+    pub fn insertCard(self: *ATM) !void {
+        if (self.state != .idle) return error.InvalidState;
+        self.state = .card_inserted;
+        self.pin_attempts = 0;
+    }
 
     pub fn enterPin(self: *ATM, pin: u32) !void {
         if (self.state != .card_inserted and self.state != .pin_entered) {
@@ -327,6 +376,10 @@ const ATM = struct {
         self.balance -= amount;
         self.state = .dispensing;
     }
+
+    pub fn complete(self: *ATM) void {
+        self.state = .idle;
+    }
 };
 ```
 
@@ -338,16 +391,17 @@ Implement states that expire after a duration:
 
 ```zig
 const Session = struct {
-    const State = enum {
-        inactive,
-        active,
-        idle_warning,
-        expired,
-    };
-
-    state: State,
+    state: SessionState,
     last_activity: u64,
     timeout_ms: u64,
+
+    pub fn init(timeout_ms: u64) Session {
+        return Session{
+            .state = .inactive,
+            .last_activity = 0,
+            .timeout_ms = timeout_ms,
+        };
+    }
 
     pub fn activate(self: *Session, current_time: u64) void {
         self.state = .active;
@@ -402,8 +456,28 @@ const MediaPlayer = struct {
     volume: u8,
     track_index: usize,
 
+    pub fn init() MediaPlayer {
+        return MediaPlayer{
+            .playback = .stopped,
+            .repeat = .none,
+            .volume = 50,
+            .track_index = 0,
+        };
+    }
+
     pub fn play(self: *MediaPlayer) void {
         self.playback = .playing;
+    }
+
+    pub fn pause(self: *MediaPlayer) void {
+        if (self.playback == .playing) {
+            self.playback = .paused;
+        }
+    }
+
+    pub fn stop(self: *MediaPlayer) void {
+        self.playback = .stopped;
+        self.track_index = 0;
     }
 
     pub fn next(self: *MediaPlayer, total_tracks: usize) void {
@@ -436,7 +510,7 @@ const State = enum { idle, running, paused };
 **Impossible states**: Type system prevents invalid combinations
 ```zig
 // Can't be both running and paused
-state: State,  // Only one value at a time
+state: State, // Only one value at a time
 ```
 
 **Clear transitions**: Switch statements make logic obvious
@@ -524,7 +598,8 @@ pub fn canTransition(self: State, target: State) bool {
 
 **Explicit transitions**: Make state changes obvious
 ```zig
-self.state = .new_state;  // Clear
+self.state = .new_state; // Clear
+
 ```
 
 **Validate transitions**: Check if transition is valid before changing

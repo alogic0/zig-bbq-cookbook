@@ -1,5 +1,5 @@
 // Recipe 10.8: Reading Datafiles Within a Package
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates how to access data files packaged with your code.
 // Unlike Python's importlib.resources or pkg_resources, Zig provides compile-time
@@ -105,7 +105,7 @@ const Template = struct {
         allocator: std.mem.Allocator,
         vars: std.StringHashMap([]const u8),
     ) ![]u8 {
-        var result = std.ArrayList(u8){};
+        var result = std.ArrayList(u8).empty;
         errdefer result.deinit(allocator);
 
         var i: usize = 0;
@@ -160,12 +160,15 @@ const ResourceLoader = struct {
         return @embedFile(name);
     }
 
-    pub fn loadRuntime(self: ResourceLoader, path: []const u8) ![]u8 {
-        const file = try std.fs.cwd().openFile(path, .{});
-        defer file.close();
+    pub fn loadRuntime(self: ResourceLoader, io: std.Io, path: []const u8) ![]u8 {
+        const file = try std.Io.Dir.cwd().openFile(io, path, .{});
+        defer file.close(io);
 
-        const stat = try file.stat();
-        const contents = try file.readToEndAlloc(self.allocator, stat.size);
+        const stat = try file.stat(io);
+        const contents = try (read_bytes: {
+            var raw_reader = file.readerStreaming(io, &.{});
+            break :read_bytes raw_reader.interface.allocRemaining(self.allocator, .limited(stat.size));
+        });
         return contents;
     }
 };

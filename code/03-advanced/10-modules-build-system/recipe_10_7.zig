@@ -1,5 +1,5 @@
 // Recipe 10.7: Making a Directory or Zip File Runnable as a Main Script
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates Zig's approach to creating executable packages.
 // Unlike Python's __main__.py pattern, Zig uses build.zig to define entry points.
@@ -35,8 +35,11 @@ const testing = std.testing;
 
 // ANCHOR: main_function
 // A runnable Zig program requires a public main function
-pub fn main() !void {
-    const stdout = std.io.getStdOut().writer();
+pub fn main(init: std.process.Init) !void {
+    var buffer: [256]u8 = undefined;
+    var out = std.Io.File.stdout().writer(init.io, &buffer);
+    const stdout = &out.interface;
+    defer stdout.flush() catch {};
     try stdout.print("Recipe 10.7: Executable Package Example\n", .{});
 }
 // ANCHOR_END: main_function
@@ -283,15 +286,15 @@ pub const ExitCode = enum(u8) {
 };
 
 fn exitWithCode(code: ExitCode) noreturn {
-    std.process.exit(@intFromEnum(code));
+    std.process.exit(@backingInt(code));
 }
 // ANCHOR_END: exit_codes
 
 // ANCHOR: test_exit_codes
 test "exit codes" {
-    try testing.expectEqual(@as(u8, 0), @intFromEnum(ExitCode.success));
-    try testing.expectEqual(@as(u8, 1), @intFromEnum(ExitCode.general_error));
-    try testing.expectEqual(@as(u8, 2), @intFromEnum(ExitCode.usage_error));
+    try testing.expectEqual(@as(u8, 0), @backingInt(ExitCode.success));
+    try testing.expectEqual(@as(u8, 1), @backingInt(ExitCode.general_error));
+    try testing.expectEqual(@as(u8, 2), @backingInt(ExitCode.usage_error));
 }
 // ANCHOR_END: test_exit_codes
 
@@ -303,12 +306,8 @@ pub const Version = struct {
 
     pub fn format(
         self: Version,
-        comptime fmt: []const u8,
-        options: std.fmt.FormatOptions,
-        writer: anytype,
-    ) !void {
-        _ = fmt;
-        _ = options;
+        writer: *std.Io.Writer,
+    ) std.Io.Writer.Error!void {
         try writer.print("{d}.{d}.{d}", .{ self.major, self.minor, self.patch });
     }
 };
@@ -368,7 +367,7 @@ test "comprehensive executable package patterns" {
     try testing.expect(ctx.verbose);
 
     // Exit codes
-    try testing.expectEqual(@as(u8, 0), @intFromEnum(ExitCode.success));
+    try testing.expectEqual(@as(u8, 0), @backingInt(ExitCode.success));
 
     // Version
     try testing.expectEqual(@as(u32, 1), version.major);

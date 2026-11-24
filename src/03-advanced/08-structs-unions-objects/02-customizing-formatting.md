@@ -90,13 +90,13 @@ Format collections with custom separators:
 
 **Testing:**
 - Test each format variant separately
-- Use `std.io.fixedBufferStream()` for testing
+- Use `std.Io.Reader.fixed()` or `std.Io.Writer.fixed()` for testing
 - Verify exact output strings with `expectEqualStrings()`
 
 ### Related Functions
 
 - `std.fmt.format()` - Core formatting
-- `std.io.fixedBufferStream()` - Testing formatters
+- `std.Io.Reader.fixed()` or `std.Io.Writer.fixed()` - Testing formatters
 - `std.mem.join()` - Joining strings
 - `std.ArrayList(u8)` - Dynamic string building
 

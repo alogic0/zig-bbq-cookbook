@@ -27,15 +27,22 @@ const Buffer = struct {
 
     pub fn init() Buffer {
         return Buffer{
-            .data = undefined,  // Don't waste time zeroing
+            .data = undefined,
             .len = 0,
         };
     }
 
     pub fn uninitialized() Buffer {
         var buf: Buffer = undefined;
-        buf.len = 0;  // Only initialize what matters
+        buf.len = 0;
         return buf;
+    }
+
+    pub fn write(self: *Buffer, bytes: []const u8) void {
+        const space = self.data.len - self.len;
+        const to_write = @min(bytes.len, space);
+        @memcpy(self.data[self.len..][0..to_write], bytes[0..to_write]);
+        self.len += to_write;
     }
 };
 ```
@@ -119,10 +126,12 @@ const PooledObject = struct {
 
 const ObjectPool = struct {
     objects: [10]PooledObject,
+    allocator: std.mem.Allocator,
 
-    pub fn init() ObjectPool {
+    pub fn init(allocator: std.mem.Allocator) ObjectPool {
         var pool = ObjectPool{
             .objects = undefined,
+            .allocator = allocator,
         };
 
         for (&pool.objects, 0..) |*obj, i| {
@@ -144,6 +153,11 @@ const ObjectPool = struct {
             }
         }
         return null;
+    }
+
+    pub fn release(self: *ObjectPool, obj: *PooledObject) void {
+        _ = self;
+        obj.reset();
     }
 };
 ```
@@ -218,6 +232,10 @@ const Settings = struct {
     name: []const u8 = "default",
     enabled: bool = true,
     count: u32 = 0,
+
+    pub fn init() Settings {
+        return .{};
+    }
 };
 
 // Uses all defaults
@@ -254,7 +272,7 @@ const Matrix = struct {
     }
 
     pub fn clone(self: *const Matrix) Matrix {
-        return self.*;  // Simple copy
+        return self.*;
     }
 };
 ```
@@ -273,6 +291,10 @@ const Message = union(enum) {
 
     pub fn initText(content: []const u8) Message {
         return .{ .text = content };
+    }
+
+    pub fn initNumber(value: i32) Message {
+        return .{ .number = value };
     }
 };
 
@@ -320,14 +342,15 @@ Zig gives you fine control over how and when structs are initialized.
 
 **Performance-critical paths**: Avoid unnecessary zero-initialization
 ```zig
-var buffer: [4096]u8 = undefined;  // Fast
-var buffer: [4096]u8 = [_]u8{0} ** 4096;  // Slow
+var buffer: [4096]u8 = undefined; // Fast
+var buffer: [4096]u8 = @as([4096]u8, @splat(0)); // Slow
 ```
 
 **Object pools**: Reuse instances without re-initializing
 ```zig
-const obj = pool.acquire();  // Gets recycled object
-obj.reset();  // Only reset what changed
+const obj = pool.acquire(); // Gets recycled object
+obj.reset(); // Only reset what changed
+
 ```
 
 **Working with external data**: Deserialize from bytes
@@ -367,7 +390,8 @@ const config = Config{ .port = 8080, ... };  // Built into binary
 **Undefined is dangerous**:
 ```zig
 var x: i32 = undefined;
-std.debug.print("{}", .{x});  // Undefined behavior!
+std.debug.print("{}", .{x}); // Undefined behavior!
+
 ```
 
 Only use `undefined` when you'll initialize before reading.
@@ -388,23 +412,24 @@ Always use `@alignCast` when reinterpreting pointers.
 
 **Compile-time initialization**: Zero runtime cost
 ```zig
-const config = Config{ .port = 8080 };  // Embedded in binary
+const config = Config{ .port = 8080 }; // Embedded in binary
 ```
 
 **Zero initialization**: Memset overhead
 ```zig
-const zeroed = std.mem.zeroes(LargeStruct);  // Runtime cost
+const zeroed = std.mem.zeroes(LargeStruct); // Runtime cost
 ```
 
 **Undefined initialization**: Zero cost but must initialize before use
 ```zig
-var buffer: [1024]u8 = undefined;  // Instant
-buffer[0] = 42;  // Now safe to use buffer[0]
+var buffer: [1024]u8 = undefined; // Instant
+buffer[0] = 42; // Now safe to use buffer[0]
+
 ```
 
 **Direct struct literals**: Same as init(), often inlined
 ```zig
-const p = Point{ .x = 1, .y = 2 };  // Typically inlined
+const p = Point{ .x = 1, .y = 2 }; // Typically inlined
 ```
 
 ### When to Use Each Pattern

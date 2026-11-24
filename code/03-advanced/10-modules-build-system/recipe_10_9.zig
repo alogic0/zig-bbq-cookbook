@@ -1,5 +1,5 @@
 // Recipe 10.9: Adding Directories to the Build Path
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates how to organize code across multiple directories
 // and configure the build system to find modules in different locations.
@@ -188,7 +188,7 @@ const PathResolver = struct {
 
     pub fn init(allocator: std.mem.Allocator) PathResolver {
         return .{
-            .base_paths = std.ArrayList([]const u8){},
+            .base_paths = std.ArrayList([]const u8).empty,
             .allocator = allocator,
         };
     }
@@ -207,7 +207,7 @@ const PathResolver = struct {
 
     pub fn resolve(self: *PathResolver, relative_path: []const u8) !?[]u8 {
         // Note: This is a stub implementation for demonstration.
-        // Production code should check if file exists using std.fs.cwd().access()
+        // Production code should check if file exists using std.Io.Dir.cwd().access()
         // before returning the path.
         for (self.base_paths.items) |base| {
             const full_path = try std.fs.path.join(
@@ -274,7 +274,7 @@ const DependencyGraph = struct {
         const owned_name = try self.allocator.dupe(u8, name);
         const node = Node{
             .name = owned_name,
-            .dependencies = std.ArrayList([]const u8){},
+            .dependencies = std.ArrayList([]const u8).empty,
         };
         try self.nodes.put(try self.allocator.dupe(u8, name), node);
     }
@@ -375,7 +375,7 @@ const ModuleLoader = struct {
 
     pub fn init(allocator: std.mem.Allocator) ModuleLoader {
         return .{
-            .search_paths = std.ArrayList([]const u8){},
+            .search_paths = std.ArrayList([]const u8).empty,
             .loaded_modules = std.StringHashMap(void).init(allocator),
             .allocator = allocator,
         };
@@ -516,7 +516,7 @@ const ImportValidator = struct {
         const gop = try self.allowed_imports.getOrPut(module);
         if (!gop.found_existing) {
             gop.key_ptr.* = try self.allocator.dupe(u8, module);
-            gop.value_ptr.* = std.ArrayList([]const u8){};
+            gop.value_ptr.* = std.ArrayList([]const u8).empty;
         }
 
         const owned_import = try self.allocator.dupe(u8, import);

@@ -1,5 +1,5 @@
 // Recipe 10.2: Controlling the Export of Symbols
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates how to control symbol visibility using the pub keyword,
 // creating clean public APIs while hiding implementation details.

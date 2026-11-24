@@ -1,5 +1,5 @@
 // Recipe 8.12: Defining an Interface or Abstract Base Class
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 
 const std = @import("std");
 const testing = std.testing;
@@ -31,7 +31,7 @@ const BufferWriter = struct {
 
     pub fn init(allocator: std.mem.Allocator) BufferWriter {
         return BufferWriter{
-            .buffer = std.ArrayList(u8){},
+            .buffer = std.ArrayList(u8).empty,
             .allocator = allocator,
         };
     }
@@ -356,7 +356,7 @@ const DualBuffer = struct {
     pub fn init(allocator: std.mem.Allocator, read_data: []const u8) DualBuffer {
         return DualBuffer{
             .read_buffer = read_data,
-            .write_buffer = std.ArrayList(u8){},
+            .write_buffer = std.ArrayList(u8).empty,
             .read_pos = 0,
             .allocator = allocator,
             .closed = false,
@@ -449,14 +449,14 @@ const LowercaseProcessor = struct {
 // ANCHOR_END: static_dispatch
 
 test "static dispatch" {
-    var upper_output = std.ArrayList(u8){};
+    var upper_output = std.ArrayList(u8).empty;
     defer upper_output.deinit(testing.allocator);
 
     const upper = UppercaseProcessor{ .output = &upper_output, .allocator = testing.allocator };
     try process(UppercaseProcessor, upper, "hello");
     try testing.expectEqualStrings("HELLO", upper_output.items);
 
-    var lower_output = std.ArrayList(u8){};
+    var lower_output = std.ArrayList(u8).empty;
     defer lower_output.deinit(testing.allocator);
 
     const lower = LowercaseProcessor{ .output = &lower_output, .allocator = testing.allocator };

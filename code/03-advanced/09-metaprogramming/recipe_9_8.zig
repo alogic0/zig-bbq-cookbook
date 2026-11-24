@@ -1,5 +1,5 @@
 // Recipe 9.8: Applying Decorators to Struct and Static Methods
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 
 const std = @import("std");
 const testing = std.testing;
@@ -369,7 +369,7 @@ fn Memoized(comptime method: anytype) type {
             output: i32,
         };
 
-        cache: [10]?Entry = [_]?Entry{null} ** 10,
+        cache: [10]?Entry = @as([10]?Entry, @splat(null)),
         cache_size: usize = 0,
 
         pub fn call(self: *Self, instance: anytype, x: i32) i32 {

@@ -23,7 +23,7 @@ const EventSystem = struct {
 
     pub fn init(allocator: std.mem.Allocator) EventSystem {
         return .{
-            .callbacks = std.ArrayList(Callback){},
+            .callbacks = std.ArrayList(Callback).empty,
             .allocator = allocator,
         };
     }
@@ -76,14 +76,14 @@ Carry allocator in callback context:
 ```zig
 const AllocCallback = struct {
     context: *anyopaque,
-    call_fn: *const fn (*anyopaque, std.mem.Allocator, []const u8) !void,
+    call_fn: *const fn (*anyopaque, std.mem.Allocator, []const u8) anyerror!void,
 
     pub fn init(
         context: anytype,
-        comptime call_fn: fn (@TypeOf(context), std.mem.Allocator, []const u8) !void,
+        comptime call_fn: fn (@TypeOf(context), std.mem.Allocator, []const u8) anyerror!void,
     ) AllocCallback {
         const Wrapper = struct {
-            fn call(ctx: *anyopaque, allocator: std.mem.Allocator, data: []const u8) !void {
+            fn call(ctx: *anyopaque, allocator: std.mem.Allocator, data: []const u8) anyerror!void {
                 const ptr: @TypeOf(context) = @ptrCast(@alignCast(ctx));
                 try call_fn(ptr, allocator, data);
             }
@@ -119,7 +119,7 @@ test "callback with allocator" {
         }
     };
 
-    var logger = Logger{ .messages = std.ArrayList([]u8){} };
+    var logger = Logger{ .messages = std.ArrayList([]u8).empty };
     defer logger.deinit(allocator);
 
     const callback = AllocCallback.init(&logger, Logger.log);
@@ -164,24 +164,22 @@ const ErrorCallback = struct {
 
 test "error callback" {
     const ErrorTracker = struct {
-        errors: *std.ArrayList(anyerror),
+        last_error: *?anyerror,
 
         fn track(self: *@This(), err: anyerror) void {
-            self.errors.append(err) catch {};
+            self.last_error.* = err;
         }
     };
 
-    const allocator = std.testing.allocator;
-    var errors = std.ArrayList(anyerror).init(allocator);
-    defer errors.deinit();
-
-    var tracker = ErrorTracker{ .errors = &errors };
+    var last_error: ?anyerror = null;
+    var tracker = ErrorTracker{ .last_error = &last_error };
     const callback = ErrorCallback.init(&tracker, ErrorTracker.track);
 
     callback.invoke(error.OutOfMemory);
-    callback.invoke(error.InvalidInput);
+    try std.testing.expectEqual(error.OutOfMemory, last_error.?);
 
-    try std.testing.expectEqual(@as(usize, 2), errors.items.len);
+    callback.invoke(error.InvalidInput);
+    try std.testing.expectEqual(error.InvalidInput, last_error.?);
 }
 ```
 
@@ -356,7 +354,7 @@ test "callback chain" {
     const cb2 = ChainCallback.init(&adder, Adder.apply);
     cb1.next = &cb2;
 
-    const result = cb1.invoke(5); // (5 * 2) + 10 = 20
+    const result = cb1.invoke(5);
     try std.testing.expectEqual(@as(i32, 20), result);
 }
 ```
@@ -426,7 +424,7 @@ const CallbackRegistry = struct {
 
     pub fn init(allocator: std.mem.Allocator) CallbackRegistry {
         return .{
-            .callbacks = std.ArrayList(Callback){},
+            .callbacks = std.ArrayList(Callback).empty,
             .allocator = allocator,
         };
     }
@@ -480,12 +478,29 @@ test "callback registry" {
 // Good: Type-safe wrapper
 const Callback = struct {
     context: *anyopaque,
-    call_fn: *const fn (*anyopaque, T) void,
+    call_fn: *const fn (*anyopaque, i32) void,
 
     pub fn init(
         context: anytype,
-        comptime call_fn: fn (@TypeOf(context), T) void,
-    ) Callback { ... }
+        comptime call_fn: fn (@TypeOf(context), i32) void,
+    ) Callback {
+        const Wrapper = struct {
+            fn call(ctx: *anyopaque, value: i32) void {
+                const ptr: @TypeOf(context) = @ptrCast(@alignCast(ctx));
+                call_fn (ptr, value);
+            }
+        };
+
+        return .{
+            .context = @ptrCast(context),
+            .call_fn = Wrapper.call,
+        };
+    }
+
+    pub fn invoke(self: Callback, value: i32) void {
+        self.call_fn (self.context, value);
+    }
+}
 };
 
 // Avoid: Raw function pointers without context

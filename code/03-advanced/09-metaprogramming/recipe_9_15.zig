@@ -1,5 +1,5 @@
 // Recipe 9.15: Enforcing Coding Conventions in Structs
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates how to use compile-time validation to enforce
 // naming conventions, field requirements, and structural patterns in structs.
@@ -24,10 +24,10 @@ fn isSnakeCase(name: []const u8) bool {
 }
 
 fn enforceSnakeCase(comptime T: type) void {
-    const fields = @typeInfo(T).@"struct".fields;
-    inline for (fields) |field| {
-        if (!isSnakeCase(field.name)) {
-            @compileError("Field '" ++ field.name ++ "' must use snake_case naming");
+    const fields = @typeInfo(T).@"struct";
+    inline for (0..fields.field_names.len) |field_index| {
+        if (!isSnakeCase(fields.field_names[field_index])) {
+            @compileError("Field '" ++ fields.field_names[field_index] ++ "' must use snake_case naming");
         }
     }
 }
@@ -57,12 +57,12 @@ test "snake case validation" {
 // ANCHOR: required_fields
 // Enforce that specific fields must be present
 fn requireFields(comptime T: type, comptime required: []const []const u8) void {
-    const fields = @typeInfo(T).@"struct".fields;
+    const fields = @typeInfo(T).@"struct";
 
     inline for (required) |req_name| {
         var found = false;
-        inline for (fields) |field| {
-            if (std.mem.eql(u8, field.name, req_name)) {
+        inline for (0..fields.field_names.len) |field_index| {
+            if (std.mem.eql(u8, fields.field_names[field_index], req_name)) {
                 found = true;
                 break;
             }
@@ -101,12 +101,12 @@ test "required fields" {
 // ANCHOR: forbidden_names
 // Forbid specific field names
 fn forbidFields(comptime T: type, comptime forbidden: []const []const u8) void {
-    const fields = @typeInfo(T).@"struct".fields;
+    const fields = @typeInfo(T).@"struct";
 
-    inline for (fields) |field| {
+    inline for (0..fields.field_names.len) |field_index| {
         inline for (forbidden) |forbidden_name| {
-            if (std.mem.eql(u8, field.name, forbidden_name)) {
-                @compileError("Field '" ++ field.name ++ "' is forbidden");
+            if (std.mem.eql(u8, fields.field_names[field_index], forbidden_name)) {
+                @compileError("Field '" ++ fields.field_names[field_index] ++ "' is forbidden");
             }
         }
     }
@@ -138,11 +138,11 @@ test "forbidden fields" {
 // ANCHOR: field_count_constraints
 // Enforce minimum and maximum field counts
 fn requireFieldCount(comptime T: type, comptime min: usize, comptime max: usize) void {
-    const fields = @typeInfo(T).@"struct".fields;
-    if (fields.len < min) {
+    const fields = @typeInfo(T).@"struct";
+    if (fields.field_names.len < min) {
         @compileError("Struct must have at least " ++ std.fmt.comptimePrint("{d}", .{min}) ++ " fields");
     }
-    if (fields.len > max) {
+    if (fields.field_names.len > max) {
         @compileError("Struct must have at most " ++ std.fmt.comptimePrint("{d}", .{max}) ++ " fields");
     }
 }
@@ -168,11 +168,11 @@ test "field count constraints" {
 // ANCHOR: type_requirements
 // Enforce that all fields of a certain name have a specific type
 fn requireFieldType(comptime T: type, comptime field_name: []const u8, comptime FieldType: type) void {
-    const fields = @typeInfo(T).@"struct".fields;
+    const fields = @typeInfo(T).@"struct";
 
-    inline for (fields) |field| {
-        if (std.mem.eql(u8, field.name, field_name)) {
-            if (field.type != FieldType) {
+    inline for (0..fields.field_names.len) |field_index| {
+        if (std.mem.eql(u8, fields.field_names[field_index], field_name)) {
+            if (fields.field_types[field_index] != FieldType) {
                 @compileError("Field '" ++ field_name ++ "' must be of type " ++ @typeName(FieldType));
             }
         }
@@ -205,11 +205,11 @@ test "type requirements" {
 // ANCHOR: prefix_convention
 // Enforce field name prefixes
 fn requirePrefix(comptime T: type, comptime prefix: []const u8) void {
-    const fields = @typeInfo(T).@"struct".fields;
+    const fields = @typeInfo(T).@"struct";
 
-    inline for (fields) |field| {
-        if (!std.mem.startsWith(u8, field.name, prefix)) {
-            @compileError("Field '" ++ field.name ++ "' must start with '" ++ prefix ++ "'");
+    inline for (0..fields.field_names.len) |field_index| {
+        if (!std.mem.startsWith(u8, fields.field_names[field_index], prefix)) {
+            @compileError("Field '" ++ fields.field_names[field_index] ++ "' must start with '" ++ prefix ++ "'");
         }
     }
 }
@@ -239,12 +239,12 @@ test "prefix convention" {
 // ANCHOR: no_optional_fields
 // Forbid optional fields
 fn forbidOptionalFields(comptime T: type) void {
-    const fields = @typeInfo(T).@"struct".fields;
+    const fields = @typeInfo(T).@"struct";
 
-    inline for (fields) |field| {
-        const type_info = @typeInfo(field.type);
+    inline for (0..fields.field_names.len) |field_index| {
+        const type_info = @typeInfo(fields.field_types[field_index]);
         if (type_info == .optional) {
-            @compileError("Field '" ++ field.name ++ "' cannot be optional");
+            @compileError("Field '" ++ fields.field_names[field_index] ++ "' cannot be optional");
         }
     }
 }
@@ -274,13 +274,13 @@ test "no optional fields" {
 // ANCHOR: require_id_field
 // Require an 'id' field of integer type
 fn requireIdField(comptime T: type) void {
-    const fields = @typeInfo(T).@"struct".fields;
+    const fields = @typeInfo(T).@"struct";
     var found_id = false;
 
-    inline for (fields) |field| {
-        if (std.mem.eql(u8, field.name, "id")) {
+    inline for (0..fields.field_names.len) |field_index| {
+        if (std.mem.eql(u8, fields.field_names[field_index], "id")) {
             found_id = true;
-            const type_info = @typeInfo(field.type);
+            const type_info = @typeInfo(fields.field_types[field_index]);
             if (type_info != .int and type_info != .comptime_int) {
                 @compileError("Field 'id' must be an integer type");
             }
@@ -317,13 +317,13 @@ test "require id field" {
 // ANCHOR: field_order_validation
 // Validate that 'id' field comes first
 fn requireIdFirst(comptime T: type) void {
-    const fields = @typeInfo(T).@"struct".fields;
-    if (fields.len == 0) {
+    const fields = @typeInfo(T).@"struct";
+    if (fields.field_names.len == 0) {
         @compileError("Struct must have at least one field");
     }
 
-    if (!std.mem.eql(u8, fields[0].name, "id")) {
-        @compileError("First field must be 'id', found '" ++ fields[0].name ++ "'");
+    if (!std.mem.eql(u8, fields.field_names[0], "id")) {
+        @compileError("First field must be 'id', found '" ++ fields.field_names[0] ++ "'");
     }
 }
 
@@ -398,10 +398,10 @@ fn isCamelCase(name: []const u8) bool {
 }
 
 fn enforceCamelCase(comptime T: type) void {
-    const fields = @typeInfo(T).@"struct".fields;
-    inline for (fields) |field| {
-        if (!isCamelCase(field.name)) {
-            @compileError("Field '" ++ field.name ++ "' must use camelCase naming");
+    const fields = @typeInfo(T).@"struct";
+    inline for (0..fields.field_names.len) |field_index| {
+        if (!isCamelCase(fields.field_names[field_index])) {
+            @compileError("Field '" ++ fields.field_names[field_index] ++ "' must use camelCase naming");
         }
     }
 }
@@ -431,22 +431,22 @@ test "camel case validation" {
 // ANCHOR: no_pointer_fields
 // Forbid single-item pointer fields for safety
 fn forbidSinglePointerFields(comptime T: type) void {
-    const fields = @typeInfo(T).@"struct".fields;
+    const fields = @typeInfo(T).@"struct";
 
-    inline for (fields) |field| {
-        const type_info = @typeInfo(field.type);
+    inline for (0..fields.field_names.len) |field_index| {
+        const type_info = @typeInfo(fields.field_types[field_index]);
         if (type_info == .pointer) {
             // Forbid single-item pointers (size == .one)
             // Allow many-item pointers and C pointers (slices)
             if (type_info.pointer.size == .one) {
-                @compileError("Field '" ++ field.name ++ "' cannot be a single-item pointer (use slices or values instead)");
+                @compileError("Field '" ++ fields.field_names[field_index] ++ "' cannot be a single-item pointer (use slices or values instead)");
             }
         }
     }
 }
 
 const SafeData = struct {
-    values: []const u8,  // Slice is OK
+    values: []const u8, // Slice is OK
     count: usize,
 };
 
@@ -468,11 +468,11 @@ test "no single pointer fields" {
 // ANCHOR: suffix_convention
 // Require fields to end with a specific suffix
 fn requireSuffix(comptime T: type, comptime suffix: []const u8) void {
-    const fields = @typeInfo(T).@"struct".fields;
+    const fields = @typeInfo(T).@"struct";
 
-    inline for (fields) |field| {
-        if (!std.mem.endsWith(u8, field.name, suffix)) {
-            @compileError("Field '" ++ field.name ++ "' must end with '" ++ suffix ++ "'");
+    inline for (0..fields.field_names.len) |field_index| {
+        if (!std.mem.endsWith(u8, fields.field_names[field_index], suffix)) {
+            @compileError("Field '" ++ fields.field_names[field_index] ++ "' must end with '" ++ suffix ++ "'");
         }
     }
 }

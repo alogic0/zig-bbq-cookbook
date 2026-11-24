@@ -12,26 +12,6 @@ Use arena allocators to free entire cyclic structures at once:
 
 ```zig
 {{#include ../../../code/03-advanced/08-structs-unions-objects/recipe_8_21.zig:arena_allocator}}
-        if (values.len == 0) return error.EmptyList;
-
-        const allocator = self.arena.allocator();
-        const first = try Node.init(allocator, values[0]);
-        var current = first;
-
-        for (values[1..]) |value| {
-            const new_node = try Node.init(allocator, value);
-            current.next = new_node;
-            new_node.prev = current;
-            current = new_node;
-        }
-
-        // Create cycle
-        current.next = first;
-        first.prev = current;
-
-        return first;
-    }
-};
 ```
 
 The arena frees all nodes regardless of cycles.
@@ -50,7 +30,7 @@ const TreeNode = struct {
         const node = try allocator.create(TreeNode);
         node.* = TreeNode{
             .value = value,
-            .children = std.ArrayList(*TreeNode){},
+            .children = std.ArrayList(*TreeNode).empty,
             .parent = null,
         };
         return node;
@@ -87,7 +67,7 @@ const GraphNode = struct {
         const node = try allocator.create(GraphNode);
         node.* = GraphNode{
             .id = id,
-            .neighbors = std.ArrayList(*GraphNode){},
+            .neighbors = std.ArrayList(*GraphNode).empty,
             .allocator = allocator,
         };
         return node;
@@ -100,7 +80,7 @@ const GraphNode = struct {
 
     pub fn breakCycles(self: *GraphNode) void {
         self.neighbors.deinit(self.allocator);
-        self.neighbors = std.ArrayList(*GraphNode){};
+        self.neighbors = std.ArrayList(*GraphNode).empty;
     }
 
     pub fn deinit(self: *GraphNode) void {
@@ -256,7 +236,7 @@ const NodePool = struct {
     pub fn init(allocator: std.mem.Allocator) NodePool {
         _ = allocator;
         return NodePool{
-            .nodes = std.ArrayList(PoolNode){},
+            .nodes = std.ArrayList(PoolNode).empty,
         };
     }
 
@@ -310,8 +290,8 @@ const GenerationalPool = struct {
     pub fn init(allocator: std.mem.Allocator) GenerationalPool {
         _ = allocator;
         return GenerationalPool{
-            .entries = std.ArrayList(Entry){},
-            .free_list = std.ArrayList(u32){},
+            .entries = std.ArrayList(Entry).empty,
+            .free_list = std.ArrayList(u32).empty,
         };
     }
 
@@ -377,6 +357,7 @@ Managing cyclic data structures safely requires choosing the right ownership str
 nodeA.next = nodeB;
 nodeB.next = nodeA;
 // Who frees whom?
+
 ```
 
 **Reference counting fails with cycles**:
@@ -433,6 +414,7 @@ nodeB.next = nodeA;
 **Bulk deallocation**:
 ```zig
 arena.deinit(); // Frees everything regardless of cycles
+
 ```
 
 **Fast allocation**:
@@ -444,6 +426,7 @@ arena.deinit(); // Frees everything regardless of cycles
 ```zig
 var list = CircularList.init(parent_allocator);
 defer list.deinit(); // All nodes freed here
+
 ```
 
 **Limitations**:
@@ -528,6 +511,7 @@ const idx = pool.allocate(allocator, 42);
 pool.free(allocator, idx);
 // Later...
 const value = pool.get(idx); // Returns null, not garbage
+
 ```
 
 **Generation increments on free**:
@@ -584,9 +568,9 @@ const value = pool.get(idx); // Returns null, not garbage
 **Document ownership clearly**:
 ```zig
 // Clear ownership semantics
-owned_data: []u8,        // This struct owns and will free
-borrowed_ref: *const T,  // Borrowed, don't free
-weak_parent: ?*Node,     // Weak reference
+owned_data: []u8, // This struct owns and will free
+borrowed_ref: *const T, // Borrowed, don't free
+weak_parent: ?*Node, // Weak reference
 ```
 
 **Prefer simpler patterns**:

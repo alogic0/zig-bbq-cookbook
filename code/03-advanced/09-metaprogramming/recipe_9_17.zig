@@ -1,5 +1,5 @@
 // Recipe 9.17: Initializing Struct Members at Definition Time
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates compile-time struct initialization patterns,
 // default values, and automatic field population.
@@ -77,21 +77,21 @@ test "init function" {
 // Generate default values at compile time
 fn createDefaults(comptime T: type) T {
     var result: T = undefined;
-    const fields = @typeInfo(T).@"struct".fields;
+    const fields = @typeInfo(T).@"struct";
 
-    inline for (fields) |field| {
-        const default_val = switch (@typeInfo(field.type)) {
-            .int => @as(field.type, 0),
-            .float => @as(field.type, 0.0),
+    inline for (0..fields.field_names.len) |field_index| {
+        const default_val = switch (@typeInfo(fields.field_types[field_index])) {
+            .int => @as(fields.field_types[field_index], 0),
+            .float => @as(fields.field_types[field_index], 0.0),
             .bool => false,
             .pointer => |ptr| switch (ptr.size) {
                 .one => @compileError("Cannot create default for single-item pointer"),
                 .many, .c => @compileError("Cannot create default for many-item pointer"),
-                .slice => @as(field.type, &[_]u8{}),
+                .slice => @as(fields.field_types[field_index], &[_]u8{}),
             },
             else => @compileError("Unsupported type for default value"),
         };
-        @field(result, field.name) = default_val;
+        @field(result, fields.field_names[field_index]) = default_val;
     }
 
     return result;
@@ -273,7 +273,7 @@ test "enum defaults" {
 // ANCHOR: array_defaults
 // Arrays with default values
 const Matrix3x3 = struct {
-    data: [9]f32 = [_]f32{0.0} ** 9,
+    data: [9]f32 = @as([9]f32, @splat(0.0)),
 
     pub fn identity() Matrix3x3 {
         return .{

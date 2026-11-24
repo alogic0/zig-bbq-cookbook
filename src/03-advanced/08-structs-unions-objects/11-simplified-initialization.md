@@ -52,6 +52,16 @@ const HttpClient = struct {
             return self;
         }
 
+        pub fn setRetryCount(self: *Builder, count: u8) *Builder {
+            self.retry_count = count;
+            return self;
+        }
+
+        pub fn setUserAgent(self: *Builder, agent: []const u8) *Builder {
+            self.user_agent = agent;
+            return self;
+        }
+
         pub fn build(self: *const Builder) !HttpClient {
             if (self.base_url == null) {
                 return error.BaseUrlRequired;
@@ -93,6 +103,14 @@ const Connection = struct {
             .host = host,
             .port = port,
             .encrypted = true,
+        };
+    }
+
+    pub fn insecure(host: []const u8, port: u16) Connection {
+        return Connection{
+            .host = host,
+            .port = port,
+            .encrypted = false,
         };
     }
 
@@ -166,6 +184,10 @@ const Point = struct {
     y: f32,
     z: f32,
 
+    pub fn init(x: f32, y: f32, z: f32) Point {
+        return Point{ .x = x, .y = y, .z = z };
+    }
+
     pub fn copy(self: *const Point) Point {
         return Point{
             .x = self.x,
@@ -208,6 +230,10 @@ const Email = struct {
 
         return Email{ .address = address };
     }
+
+    pub fn getAddress(self: *const Email) []const u8 {
+        return self.address;
+    }
 };
 
 const Age = struct {
@@ -216,6 +242,10 @@ const Age = struct {
     pub fn init(value: u8) !Age {
         if (value > 150) return error.InvalidAge;
         return Age{ .value = value };
+    }
+
+    pub fn getValue(self: *const Age) u8 {
+        return self.value;
     }
 };
 ```
@@ -288,6 +318,10 @@ const Color = struct {
 
     pub fn fromGray(value: u8) Color {
         return Color{ .r = value, .g = value, .b = value };
+    }
+
+    pub fn toHex(self: *const Color) u32 {
+        return (@as(u32, self.r) << 16) | (@as(u32, self.g) << 8) | @as(u32, self.b);
     }
 };
 ```

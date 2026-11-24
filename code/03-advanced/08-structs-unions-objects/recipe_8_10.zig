@@ -1,5 +1,5 @@
 // Recipe 8.10: Using Lazily Computed Properties
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 
 const std = @import("std");
 const testing = std.testing;
@@ -321,7 +321,7 @@ const DataModel = struct {
         }
 
         // Filter out negative numbers
-        var result = std.ArrayList(i32){};
+        var result = std.ArrayList(i32).empty;
         for (self.raw_data) |value| {
             if (value >= 0) {
                 try result.append(self.allocator, value);
@@ -484,7 +484,7 @@ const Fibonacci = struct {
 
     pub fn init() Fibonacci {
         return Fibonacci{
-            .cache = [_]?u64{null} ** 100,
+            .cache = @as([100]?u64, @splat(null)),
         };
     }
 

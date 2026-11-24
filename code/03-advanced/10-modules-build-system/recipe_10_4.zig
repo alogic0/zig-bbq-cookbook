@@ -1,5 +1,5 @@
 // Recipe 10.4: Splitting a Module into Multiple Files
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates how to split a large module into multiple files
 // while maintaining a clean public API through an aggregator module.
@@ -22,7 +22,7 @@ const UserManager = @import("recipe_10_4/user_manager.zig");
 
 // ANCHOR: using_split_module
 test "using split module" {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
+    var gpa = std.heap.DebugAllocator(.{}){};
     defer {
         const leaked = gpa.deinit();
         if (leaked == .leak) {
@@ -87,7 +87,7 @@ test "validation through aggregator" {
 
 // ANCHOR: storage_operations
 test "storage operations" {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
+    var gpa = std.heap.DebugAllocator(.{}){};
     defer {
         const leaked = gpa.deinit();
         if (leaked == .leak) {
@@ -127,7 +127,7 @@ test "storage operations" {
 
 // ANCHOR: error_handling
 test "error handling in split module" {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
+    var gpa = std.heap.DebugAllocator(.{}){};
     defer {
         const leaked = gpa.deinit();
         if (leaked == .leak) {
@@ -197,7 +197,7 @@ test "age validation" {
 
 // ANCHOR: bulk_operations
 test "bulk operations" {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
+    var gpa = std.heap.DebugAllocator(.{}){};
     defer {
         const leaked = gpa.deinit();
         if (leaked == .leak) {
@@ -234,7 +234,7 @@ test "bulk operations" {
 
 // ANCHOR: clear_all
 test "clear all users" {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
+    var gpa = std.heap.DebugAllocator(.{}){};
     defer {
         const leaked = gpa.deinit();
         if (leaked == .leak) {
@@ -278,7 +278,7 @@ test "organizational benefits of splitting" {
 
 // Comprehensive test
 test "comprehensive split module usage" {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
+    var gpa = std.heap.DebugAllocator(.{}){};
     defer {
         const leaked = gpa.deinit();
         if (leaked == .leak) {

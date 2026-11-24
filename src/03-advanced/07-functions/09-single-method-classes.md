@@ -25,12 +25,12 @@ pub fn applyTransform(input: []const u8, transform: TransformFn) []const u8 {
 
 fn toUpper(s: []const u8) []const u8 {
     _ = s;
-    return "UPPER"; // Simplified
+    return "UPPER";
 }
 
 fn toLower(s: []const u8) []const u8 {
     _ = s;
-    return "lower"; // Simplified
+    return "lower";
 }
 
 test "function pointers" {
@@ -51,7 +51,6 @@ pub fn sortWithComparator(
     context: *anyopaque,
     compare: CompareFn,
 ) void {
-    // Simple bubble sort
     for (items, 0..) |_, i| {
         for (items[0 .. items.len - i - 1], 0..) |_, j| {
             const a = @as(*i32, @ptrCast(@alignCast(&items[j])));
@@ -275,7 +274,7 @@ pub fn filterWithPredicate(
     items: []const i32,
     predicate: Predicate,
 ) ![]i32 {
-    var result = std.ArrayList(i32){};
+    var result = std.ArrayList(i32).empty;
     errdefer result.deinit(allocator);
 
     for (items) |item| {
@@ -537,10 +536,10 @@ const Handler = struct {
 
 // Overkill: Multiple related methods - use struct
 const FileHandler = struct {
-    open: fn() void,
-    read: fn() []u8,
-    write: fn([]u8) void,
-    close: fn() void,
+    open: fn () void,
+    read: fn () []u8,
+    write: fn ([]u8) void,
+    close: fn () void,
 };
 ```
 

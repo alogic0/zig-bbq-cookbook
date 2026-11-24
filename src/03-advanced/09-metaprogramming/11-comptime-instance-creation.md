@@ -157,6 +157,11 @@ test "conditional fields" {
     try testing.expect(WithBoth.hasID());
     try testing.expect(WithBoth.hasTimestamp());
 
+    const WithID = ConditionalFields(true, false);
+    _ = WithID.init(10);
+    try testing.expect(WithID.hasID());
+    try testing.expect(!WithID.hasTimestamp());
+
     const Plain = ConditionalFields(false, false);
     _ = Plain.init(5);
     try testing.expect(!Plain.hasID());
@@ -174,7 +179,7 @@ Create fixed-size resource pools at compile time:
 fn Pool(comptime T: type, comptime capacity: usize) type {
     return struct {
         const Self = @This();
-        items: [capacity]?T = [_]?T{null} ** capacity,
+        items: [capacity]?T = @as([capacity]?T, @splat(null)),
         count: usize = 0,
 
         pub fn init() Self {
@@ -223,6 +228,9 @@ test "resource pool" {
 
     pool.release(idx1);
     try testing.expectEqual(@as(usize, 1), pool.getCount());
+
+    pool.release(idx2);
+    try testing.expectEqual(@as(usize, 0), pool.getCount());
 }
 ```
 
@@ -251,13 +259,13 @@ fn Builder(comptime T: type) type {
         }
 
         pub fn getFieldCount() usize {
-            return @typeInfo(T).@"struct".fields.len;
+            return @typeInfo(T).@"struct".field_names.len;
         }
 
         pub fn hasField(comptime name: []const u8) bool {
-            const fields = @typeInfo(T).@"struct".fields;
-            inline for (fields) |field| {
-                if (std.mem.eql(u8, field.name, name)) {
+            const fields = @typeInfo(T).@"struct";
+            inline for (0..fields.field_names.len) |field_index| {
+                if (std.mem.eql(u8, fields.field_names[field_index], name)) {
                     return true;
                 }
             }
@@ -279,6 +287,7 @@ test "builder generation" {
 
     const person = builder.build();
     try testing.expectEqualStrings("Alice", person.name);
+    try testing.expectEqual(@as(u32, 30), person.age);
 
     try testing.expectEqual(@as(usize, 2), PersonBuilder.getFieldCount());
     try testing.expect(PersonBuilder.hasField("name"));
@@ -330,6 +339,7 @@ test "type registry" {
     try testing.expect(Registry.hasType(u32));
     try testing.expect(!Registry.hasType(i64));
     try testing.expectEqual(@as(?usize, 2), Registry.indexOf(f32));
+    try testing.expectEqual(@as(?usize, null), Registry.indexOf(i64));
 }
 ```
 
@@ -432,6 +442,10 @@ test "variant creation" {
     const Rectangle = Variant(.Rectangle);
     const r = Rectangle.init(4.0, 5.0);
     try testing.expectEqual(@as(f32, 20.0), r.area());
+
+    const Triangle = Variant(.Triangle);
+    const t = Triangle.init(6.0, 4.0);
+    try testing.expectEqual(@as(f32, 12.0), t.area());
 }
 ```
 
@@ -467,6 +481,15 @@ fn WithCapabilities(comptime T: type, comptime capabilities: struct {
             return "serialized";
         }
 
+        pub fn equals(self: Self, other: Self) bool {
+            if (!capabilities.comparable) {
+                @compileError("Comparison not enabled");
+            }
+            _ = self;
+            _ = other;
+            return false;
+        }
+
         pub fn clone(self: Self) Self {
             if (!capabilities.cloneable) {
                 @compileError("Cloning not enabled");
@@ -476,6 +499,14 @@ fn WithCapabilities(comptime T: type, comptime capabilities: struct {
 
         pub fn hasSerializable() bool {
             return capabilities.serializable;
+        }
+
+        pub fn hasComparable() bool {
+            return capabilities.comparable;
+        }
+
+        pub fn hasCloneable() bool {
+            return capabilities.cloneable;
         }
     };
 }
@@ -487,10 +518,22 @@ test "capability injection" {
         .cloneable = true,
     });
 
+    try testing.expect(AllCapabilities.hasSerializable());
+    try testing.expect(AllCapabilities.hasComparable());
+    try testing.expect(AllCapabilities.hasCloneable());
+
     const v1 = AllCapabilities.init(42);
     try testing.expectEqualStrings("serialized", v1.serialize());
+    try testing.expect(!v1.equals(v1));
     const v2 = v1.clone();
     try testing.expectEqual(@as(i32, 42), v2.get());
+
+    const OnlySerializable = WithCapabilities(i32, .{ .serializable = true });
+    const s = OnlySerializable.init(10);
+    try testing.expectEqualStrings("serialized", s.serialize());
+    try testing.expect(OnlySerializable.hasSerializable());
+    try testing.expect(!OnlySerializable.hasCloneable());
+    // s.clone() would fail at compile time with appropriate error
 }
 ```
 

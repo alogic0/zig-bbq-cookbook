@@ -1,5 +1,5 @@
 // Recipe 8.16: Defining More Than One Constructor in a Class
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 
 const std = @import("std");
 const testing = std.testing;
@@ -108,8 +108,10 @@ const Email = struct {
         return Email{ .address = address };
     }
 
-    pub fn anonymous(allocator: std.mem.Allocator) !Email {
-        const address = try std.fmt.allocPrint(allocator, "user{d}@example.com", .{std.crypto.random.int(u32)});
+    pub fn anonymous(io: std.Io, allocator: std.mem.Allocator) !Email {
+        var id: u32 = undefined;
+        io.random(std.mem.asBytes(&id));
+        const address = try std.fmt.allocPrint(allocator, "user{d}@example.com", .{id});
         return Email{ .address = address };
     }
 };
@@ -125,6 +127,11 @@ test "factory methods" {
     const e2 = try Email.fromParts("admin", "company.com", testing.allocator);
     defer testing.allocator.free(e2.address);
     try testing.expectEqualStrings("admin@company.com", e2.address);
+
+    const e3 = try Email.anonymous(testing.io, testing.allocator);
+    defer testing.allocator.free(e3.address);
+    try testing.expect(std.mem.startsWith(u8, e3.address, "user"));
+    try testing.expect(std.mem.endsWith(u8, e3.address, "@example.com"));
 }
 
 // ANCHOR: builder_constructors

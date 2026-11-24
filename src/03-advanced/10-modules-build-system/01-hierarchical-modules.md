@@ -115,6 +115,10 @@ test "using re-exported functions" {
     // Division returns error union
     const d = try math.divide(100, 4);
     try testing.expectEqual(@as(i32, 25), d);
+
+    // Test error case
+    const err = math.divide(10, 0);
+    try testing.expectError(error.DivisionByZero, err);
 }
 ```
 
@@ -152,6 +156,12 @@ test "module-level functions" {
 
     const result2 = try math.calculate(.multiply, 6, 7);
     try testing.expectEqual(@as(i32, 42), result2);
+
+    const result3 = try math.calculate(.subtract, 100, 42);
+    try testing.expectEqual(@as(i32, 58), result3);
+
+    const result4 = try math.calculate(.divide, 50, 5);
+    try testing.expectEqual(@as(i32, 10), result4);
 }
 ```
 
@@ -202,13 +212,22 @@ Access these through the parent module:
 test "advanced math operations" {
     // Power function
     try testing.expectEqual(@as(i64, 8), math.advanced.power(2, 3));
+    try testing.expectEqual(@as(i64, 1), math.advanced.power(5, 0));
+    try testing.expectEqual(@as(i64, 125), math.advanced.power(5, 3));
 
     // Factorial function
+    try testing.expectEqual(@as(u64, 1), math.advanced.factorial(0));
+    try testing.expectEqual(@as(u64, 1), math.advanced.factorial(1));
     try testing.expectEqual(@as(u64, 120), math.advanced.factorial(5));
+    try testing.expectEqual(@as(u64, 3628800), math.advanced.factorial(10));
 
     // Prime checking
+    try testing.expect(!math.advanced.isPrime(0));
+    try testing.expect(!math.advanced.isPrime(1));
+    try testing.expect(math.advanced.isPrime(2));
     try testing.expect(math.advanced.isPrime(7));
     try testing.expect(!math.advanced.isPrime(9));
+    try testing.expect(math.advanced.isPrime(13));
 }
 ```
 
@@ -248,12 +267,26 @@ Use peer modules alongside hierarchical ones:
 test "utility functions" {
     const allocator = testing.allocator;
 
+    // Integer to string conversion
     const str = try utils.intToString(allocator, 42);
     defer allocator.free(str);
     try testing.expectEqualStrings("42", str);
 
+    // Numeric checking
     try testing.expect(utils.isNumeric("123"));
+    try testing.expect(utils.isNumeric("-456"));
     try testing.expect(!utils.isNumeric("abc"));
+    try testing.expect(!utils.isNumeric("12a3"));
+    try testing.expect(!utils.isNumeric(""));
+
+    // Integer parsing
+    try testing.expectEqual(@as(i32, 123), try utils.parseInt("123"));
+    try testing.expectEqual(@as(i32, -456), try utils.parseInt("-456"));
+
+    // Clamping
+    try testing.expectEqual(@as(i32, 5), utils.clamp(5, 0, 10));
+    try testing.expectEqual(@as(i32, 0), utils.clamp(-5, 0, 10));
+    try testing.expectEqual(@as(i32, 10), utils.clamp(15, 0, 10));
 }
 ```
 
@@ -276,6 +309,10 @@ test "cross-module usage" {
 
     // Verify it's numeric
     try testing.expect(utils.isNumeric(str));
+
+    // Parse it back
+    const parsed = try utils.parseInt(str);
+    try testing.expectEqual(result, parsed);
 }
 ```
 
@@ -336,6 +373,8 @@ test "public API design" {
 
     const pow = PublicAPI.MathOps.power(2, 8);
     try testing.expectEqual(@as(i64, 256), pow);
+
+    try testing.expect(PublicAPI.Utils.isNumeric("123"));
 }
 ```
 

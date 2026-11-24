@@ -3,10 +3,10 @@ const std = @import("std");
 // ANCHOR: csv_writer
 /// CSV Writer
 pub const CsvWriter = struct {
-    writer: std.io.AnyWriter,
+    writer: *std.Io.Writer,
     delimiter: u8 = ',',
 
-    pub fn init(writer: std.io.AnyWriter) CsvWriter {
+    pub fn init(writer: *std.Io.Writer) CsvWriter {
         return .{ .writer = writer };
     }
 
@@ -50,15 +50,15 @@ pub const CsvWriter = struct {
 /// CSV Reader
 pub const CsvReader = struct {
     allocator: std.mem.Allocator,
-    reader: std.io.AnyReader,
+    reader: *std.Io.Reader,
     delimiter: u8 = ',',
     buffer: std.ArrayList(u8),
 
-    pub fn init(allocator: std.mem.Allocator, reader: std.io.AnyReader) CsvReader {
+    pub fn init(allocator: std.mem.Allocator, reader: *std.Io.Reader) CsvReader {
         return .{
             .allocator = allocator,
             .reader = reader,
-            .buffer = .{},
+            .buffer = .empty,
         };
     }
 
@@ -67,7 +67,7 @@ pub const CsvReader = struct {
     }
 
     pub fn readRow(self: *CsvReader, allocator: std.mem.Allocator) !?[][]u8 {
-        var fields: std.ArrayList([]u8) = .{};
+        var fields: std.ArrayList([]u8) = .empty;
         errdefer {
             for (fields.items) |field| allocator.free(field);
             fields.deinit(allocator);
@@ -78,7 +78,7 @@ pub const CsvReader = struct {
         self.buffer.clearRetainingCapacity();
 
         while (true) {
-            const byte = self.reader.readByte() catch |err| switch (err) {
+            const byte = self.reader.takeByte() catch |err| switch (err) {
                 error.EndOfStream => {
                     if (self.buffer.items.len > 0 or fields.items.len > 0) {
                         const field = try allocator.dupe(u8, self.buffer.items[field_start..]);
@@ -92,7 +92,7 @@ pub const CsvReader = struct {
 
             if (in_quotes) {
                 if (byte == '"') {
-                    const next = self.reader.readByte() catch |err| switch (err) {
+                    const next = self.reader.takeByte() catch |err| switch (err) {
                         error.EndOfStream => {
                             in_quotes = false;
                             continue;
@@ -143,7 +143,7 @@ pub const CsvReader = struct {
 
 // ANCHOR: tsv_variant
 /// Write TSV (tab-separated values)
-pub fn writeTsv(writer: std.io.AnyWriter, rows: []const []const []const u8) !void {
+pub fn writeTsv(writer: *std.Io.Writer, rows: []const []const []const u8) !void {
     var csv = CsvWriter.init(writer);
     csv.delimiter = '\t';
 
@@ -157,15 +157,15 @@ pub fn writeTsv(writer: std.io.AnyWriter, rows: []const []const []const u8) !voi
 
 test "write simple csv" {
     var buffer: [1024]u8 = undefined;
-    var stream = std.io.fixedBufferStream(&buffer);
+    var stream = std.Io.Writer.fixed(&buffer);
 
-    var csv = CsvWriter.init(stream.writer().any());
+    var csv = CsvWriter.init(&stream);
 
     try csv.writeRow(&.{ "Name", "Age", "City" });
     try csv.writeRow(&.{ "Alice", "30", "New York" });
     try csv.writeRow(&.{ "Bob", "25", "San Francisco" });
 
-    const result = stream.getWritten();
+    const result = stream.buffered();
     try std.testing.expectEqualStrings(
         "Name,Age,City\nAlice,30,New York\nBob,25,San Francisco\n",
         result,
@@ -174,14 +174,14 @@ test "write simple csv" {
 
 test "write csv with quotes" {
     var buffer: [1024]u8 = undefined;
-    var stream = std.io.fixedBufferStream(&buffer);
+    var stream = std.Io.Writer.fixed(&buffer);
 
-    var csv = CsvWriter.init(stream.writer().any());
+    var csv = CsvWriter.init(&stream);
 
     try csv.writeRow(&.{ "Name", "Description" });
     try csv.writeRow(&.{ "Item", "Contains, comma" });
 
-    const result = stream.getWritten();
+    const result = stream.buffered();
     try std.testing.expectEqualStrings(
         "Name,Description\nItem,\"Contains, comma\"\n",
         result,
@@ -190,14 +190,14 @@ test "write csv with quotes" {
 
 test "write csv with escaped quotes" {
     var buffer: [1024]u8 = undefined;
-    var stream = std.io.fixedBufferStream(&buffer);
+    var stream = std.Io.Writer.fixed(&buffer);
 
-    var csv = CsvWriter.init(stream.writer().any());
+    var csv = CsvWriter.init(&stream);
 
     try csv.writeRow(&.{ "Title", "Quote" });
     try csv.writeRow(&.{ "Book", "He said \"Hello\"" });
 
-    const result = stream.getWritten();
+    const result = stream.buffered();
     try std.testing.expectEqualStrings(
         "Title,Quote\nBook,\"He said \"\"Hello\"\"\"\n",
         result,
@@ -206,14 +206,14 @@ test "write csv with escaped quotes" {
 
 test "write csv with newlines" {
     var buffer: [1024]u8 = undefined;
-    var stream = std.io.fixedBufferStream(&buffer);
+    var stream = std.Io.Writer.fixed(&buffer);
 
-    var csv = CsvWriter.init(stream.writer().any());
+    var csv = CsvWriter.init(&stream);
 
     try csv.writeRow(&.{ "Field", "Value" });
     try csv.writeRow(&.{ "Multi", "Line\nValue" });
 
-    const result = stream.getWritten();
+    const result = stream.buffered();
     try std.testing.expectEqualStrings(
         "Field,Value\nMulti,\"Line\nValue\"\n",
         result,
@@ -222,14 +222,14 @@ test "write csv with newlines" {
 
 test "write empty fields" {
     var buffer: [1024]u8 = undefined;
-    var stream = std.io.fixedBufferStream(&buffer);
+    var stream = std.Io.Writer.fixed(&buffer);
 
-    var csv = CsvWriter.init(stream.writer().any());
+    var csv = CsvWriter.init(&stream);
 
     try csv.writeRow(&.{ "A", "", "C" });
     try csv.writeRow(&.{ "", "B", "" });
 
-    const result = stream.getWritten();
+    const result = stream.buffered();
     try std.testing.expectEqualStrings(
         "A,,C\n,B,\n",
         result,
@@ -238,10 +238,10 @@ test "write empty fields" {
 
 test "read simple csv" {
     const data = "Name,Age,City\nAlice,30,New York\nBob,25,San Francisco\n";
-    var stream = std.io.fixedBufferStream(data);
+    var stream = std.Io.Reader.fixed(data);
 
     const allocator = std.testing.allocator;
-    var csv = CsvReader.init(allocator, stream.reader().any());
+    var csv = CsvReader.init(allocator, &stream);
     defer csv.deinit();
 
     // Read header
@@ -281,10 +281,10 @@ test "read simple csv" {
 
 test "read csv with quoted fields" {
     const data = "Name,Description\nItem,\"Contains, comma\"\n";
-    var stream = std.io.fixedBufferStream(data);
+    var stream = std.Io.Reader.fixed(data);
 
     const allocator = std.testing.allocator;
-    var csv = CsvReader.init(allocator, stream.reader().any());
+    var csv = CsvReader.init(allocator, &stream);
     defer csv.deinit();
 
     // Skip header
@@ -306,10 +306,10 @@ test "read csv with quoted fields" {
 
 test "read csv with escaped quotes" {
     const data = "Title,Quote\nBook,\"He said \"\"Hello\"\"\"\n";
-    var stream = std.io.fixedBufferStream(data);
+    var stream = std.Io.Reader.fixed(data);
 
     const allocator = std.testing.allocator;
-    var csv = CsvReader.init(allocator, stream.reader().any());
+    var csv = CsvReader.init(allocator, &stream);
     defer csv.deinit();
 
     // Skip header
@@ -331,10 +331,10 @@ test "read csv with escaped quotes" {
 
 test "read csv with newlines in quotes" {
     const data = "Field,Value\nMulti,\"Line\nValue\"\n";
-    var stream = std.io.fixedBufferStream(data);
+    var stream = std.Io.Reader.fixed(data);
 
     const allocator = std.testing.allocator;
-    var csv = CsvReader.init(allocator, stream.reader().any());
+    var csv = CsvReader.init(allocator, &stream);
     defer csv.deinit();
 
     // Skip header
@@ -356,10 +356,10 @@ test "read csv with newlines in quotes" {
 
 test "read empty csv" {
     const data = "";
-    var stream = std.io.fixedBufferStream(data);
+    var stream = std.Io.Reader.fixed(data);
 
     const allocator = std.testing.allocator;
-    var csv = CsvReader.init(allocator, stream.reader().any());
+    var csv = CsvReader.init(allocator, &stream);
     defer csv.deinit();
 
     const row = try csv.readRow(allocator);
@@ -368,10 +368,10 @@ test "read empty csv" {
 
 test "read csv with empty fields" {
     const data = "A,,C\n,B,\n";
-    var stream = std.io.fixedBufferStream(data);
+    var stream = std.Io.Reader.fixed(data);
 
     const allocator = std.testing.allocator;
-    var csv = CsvReader.init(allocator, stream.reader().any());
+    var csv = CsvReader.init(allocator, &stream);
     defer csv.deinit();
 
     const row1 = (try csv.readRow(allocator)).?;
@@ -388,16 +388,16 @@ test "read csv with empty fields" {
 
 test "write tsv" {
     var buffer: [1024]u8 = undefined;
-    var stream = std.io.fixedBufferStream(&buffer);
+    var stream = std.Io.Writer.fixed(&buffer);
 
     const rows = [_][]const []const u8{
         &.{ "Name", "Age" },
         &.{ "Alice", "30" },
     };
 
-    try writeTsv(stream.writer().any(), &rows);
+    try writeTsv(&stream, &rows);
 
-    const result = stream.getWritten();
+    const result = stream.buffered();
     try std.testing.expectEqualStrings("Name\tAge\nAlice\t30\n", result);
 }
 
@@ -406,17 +406,17 @@ test "roundtrip csv" {
 
     // Write CSV
     var write_buffer: [1024]u8 = undefined;
-    var write_stream = std.io.fixedBufferStream(&write_buffer);
+    var write_stream = std.Io.Writer.fixed(&write_buffer);
 
-    var writer = CsvWriter.init(write_stream.writer().any());
+    var writer = CsvWriter.init(&write_stream);
     try writer.writeRow(&.{ "Name", "Value" });
     try writer.writeRow(&.{ "Test", "Data" });
 
-    const written = write_stream.getWritten();
+    const written = write_stream.buffered();
 
     // Read CSV back
-    var read_stream = std.io.fixedBufferStream(written);
-    var reader = CsvReader.init(allocator, read_stream.reader().any());
+    var read_stream = std.Io.Reader.fixed(written);
+    var reader = CsvReader.init(allocator, &read_stream);
     defer reader.deinit();
 
     const row1 = (try reader.readRow(allocator)).?;
@@ -437,21 +437,21 @@ test "roundtrip csv" {
 
 test "single field csv" {
     var buffer: [128]u8 = undefined;
-    var stream = std.io.fixedBufferStream(&buffer);
+    var stream = std.Io.Writer.fixed(&buffer);
 
-    var csv = CsvWriter.init(stream.writer().any());
+    var csv = CsvWriter.init(&stream);
     try csv.writeRow(&.{"Single"});
 
-    const result = stream.getWritten();
+    const result = stream.buffered();
     try std.testing.expectEqualStrings("Single\n", result);
 }
 
 test "read single field csv" {
     const data = "Single\n";
-    var stream = std.io.fixedBufferStream(data);
+    var stream = std.Io.Reader.fixed(data);
 
     const allocator = std.testing.allocator;
-    var csv = CsvReader.init(allocator, stream.reader().any());
+    var csv = CsvReader.init(allocator, &stream);
     defer csv.deinit();
 
     const row = (try csv.readRow(allocator)).?;
@@ -466,13 +466,13 @@ test "read single field csv" {
 
 test "csv with unicode" {
     var buffer: [1024]u8 = undefined;
-    var stream = std.io.fixedBufferStream(&buffer);
+    var stream = std.Io.Writer.fixed(&buffer);
 
-    var csv = CsvWriter.init(stream.writer().any());
+    var csv = CsvWriter.init(&stream);
     try csv.writeRow(&.{ "Name", "Nom", "名前" });
     try csv.writeRow(&.{ "Hello", "Bonjour", "こんにちは" });
 
-    const result = stream.getWritten();
+    const result = stream.buffered();
     try std.testing.expect(std.mem.indexOf(u8, result, "名前") != null);
     try std.testing.expect(std.mem.indexOf(u8, result, "こんにちは") != null);
 }

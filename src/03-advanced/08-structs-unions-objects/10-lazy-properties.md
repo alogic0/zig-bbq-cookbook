@@ -97,8 +97,23 @@ const Rectangle = struct {
         return area;
     }
 
+    pub fn getPerimeter(self: *Rectangle) f32 {
+        if (self.cached_perimeter) |perim| {
+            return perim;
+        }
+
+        const perim = 2 * (self.width + self.height);
+        self.cached_perimeter = perim;
+        return perim;
+    }
+
     pub fn setWidth(self: *Rectangle, width: f32) void {
         self.width = width;
+        self.invalidateCache();
+    }
+
+    pub fn setHeight(self: *Rectangle, height: f32) void {
+        self.height = height;
         self.invalidateCache();
     }
 
@@ -121,7 +136,7 @@ const Fibonacci = struct {
 
     pub fn init() Fibonacci {
         return Fibonacci{
-            .cache = [_]?u64{null} ** 100,
+            .cache = @as([100]?u64, @splat(null)),
         };
     }
 
@@ -198,6 +213,38 @@ const DataModel = struct {
     filtered: ?[]i32,
     sorted: ?[]i32,
     allocator: std.mem.Allocator,
+
+    pub fn init(allocator: std.mem.Allocator, data: []const i32) DataModel {
+        return DataModel{
+            .raw_data = data,
+            .filtered = null,
+            .sorted = null,
+            .allocator = allocator,
+        };
+    }
+
+    pub fn deinit(self: *DataModel) void {
+        if (self.filtered) |f| self.allocator.free(f);
+        if (self.sorted) |s| self.allocator.free(s);
+    }
+
+    pub fn getFiltered(self: *DataModel) ![]const i32 {
+        if (self.filtered) |cached| {
+            return cached;
+        }
+
+        // Filter out negative numbers
+        var result = std.ArrayList(i32).empty;
+        for (self.raw_data) |value| {
+            if (value >= 0) {
+                try result.append(self.allocator, value);
+            }
+        }
+
+        const filtered = try result.toOwnedSlice(self.allocator);
+        self.filtered = filtered;
+        return filtered;
+    }
 
     pub fn getSorted(self: *DataModel) ![]const i32 {
         if (self.sorted) |cached| {
@@ -279,6 +326,13 @@ const FallibleLazy = struct {
     value: ?i32,
     last_error: ?anyerror,
 
+    pub fn init() FallibleLazy {
+        return FallibleLazy{
+            .value = null,
+            .last_error = null,
+        };
+    }
+
     pub fn getValue(self: *FallibleLazy, input: i32) !i32 {
         if (self.value) |cached| {
             return cached;
@@ -298,6 +352,10 @@ const FallibleLazy = struct {
         _ = self;
         if (input < 0) return error.NegativeInput;
         return input * 2;
+    }
+
+    pub fn clearError(self: *FallibleLazy) void {
+        self.last_error = null;
     }
 };
 ```
@@ -351,7 +409,7 @@ For allocated lazy values:
 
 The patterns shown are not thread-safe. For concurrent access:
 
-- Use a `std.Thread.Mutex` to protect the cache
+- Use a `std.Io.Mutex` to protect the cache
 - Consider atomic operations for simple types
 - Or use read-write locks for better read performance
 

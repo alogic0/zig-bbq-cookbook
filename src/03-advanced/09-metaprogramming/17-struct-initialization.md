@@ -80,21 +80,21 @@ Generate defaults programmatically using reflection:
 ```zig
 fn createDefaults(comptime T: type) T {
     var result: T = undefined;
-    const fields = @typeInfo(T).@"struct".fields;
+    const fields = @typeInfo(T).@"struct";
 
-    inline for (fields) |field| {
-        const default_val = switch (@typeInfo(field.type)) {
-            .int => @as(field.type, 0),
-            .float => @as(field.type, 0.0),
+    inline for (0..fields.field_names.len) |field_index| {
+        const default_val = switch (@typeInfo(fields.field_types[field_index])) {
+            .int => @as(fields.field_types[field_index], 0),
+            .float => @as(fields.field_types[field_index], 0.0),
             .bool => false,
             .pointer => |ptr| switch (ptr.size) {
                 .one => @compileError("Cannot create default for single-item pointer"),
                 .many, .c => @compileError("Cannot create default for many-item pointer"),
-                .slice => @as(field.type, &[_]u8{}),
+                .slice => @as(fields.field_types[field_index], &[_]u8{}),
             },
             else => @compileError("Unsupported type for default value"),
         };
-        @field(result, field.name) = default_val;
+        @field(result, fields.field_names[field_index]) = default_val;
     }
 
     return result;
@@ -301,7 +301,7 @@ Initialize array fields with repetition syntax:
 
 ```zig
 const Matrix3x3 = struct {
-    data: [9]f32 = [_]f32{0.0} ** 9,
+    data: [9]f32 = @as([9]f32, @splat(0.0)),
 
     pub fn identity() Matrix3x3 {
         return .{
@@ -497,7 +497,7 @@ Default field values should only be used when fields are truly independent. For 
 const BadRectangle = struct {
     width: f32 = 10.0,
     height: f32 = 5.0,
-    area: f32 = 50.0,  // Can diverge from width * height
+    area: f32 = 50.0, // Can diverge from width * height
 };
 
 // Do this instead - compute dependent values:
@@ -538,15 +538,15 @@ No hidden allocations occur in any of these patterns.
 Mix and match patterns as needed:
 
 ```zig
-const config = ServerConfig.builder()  // Builder pattern
+const config = ServerConfig.builder() // Builder pattern
     .withHost("example.com")
     .withPort(9000);
 
-const logger = Logger.production();  // Factory method
+const logger = Logger.production(); // Factory method
 
-const person = Person.init("Alice");  // Init function
+const person = Person.init("Alice"); // Init function
 
-const partial = Config{ .port = 3000 };  // Partial defaults
+const partial = Config{ .port = 3000 }; // Partial defaults
 ```
 
 Each pattern complements the others for different use cases.

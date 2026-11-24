@@ -114,6 +114,10 @@ test "API surface control" {
     defer allocator.free(upper);
     try testing.expectEqualStrings("HELLO", upper);
 
+    const lower = try StringUtils.toLower(allocator, "WORLD");
+    defer allocator.free(lower);
+    try testing.expectEqualStrings("world", lower);
+
     // Helper functions are private, users can't call them directly
     // StringUtils.upperCaseChar('a'); // Compile error outside this file
 }
@@ -161,7 +165,7 @@ test "namespace exports" {
     try testing.expect(Math.E > 2.71);
 
     try testing.expectEqual(@as(f64, 5.0), Math.abs(-5.0));
-    try testing.expect(Math.isClose(1.0, 1.00000000001));
+    try testing.expect(Math.isClose(1.0, 1.00000000001)); // Within EPSILON
 
     const dist = Math.distance(0, 0, 3, 4);
     try testing.expectEqual(@as(f64, 5.0), dist);

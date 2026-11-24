@@ -466,7 +466,7 @@ pub fn approxEql(a: f64, b: f64, epsilon: f64) bool {
 
 **For ordering**:
 ```zig
-std.math.order(a, b)  // Use exact comparison
+std.math.order(a, b) // Use exact comparison
 // Ordering doesn't need epsilon
 ```
 
@@ -544,7 +544,7 @@ pub fn compare(self: Record, other: Record) std.math.Order {
 ```zig
 pub fn contains(self: Range, value: T) bool {
     return self.start.compare(value) != .gt and
-           self.end.compare(value) != .lt;
+        self.end.compare(value) != .lt;
 }
 ```
 

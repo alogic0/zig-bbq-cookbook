@@ -1,5 +1,5 @@
 // Recipe 8.13: Implementing a Data Model or Type System
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 
 const std = @import("std");
 const testing = std.testing;
@@ -215,10 +215,10 @@ fn validateSchema(comptime T: type) void {
 
     // Ensure required fields exist
     var has_id = false;
-    inline for (info.@"struct".fields) |field| {
-        if (std.mem.eql(u8, field.name, "id")) {
+    inline for (0..info.@"struct".field_names.len) |field_index| {
+        if (std.mem.eql(u8, info.@"struct".field_names[field_index], "id")) {
             has_id = true;
-            if (field.type != u32) {
+            if (info.@"struct".field_types[field_index] != u32) {
                 @compileError("id field must be u32");
             }
         }
@@ -459,20 +459,20 @@ const FieldMeta = struct {
 };
 
 fn serializeToJson(comptime T: type, value: T, allocator: std.mem.Allocator) ![]u8 {
-    var result = std.ArrayList(u8){};
+    var result = std.ArrayList(u8).empty;
     errdefer result.deinit(allocator);
 
     try result.appendSlice(allocator, "{");
 
     const info = @typeInfo(T);
-    inline for (info.@"struct".fields, 0..) |field, i| {
+    inline for (0..info.@"struct".field_names.len, 0..) |field_index, i| {
         if (i > 0) try result.appendSlice(allocator, ",");
 
         try result.appendSlice(allocator, "\"");
-        try result.appendSlice(allocator, field.name);
+        try result.appendSlice(allocator, info.@"struct".field_names[field_index]);
         try result.appendSlice(allocator, "\":");
 
-        const field_value = @field(value, field.name);
+        const field_value = @field(value, info.@"struct".field_names[field_index]);
         const field_type = @TypeOf(field_value);
 
         if (field_type == []const u8) {
@@ -520,7 +520,7 @@ const QueryBuilder = struct {
     pub fn init(allocator: std.mem.Allocator, table: []const u8) QueryBuilder {
         return QueryBuilder{
             .table = table,
-            .where_clauses = std.ArrayList([]const u8){},
+            .where_clauses = std.ArrayList([]const u8).empty,
             .limit_value = null,
             .allocator = allocator,
         };
@@ -541,7 +541,7 @@ const QueryBuilder = struct {
     }
 
     pub fn build(self: *const QueryBuilder, allocator: std.mem.Allocator) ![]u8 {
-        var result = std.ArrayList(u8){};
+        var result = std.ArrayList(u8).empty;
         errdefer result.deinit(allocator);
 
         try result.appendSlice(allocator, "SELECT * FROM ");

@@ -49,6 +49,10 @@ const Username = struct {
         }
         return Username{ .value = value };
     }
+
+    pub fn getValue(self: *const Username) []const u8 {
+        return self.value;
+    }
 };
 
 const ValidatedUser = struct {
@@ -122,10 +126,10 @@ fn validateSchema(comptime T: type) void {
 
     // Ensure required fields exist
     var has_id = false;
-    inline for (info.@"struct".fields) |field| {
-        if (std.mem.eql(u8, field.name, "id")) {
+    inline for (0..info.@"struct".field_names.len) |field_index| {
+        if (std.mem.eql(u8, info.@"struct".field_names[field_index], "id")) {
             has_id = true;
-            if (field.type != u32) {
+            if (info.@"struct".field_types[field_index] != u32) {
                 @compileError("id field must be u32");
             }
         }
@@ -172,6 +176,12 @@ const Person = struct {
             return self;
         }
 
+        pub fn setLastName(self: *Builder, name: []const u8) !*Builder {
+            if (name.len == 0) return error.EmptyLastName;
+            self.last_name = name;
+            return self;
+        }
+
         pub fn setEmail(self: *Builder, email: []const u8) !*Builder {
             if (std.mem.indexOf(u8, email, "@") == null) {
                 return error.InvalidEmail;
@@ -180,10 +190,17 @@ const Person = struct {
             return self;
         }
 
+        pub fn setAge(self: *Builder, age: u8) !*Builder {
+            if (age < 18) return error.TooYoung;
+            self.age = age;
+            return self;
+        }
+
         pub fn build(self: *const Builder) !Person {
             if (self.first_name == null) return error.MissingFirstName;
             if (self.last_name == null) return error.MissingLastName;
-            // ... check other required fields
+            if (self.email == null) return error.MissingEmail;
+            if (self.age == null) return error.MissingAge;
 
             return Person{
                 .first_name = self.first_name.?,
@@ -209,6 +226,15 @@ const Value = union(enum) {
     boolean: bool,
     null_value,
 
+    pub fn typeStr(self: Value) []const u8 {
+        return switch (self) {
+            .string => "string",
+            .number => "number",
+            .boolean => "boolean",
+            .null_value => "null",
+        };
+    }
+
     pub fn asString(self: Value) ![]const u8 {
         return switch (self) {
             .string => |s| s,
@@ -226,6 +252,16 @@ const Value = union(enum) {
 
 const Record = struct {
     fields: std.StringHashMap(Value),
+
+    pub fn init(allocator: std.mem.Allocator) Record {
+        return Record{
+            .fields = std.StringHashMap(Value).init(allocator),
+        };
+    }
+
+    pub fn deinit(self: *Record) void {
+        self.fields.deinit();
+    }
 
     pub fn set(self: *Record, key: []const u8, value: Value) !void {
         try self.fields.put(key, value);
@@ -326,7 +362,7 @@ Data model errors should be specific:
 
 ```zig
 pub fn init(...) !User {
-    if (invalid) return error.InvalidEmail;  // Not generic error.Invalid
+    if (invalid) return error.InvalidEmail; // Not generic error.Invalid
 }
 ```
 

@@ -673,7 +673,7 @@ Refactor to namespace:
 
 ```zig
 // After: Single namespace import
-const features = @import("features.zig");
+const features = @import("recipe_10_5/features.zig");
 
 // Access through namespace
 features.auth.authenticate(...);

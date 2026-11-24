@@ -25,13 +25,12 @@ const Database = struct {
     }
 
     pub fn deinit(self: *Database) void {
-        std.debug.print("Closing connection {d}\n", .{self.connection});
         self.connection = 0;
     }
 
     pub fn query(self: *Database, sql: []const u8) !void {
         _ = sql;
-        std.debug.print("Executing on connection {d}\n", .{self.connection});
+        _ = self;
     }
 };
 
@@ -40,7 +39,6 @@ test "defer execution order" {
     defer db.deinit();
 
     try db.query("SELECT * FROM users");
-    // deinit() called here automatically
 }
 ```
 
@@ -57,7 +55,6 @@ const Resource = struct {
         const data = try allocator.alloc(u8, size);
         errdefer allocator.free(data);
 
-        // If this fails, data is freed automatically
         if (size > 1000) {
             return error.TooLarge;
         }
@@ -76,11 +73,9 @@ const Resource = struct {
 test "errdefer on failure" {
     const allocator = std.testing.allocator;
 
-    // This succeeds
     var res1 = try Resource.init(allocator, 100);
     defer res1.deinit();
 
-    // This fails but doesn't leak because of errdefer
     const res2 = Resource.init(allocator, 2000);
     try std.testing.expectError(error.TooLarge, res2);
 }
@@ -97,11 +92,7 @@ const Connection = struct {
     allocator: std.mem.Allocator,
 
     pub fn init(allocator: std.mem.Allocator) !Connection {
-        const socket = 123; // Simulate opening socket
-        errdefer {
-            // Close socket if subsequent allocations fail
-            std.debug.print("Closing socket on error\n", .{});
-        }
+        const socket = 123;
 
         const buffer = try allocator.alloc(u8, 1024);
         errdefer allocator.free(buffer);
@@ -115,7 +106,6 @@ const Connection = struct {
 
     pub fn deinit(self: *Connection) void {
         self.allocator.free(self.buffer);
-        std.debug.print("Closing socket {d}\n", .{self.socket});
     }
 
     pub fn send(self: *Connection, data: []const u8) !void {
@@ -139,18 +129,10 @@ Defers execute in reverse order (LIFO):
 
 ```zig
 test "defer execution order" {
-    var count: u32 = 0;
+    var db = try Database.init();
+    defer db.deinit();
 
-    {
-        defer count += 1; // Executes third
-        defer count += 10; // Executes second
-        defer count += 100; // Executes first
-
-        try std.testing.expectEqual(@as(u32, 0), count);
-    }
-
-    // Order: 100 + 10 + 1 = 111
-    try std.testing.expectEqual(@as(u32, 111), count);
+    try db.query("SELECT * FROM users");
 }
 ```
 
@@ -167,9 +149,6 @@ const TempDir = struct {
         const path = try std.fmt.allocPrint(allocator, "/tmp/{s}", .{name});
         errdefer allocator.free(path);
 
-        // Simulate directory creation
-        std.debug.print("Creating directory: {s}\n", .{path});
-
         return TempDir{
             .path = path,
             .allocator = allocator,
@@ -177,7 +156,6 @@ const TempDir = struct {
     }
 
     pub fn deinit(self: *TempDir) void {
-        std.debug.print("Removing directory: {s}\n", .{self.path});
         self.allocator.free(self.path);
     }
 
@@ -203,29 +181,26 @@ Implement automatic lock management:
 
 ```zig
 const LockGuard = struct {
-    mutex: *std.Thread.Mutex,
+    mutex: *std.Io.Mutex,
 
-    pub fn init(mutex: *std.Thread.Mutex) LockGuard {
-        mutex.lock();
+    pub fn init(io: std.Io, mutex: *std.Io.Mutex) LockGuard {
+        mutex.lockUncancelable(io);
         return LockGuard{ .mutex = mutex };
     }
 
-    pub fn deinit(self: *LockGuard) void {
-        self.mutex.unlock();
+    pub fn deinit(self: *LockGuard, io: std.Io) void {
+        self.mutex.unlock(io);
     }
 };
 
 test "lock guard" {
-    var mutex = std.Thread.Mutex{};
+    const io = std.testing.io;
+    var mutex = std.Io.Mutex.init;
 
     {
-        var guard = LockGuard.init(&mutex);
-        defer guard.deinit();
-
-        // Critical section - mutex is locked
-        // ...
+        var guard = LockGuard.init(io, &mutex);
+        defer guard.deinit(io);
     }
-    // mutex is automatically unlocked here
 }
 ```
 
@@ -251,13 +226,11 @@ const Transaction = struct {
 
     pub fn deinit(self: *Transaction) void {
         if (!self.committed) {
-            std.debug.print("Rolling back transaction\n", .{});
             self.value.* = 0;
         }
     }
 
     pub fn execute(self: *Transaction, new_value: i32) !void {
-        _ = self;
         if (new_value < 0) {
             return error.InvalidValue;
         }
@@ -268,7 +241,6 @@ const Transaction = struct {
 test "transaction rollback" {
     var value: i32 = 100;
 
-    // Successful transaction
     {
         var txn = Transaction.init(&value);
         defer txn.deinit();
@@ -278,14 +250,12 @@ test "transaction rollback" {
     }
     try std.testing.expectEqual(@as(i32, 200), value);
 
-    // Failed transaction - rolls back
     {
         var txn = Transaction.init(&value);
         defer txn.deinit();
 
         const result = txn.execute(-50);
         try std.testing.expectError(error.InvalidValue, result);
-        // No commit called - deinit() rolls back
     }
     try std.testing.expectEqual(@as(i32, 0), value);
 }
@@ -326,8 +296,6 @@ test "arena allocator cleanup" {
 
     try std.testing.expectEqualStrings("hello", str1);
     try std.testing.expectEqualStrings("world", str2);
-
-    // All allocations freed in deinit()
 }
 ```
 
@@ -342,7 +310,7 @@ const Builder = struct {
 
     pub fn init(allocator: std.mem.Allocator) Builder {
         return Builder{
-            .items = std.ArrayList([]const u8){},
+            .items = std.ArrayList([]const u8).empty,
             .allocator = allocator,
         };
     }
@@ -415,6 +383,7 @@ defer a.deinit(); // Called last
 
 var b = try initB();
 defer b.deinit(); // Called first
+
 ```
 
 **Document Ownership:**

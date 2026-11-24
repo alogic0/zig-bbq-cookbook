@@ -37,7 +37,7 @@ const EventSystem = struct {
 
     pub fn init(allocator: std.mem.Allocator) EventSystem {
         return .{
-            .callbacks = std.ArrayList(Callback){},
+            .callbacks = std.ArrayList(Callback).empty,
             .allocator = allocator,
         };
     }
@@ -244,7 +244,7 @@ const CallbackRegistry = struct {
 
     pub fn init(allocator: std.mem.Allocator) CallbackRegistry {
         return .{
-            .callbacks = std.ArrayList(Callback){},
+            .callbacks = std.ArrayList(Callback).empty,
             .allocator = allocator,
         };
     }
@@ -329,7 +329,7 @@ test "callback with allocator" {
         }
     };
 
-    var logger = Logger{ .messages = std.ArrayList([]u8){} };
+    var logger = Logger{ .messages = std.ArrayList([]u8).empty };
     defer logger.deinit(allocator);
 
     const callback = AllocCallback.init(&logger, Logger.log);

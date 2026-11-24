@@ -1,5 +1,5 @@
 // Recipe 10.1: Making a Hierarchical Package of Modules
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates how to organize code into a hierarchical
 // module structure with multiple levels of imports and re-exports.

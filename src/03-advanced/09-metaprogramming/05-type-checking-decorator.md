@@ -44,8 +44,8 @@ fn double(x: i32) i32 {
 }
 
 // Usage
-const Checked = WithReturnCheck(double, i32);  // OK
-const result = Checked.call(.{5});  // 10
+const Checked = WithReturnCheck(double, i32); // OK
+const result = Checked.call(.{5}); // 10
 
 // This would fail at compile time:
 // const Bad = WithReturnCheck(double, i64);
@@ -81,7 +81,7 @@ fn divide(a: i32, b: i32) !i32 {
 
 // Usage
 const Checked = WithErrorCheck(divide, error{DivisionByZero});
-const result = try Checked.call(.{ 10, 2 });  // 5
+const result = try Checked.call(.{ 10, 2 }); // 5
 ```
 
 Enforces error handling at compile time.
@@ -100,8 +100,8 @@ fn NumericOnly(comptime func: anytype) type {
         @compileError("Function must return numeric type");
     }
 
-    for (func_info.@"fn".params) |param| {
-        const param_info = @typeInfo(param.type.?);
+    for (func_info.@"fn".param_types) |param| {
+        const param_info = @typeInfo(param.?);
         if (param_info != .int and param_info != .float) {
             @compileError("All parameters must be numeric");
         }
@@ -120,7 +120,7 @@ fn multiply(x: i32, y: i32) i32 {
 
 // Usage
 const Checked = NumericOnly(multiply);
-const result = Checked.call(.{ 4, 5 });  // 20
+const result = Checked.call(.{ 4, 5 }); // 20
 ```
 
 Ensures mathematical operations on numeric types.
@@ -133,8 +133,8 @@ Require signed integer parameters:
 fn SignedIntegersOnly(comptime func: anytype) type {
     const func_info = @typeInfo(@TypeOf(func));
 
-    for (func_info.@"fn".params) |param| {
-        const param_info = @typeInfo(param.type.?);
+    for (func_info.@"fn".param_types) |param| {
+        const param_info = @typeInfo(param.?);
         if (param_info != .int) {
             @compileError("All parameters must be integers");
         }
@@ -156,7 +156,7 @@ fn negate(x: i32) i32 {
 
 // Usage
 const Checked = SignedIntegersOnly(negate);
-const result = Checked.call(.{5});  // -5
+const result = Checked.call(.{5}); // -5
 ```
 
 Prevents unsigned integers where signs matter.
@@ -168,13 +168,13 @@ Enforce specific parameters are pointers:
 ```zig
 fn RequiresPointer(comptime func: anytype, comptime index: usize) type {
     const func_info = @typeInfo(@TypeOf(func));
-    const params = func_info.@"fn".params;
+    const params = func_info.@"fn".param_types;
 
     if (index >= params.len) {
         @compileError("Parameter index out of range");
     }
 
-    const param_info = @typeInfo(params[index].type.?);
+    const param_info = @typeInfo(params[index].?);
     if (param_info != .pointer) {
         @compileError(std.fmt.comptimePrint(
             "Parameter {d} must be a pointer",
@@ -209,15 +209,17 @@ Require slice parameters with specific element types:
 ```zig
 fn RequiresSlice(comptime func: anytype, comptime ElementType: type) type {
     const func_info = @typeInfo(@TypeOf(func));
-    const params = func_info.@"fn".params;
+    const params = func_info.@"fn".param_types;
 
     var found_slice = false;
     for (params) |param| {
-        const param_type = param.type.?;
+        // Check if this is a slice by seeing if it matches []const T or []T pattern
+        const param_type = param.?;
         const type_name = @typeName(param_type);
 
         // Slices start with "[]" in their type name
         if (std.mem.startsWith(u8, type_name, "[]")) {
+            // Check if element type matches
             const param_info = @typeInfo(param_type);
             if (param_info == .pointer) {
                 if (param_info.pointer.child == ElementType) {
@@ -253,7 +255,7 @@ fn sum(items: []const i32) i32 {
 // Usage
 const Checked = RequiresSlice(sum, i32);
 const items = [_]i32{ 1, 2, 3, 4, 5 };
-const result = Checked.call(.{&items});  // 15
+const result = Checked.call(.{&items}); // 15
 ```
 
 Ensures collection-based functions receive slices.
@@ -296,7 +298,7 @@ fn findFirst(items: []const i32, target: i32) ?usize {
 // Usage
 const Checked = ReturnsOptional(findFirst, usize);
 const items = [_]i32{ 10, 20, 30, 40 };
-const found = Checked.call(.{ &items, 30 });  // ?usize = 2
+const found = Checked.call(.{ &items, 30 }); // ?usize = 2
 ```
 
 Enforces optional patterns for nullable results.
@@ -308,13 +310,13 @@ Ensure struct parameters have required fields:
 ```zig
 fn RequiresStructWithFields(comptime func: anytype, comptime required_fields: []const []const u8) type {
     const func_info = @typeInfo(@TypeOf(func));
-    const params = func_info.@"fn".params;
+    const params = func_info.@"fn".param_types;
 
     if (params.len == 0) {
         @compileError("Function must have at least one parameter");
     }
 
-    const first_param = params[0].type.?;
+    const first_param = params[0].?;
     const param_info = @typeInfo(first_param);
 
     if (param_info != .@"struct") {
@@ -350,7 +352,7 @@ fn distance(p: Point) i32 {
 const required = [_][]const u8{ "x", "y" };
 const Checked = RequiresStructWithFields(distance, &required);
 const p = Point{ .x = 3, .y = 4 };
-const result = Checked.call(.{p});  // 7
+const result = Checked.call(.{p}); // 7
 ```
 
 Validates struct interface contracts.
@@ -362,13 +364,13 @@ Ensure functions take allocator as first parameter:
 ```zig
 fn RequiresAllocator(comptime func: anytype) type {
     const func_info = @typeInfo(@TypeOf(func));
-    const params = func_info.@"fn".params;
+    const params = func_info.@"fn".param_types;
 
     if (params.len == 0) {
         @compileError("Function must have at least one parameter");
     }
 
-    const first_param = params[0].type.?;
+    const first_param = params[0].?;
     if (first_param != std.mem.Allocator) {
         @compileError(std.fmt.comptimePrint(
             "First parameter must be std.mem.Allocator, got {s}",
@@ -407,8 +409,8 @@ fn PureFunction(comptime func: anytype) type {
         @compileError("Pure function must return a value");
     }
 
-    for (func_info.@"fn".params) |param| {
-        const param_type = param.type.?;
+    for (func_info.@"fn".param_types) |param| {
+        const param_type = param.?;
         const param_info = @typeInfo(param_type);
 
         if (param_info == .pointer) {
@@ -433,7 +435,7 @@ fn square(x: i32) i32 {
 
 // Usage
 const Checked = PureFunction(square);
-const result = Checked.call(.{7});  // 49
+const result = Checked.call(.{7}); // 49
 ```
 
 Promotes functional programming patterns.
@@ -479,7 +481,7 @@ const fn_info = func_info.@"fn";
 
 **Parameter inspection**:
 ```zig
-for (fn_info.params, 0..) |param, i| {
+for (fn_info.param_types, 0..) |param, i| {
     const param_type = param.type.?;
     const param_info = @typeInfo(param_type);
     // Check param_info...
@@ -490,12 +492,18 @@ for (fn_info.params, 0..) |param, i| {
 
 **Primitive types**:
 ```zig
-.int, .float, .bool, .void
+.int,
+.float,
+.bool,
+.void
 ```
 
 **Composite types**:
 ```zig
-.@"struct", .@"enum", .@"union", .@"opaque"
+.@"struct",
+.@"enum",
+.@"union",
+.@"opaque"
 ```
 
 **Pointer types**:
@@ -505,7 +513,10 @@ for (fn_info.params, 0..) |param, i| {
 
 **Special types**:
 ```zig
-.optional, .error_union, .error_set, .array
+.optional,
+.error_union,
+.error_set,
+.array
 ```
 
 ### Error Messages
@@ -577,11 +588,7 @@ if (info.int.signedness != .signed) {
 **Composable checks**:
 ```zig
 const Validated =
-    RequiresAllocator(
-        NumericOnly(
-            WithReturnCheck(func, i32)
-        )
-    );
+    RequiresAllocator(NumericOnly(WithReturnCheck(func, i32)));
 ```
 
 Stack checks for comprehensive validation.
@@ -639,8 +646,8 @@ test "empty parameter list" {
 fn checkNested(comptime T: type) void {
     const info = @typeInfo(T);
     if (info == .@"struct") {
-        inline for (info.@"struct".fields) |field| {
-            checkNested(field.type);
+        inline for (0..info.@"struct".field_names.len) |field_index| {
+            checkNested(info.@"struct".field_types[field_index]);
         }
     }
 }

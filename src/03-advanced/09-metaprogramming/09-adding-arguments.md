@@ -505,7 +505,8 @@ All calls use same configuration.
 Loggers, metrics, error handlers:
 ```zig
 var logged = WithLogger(process){};
-logged.call(.{x});  // Logger automatically provided
+logged.call(.{x}); // Logger automatically provided
+
 ```
 
 Infrastructure transparent to caller.
@@ -535,9 +536,15 @@ Bind some arguments, defer others.
 
 **Stateless injection**:
 ```zig
-fn WithAllocator(...) type {
+fn WithAllocator(comptime func: anytype, comptime allocator: std.mem.Allocator) type {
     return struct {
-        pub fn call(args: anytype) ... {
+        const Self = @This();
+
+        pub fn call(args: anytype) @TypeOf(@call(.auto, func, .{allocator} ++ args)) {
+            return @call(.auto, func, .{allocator} ++ args);
+        }
+    };
+}(args: anytype) ... {
             return @call(.auto, func, .{allocator} ++ args);
         }
     };
@@ -548,11 +555,31 @@ No state, pure compile-time.
 
 **Stateful injection**:
 ```zig
-fn WithLogger(...) type {
+fn WithLogger(comptime func: anytype) type {
     return struct {
-        log_count: u32 = 0,  // State
+        const Self = @This();
+        const Logger = struct {
+            log_count: *u32,
 
-        pub fn call(self: *Self, args: anytype) ... {
+            pub fn log(self: Logger, comptime fmt: []const u8, args: anytype) void {
+                _ = fmt;
+                _ = args;
+                self.log_count.* += 1;
+            }
+        };
+
+        log_count: u32 = 0,
+
+        pub fn call(self: *Self, args: anytype) @TypeOf(@call(.auto, func, .{Logger{ .log_count = &self.log_count }} ++ args)) {
+            const logger = Logger{ .log_count = &self.log_count };
+            return @call(.auto, func, .{logger} ++ args);
+        }
+
+        pub fn getLogCount(self: Self) u32 {
+            return self.log_count;
+        }
+    };
+} call(self: *Self, args: anytype) ... {
             const logger = Logger{ .log_count = &self.log_count };
             return @call(.auto, func, .{logger} ++ args);
         }
@@ -590,7 +617,7 @@ Inject structs with methods, maintain references to decorator state.
 Injected objects can be `anytype`, allowing duck typing:
 ```zig
 fn process(logger: anytype, x: i32) i32 {
-    logger.log("Processing", .{});  // Any type with log() works
+    logger.log("Processing", .{}); // Any type with log() works
     return x * 2;
 }
 ```

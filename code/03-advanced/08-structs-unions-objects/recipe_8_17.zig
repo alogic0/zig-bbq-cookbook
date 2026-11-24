@@ -1,5 +1,5 @@
 // Recipe 8.17: Creating an Instance Without Invoking Init
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 
 const std = @import("std");
 const testing = std.testing;

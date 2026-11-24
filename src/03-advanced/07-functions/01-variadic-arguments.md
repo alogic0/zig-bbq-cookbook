@@ -53,8 +53,8 @@ pub fn print(writer: anytype, args: anytype) !void {
         @compileError("Expected tuple argument");
     }
 
-    inline for (args_type_info.@"struct".fields) |field| {
-        const value = @field(args, field.name);
+    inline for (0..args_type_info.@"struct".field_names.len) |field_index| {
+        const value = @field(args, args_type_info.@"struct".field_names[field_index]);
         const ValueType = @TypeOf(value);
         const value_type_info = @typeInfo(ValueType);
 
@@ -80,11 +80,11 @@ pub fn print(writer: anytype, args: anytype) !void {
 
 test "generic print" {
     var buffer: [256]u8 = undefined;
-    var fbs = std.io.fixedBufferStream(&buffer);
+    var fbs = std.Io.Writer.fixed(&buffer);
 
-    try print(fbs.writer(), .{ 42, "hello", 3.14 });
+    try print(&fbs, .{ 42, "hello", 3.14 });
 
-    try std.testing.expectEqualStrings("42 hello 3.14 ", fbs.getWritten());
+    try std.testing.expectEqualStrings("42 hello 3.14 ", fbs.buffered());
 }
 ```
 
@@ -97,15 +97,33 @@ pub fn buildString(
     allocator: std.mem.Allocator,
     args: anytype,
 ) ![]u8 {
-    var list = std.ArrayList(u8){};
+    var list = std.ArrayList(u8).empty;
     errdefer list.deinit(allocator);
 
     const ArgsType = @TypeOf(args);
     const args_type_info = @typeInfo(ArgsType);
 
-    inline for (args_type_info.@"struct".fields) |field| {
-        const value = @field(args, field.name);
-        const str = try std.fmt.allocPrint(allocator, "{any}", .{value});
+    inline for (0..args_type_info.@"struct".field_names.len) |field_index| {
+        const value = @field(args, args_type_info.@"struct".field_names[field_index]);
+        const ValueType = @TypeOf(value);
+        const value_type_info = @typeInfo(ValueType);
+
+        // Check if it's a string-like type (pointer to u8 array or slice)
+        const is_string = switch (value_type_info) {
+            .pointer => |ptr_info| blk: {
+                const child_info = @typeInfo(ptr_info.child);
+                break :blk switch (child_info) {
+                    .array => |arr_info| arr_info.child == u8,
+                    else => ptr_info.child == u8,
+                };
+            },
+            else => false,
+        };
+
+        const str = if (is_string)
+            try std.fmt.allocPrint(allocator, "{s}", .{value})
+        else
+            try std.fmt.allocPrint(allocator, "{any}", .{value});
         defer allocator.free(str);
         try list.appendSlice(allocator, str);
     }
@@ -136,14 +154,14 @@ pub fn min(args: anytype) @TypeOf(args[0]) {
         @compileError("Expected tuple argument");
     }
 
-    const fields = args_type_info.@"struct".fields;
-    if (fields.len == 0) {
+    const fields = args_type_info.@"struct";
+    if (fields.field_names.len == 0) {
         @compileError("Need at least one argument");
     }
 
     var minimum = args[0];
-    inline for (fields[1..]) |field| {
-        const value = @field(args, field.name);
+    inline for (fields.field_names[1..]) |name| {
+        const value = @field(args, name);
         if (value < minimum) {
             minimum = value;
         }
@@ -159,14 +177,14 @@ pub fn max(args: anytype) @TypeOf(args[0]) {
         @compileError("Expected tuple argument");
     }
 
-    const fields = args_type_info.@"struct".fields;
-    if (fields.len == 0) {
+    const fields = args_type_info.@"struct";
+    if (fields.field_names.len == 0) {
         @compileError("Need at least one argument");
     }
 
     var maximum = args[0];
-    inline for (fields[1..]) |field| {
-        const value = @field(args, field.name);
+    inline for (fields.field_names[1..]) |field| {
+        const value = @field(args, field);
         if (value > maximum) {
             maximum = value;
         }
@@ -205,12 +223,32 @@ pub fn log(
     const ArgsType = @TypeOf(args);
     const args_type_info = @typeInfo(ArgsType);
 
-    inline for (args_type_info.@"struct".fields, 0..) |field, i| {
-        const value = @field(args, field.name);
+    inline for (0..args_type_info.@"struct".field_names.len, 0..) |field_index, i| {
+        const value = @field(args, args_type_info.@"struct".field_names[field_index]);
+        const ValueType = @TypeOf(value);
+        const value_type_info = @typeInfo(ValueType);
+
+        // Check if it's a string-like type (pointer to u8 array or slice)
+        const is_string = switch (value_type_info) {
+            .pointer => |ptr_info| blk: {
+                const child_info = @typeInfo(ptr_info.child);
+                break :blk switch (child_info) {
+                    .array => |arr_info| arr_info.child == u8,
+                    else => ptr_info.child == u8,
+                };
+            },
+            else => false,
+        };
+
         if (i > 0) {
             try writer.writeAll(" ");
         }
-        try writer.print("{any}", .{value});
+
+        if (is_string) {
+            try writer.print("{s}", .{value});
+        } else {
+            try writer.print("{any}", .{value});
+        }
     }
 
     try writer.writeAll("\n");
@@ -218,12 +256,12 @@ pub fn log(
 
 test "logging" {
     var buffer: [256]u8 = undefined;
-    var fbs = std.io.fixedBufferStream(&buffer);
+    var fbs = std.Io.Writer.fixed(&buffer);
 
-    try log(fbs.writer(), .info, .{ "User", 42, "logged in" });
+    try log(&fbs, .info, .{ "User", 42, "logged in" });
 
-    try std.testing.expect(std.mem.startsWith(u8, fbs.getWritten(), "[info]"));
-    try std.testing.expect(std.mem.indexOf(u8, fbs.getWritten(), "User") != null);
+    try std.testing.expect(std.mem.startsWith(u8, fbs.buffered(), "[info]"));
+    try std.testing.expect(std.mem.indexOf(u8, fbs.buffered(), "User") != null);
 }
 ```
 
@@ -235,11 +273,11 @@ Use slices when argument count is only known at runtime:
 pub fn average(numbers: []const f64) f64 {
     if (numbers.len == 0) return 0.0;
 
-    var sum: f64 = 0.0;
+    var sum_total: f64 = 0.0;
     for (numbers) |n| {
-        sum += n;
+        sum_total += n;
     }
-    return sum / @as(f64, @floatFromInt(numbers.len));
+    return sum_total / @as(f64, @floatFromInt(numbers.len));
 }
 
 test "average" {
@@ -272,8 +310,8 @@ const result = sum(numbers); // Runtime
 **Error Handling:**
 ```zig
 pub fn processAll(allocator: std.mem.Allocator, items: anytype) !void {
-    inline for (@typeInfo(@TypeOf(items)).@"struct".fields) |field| {
-        const item = @field(items, field.name);
+    inline for (0..@typeInfo(@TypeOf(items)).@"struct".field_names.len) |field_index| {
+        const item = @field(items, @typeInfo(@TypeOf(items)).@"struct".field_names[field_index]);
         try processItem(allocator, item);
     }
 }

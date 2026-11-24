@@ -18,7 +18,7 @@ pub const Event = struct {
 // Production alternative pattern:
 //   const AnalyticsContext = struct {
 //       event_count: usize = 0,
-//       mutex: std.Thread.Mutex = .{},
+//       mutex: std.Io.Mutex = .init,
 //       pub fn track(self: *AnalyticsContext, event: Event) void { ... }
 //   };
 // Then pass *AnalyticsContext to functions instead of using global state.

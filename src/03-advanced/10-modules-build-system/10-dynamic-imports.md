@@ -42,8 +42,7 @@ const ModuleName = enum {
 };
 
 fn selectModule(comptime name: []const u8) type {
-    return switch (std.meta.stringToEnum(ModuleName, name) orelse
-                   @compileError("Invalid module")) {
+    return switch (std.meta.stringToEnum(ModuleName, name) orelse @compileError("Invalid module")) {
         .module_a => ModuleA,
         .module_b => ModuleB,
         .module_c => ModuleC,
@@ -176,6 +175,11 @@ const module_entries = [_]RuntimeModuleEntry{
         .name = ModuleB.name,
         .version = ModuleB.version,
     } },
+    .{ .name = "module_c", .interface = .{
+        .process_fn = &ModuleC.process,
+        .name = ModuleC.name,
+        .version = ModuleC.version,
+    } },
 };
 
 fn getModuleRuntime(name: []const u8) ?ModuleInterface {
@@ -210,6 +214,8 @@ Create a unified interface for different module types:
 ```zig
 fn ModuleWrapper(comptime T: type) type {
     return struct {
+        const Self = @This();
+
         pub fn getName() []const u8 {
             return T.name;
         }
@@ -328,11 +334,11 @@ Choose modules based on build environment:
 ```zig
 fn getModuleForEnvironment(comptime env: []const u8) type {
     if (std.mem.eql(u8, env, "development")) {
-        return DevelopmentModule;
+        return ModuleA;
     } else if (std.mem.eql(u8, env, "staging")) {
-        return StagingModule;
+        return ModuleB;
     } else if (std.mem.eql(u8, env, "production")) {
-        return ProductionModule;
+        return ModuleC;
     } else {
         @compileError("Unknown environment: " ++ env);
     }
@@ -402,7 +408,7 @@ Use compile-time selection for the 90% case, runtime dispatch for the 10% that t
 
 ```zig
 const mod = if (comptime std.mem.eql(u8, config.module, "default")) {
-    DefaultModule;  // Compile-time selection for common case
+    DefaultModule; // Compile-time selection for common case
 } else {
     getModuleRuntime(config.module); // Runtime for rare case
 };

@@ -21,12 +21,12 @@ The wrapper function is generated at compile time.
 Measure execution time of any function:
 
 ```zig
-fn withTiming(comptime func: anytype) fn (i32) i32 {
+fn withTiming(comptime func: anytype) fn (std.Io, i32) i32 {
     return struct {
-        fn wrapper(x: i32) i32 {
-            const start = std.time.nanoTimestamp();
+        fn wrapper(io: std.Io, x: i32) i32 {
+            const start = std.Io.Clock.awake.now(io).toNanoseconds();
             const result = func(x);
-            const end = std.time.nanoTimestamp();
+            const end = std.Io.Clock.awake.now(io).toNanoseconds();
             const duration = end - start;
             std.debug.print("Execution time: {d}ns\n", .{duration});
             return result;
@@ -45,7 +45,7 @@ fn slowFunction(x: i32) i32 {
 
 // Usage
 const timed = withTiming(slowFunction);
-const result = timed(100);  // Prints execution time
+const result = timed(100); // Prints execution time
 ```
 
 Timing is added with zero overhead when disabled.
@@ -73,7 +73,7 @@ fn safeDivide(x: i32) anyerror!i32 {
 
 // Usage
 const wrapped = withErrorHandling(safeDivide);
-const result = try wrapped(10);  // Returns 10
+const result = try wrapped(10); // Returns 10
 ```
 
 The wrapper can validate inputs or handle errors.
@@ -111,7 +111,7 @@ fn add(a: i32, b: i32) i32 {
 // Usage
 const Wrapper = GenericWrapper(add);
 var wrapper = Wrapper{};
-const r1 = wrapper.call(.{ 5, 3 });  // 8
+const r1 = wrapper.call(.{ 5, 3 }); // 8
 const r2 = wrapper.call(.{ 10, 20 }); // 30
 // wrapper.getCallCount() == 2
 ```
@@ -155,8 +155,8 @@ fn expensive(x: i32) i32 {
 // Usage
 const CachedFunc = WithCache(expensive);
 var cached = CachedFunc{};
-const r1 = cached.call(10);  // Computes
-const r2 = cached.call(10);  // Returns cached value
+const r1 = cached.call(10); // Computes
+const r2 = cached.call(10); // Returns cached value
 ```
 
 Caching avoids redundant expensive computations.
@@ -183,8 +183,8 @@ fn processValue(x: i32) i32 {
 
 // Usage
 const ValidatedFunc = WithValidation(processValue, 0, 100);
-const r1 = try ValidatedFunc.call(50);   // OK: 2500
-const r2 = ValidatedFunc.call(150);      // Error: OutOfRange
+const r1 = try ValidatedFunc.call(50); // OK: 2500
+const r2 = ValidatedFunc.call(150); // Error: OutOfRange
 ```
 
 Validation bounds are checked at compile time.
@@ -217,8 +217,8 @@ fn WithRetry(comptime func: anytype, comptime max_retries: u32) type {
 }
 
 fn unreliable(x: i32) !i32 {
-    // Might fail temporarily
-    if (shouldFail()) {
+    fail_count += 1;
+    if (fail_count < 3) {
         return error.Temporary;
     }
     return x * 2;
@@ -226,7 +226,7 @@ fn unreliable(x: i32) !i32 {
 
 // Usage
 const RetriedFunc = WithRetry(unreliable, 5);
-const result = try RetriedFunc.call(10);  // Retries up to 5 times
+const result = try RetriedFunc.call(10); // Retries up to 5 times
 ```
 
 Retry logic is baked in at compile time.
@@ -254,7 +254,7 @@ fn triple(x: i32) i32 {
 
 // Usage
 const composed = compose(triple, increment);
-const result = composed(5);  // (5 + 1) * 3 = 18
+const result = composed(5); // (5 + 1) * 3 = 18
 ```
 
 Function composition creates pipelines at compile time.
@@ -335,7 +335,7 @@ fn wrapper(comptime func: anytype) fn (i32) i32 {
     return struct {
         fn inner(x: i32) i32 {
             // Wrapper logic
-            return func(x);  // Call original
+            return func(x); // Call original
         }
     }.inner;
 }
@@ -569,15 +569,9 @@ fn Wrap(comptime func: anytype) type {
 
 **Test wrapper behavior**:
 ```zig
-test "wrapper adds logging" {
-    var output = std.ArrayList(u8).init(allocator);
-    defer output.deinit();
-
+test "logging wrapper preserves the result" {
     const wrapped = withLogging(double);
-    _ = wrapped(5);
-
-    // Verify logging occurred
-    try testing.expect(output.items.len > 0);
+    try testing.expectEqual(@as(i32, 10), wrapped(5));
 }
 ```
 
@@ -587,8 +581,8 @@ test "wrapper tracks calls" {
     const Wrapper = GenericWrapper(add);
     var wrapper = Wrapper{};
 
-    _ = wrapper.call(.{1, 2});
-    _ = wrapper.call(.{3, 4});
+    _ = wrapper.call(.{ 1, 2 });
+    _ = wrapper.call(.{ 3, 4 });
 
     try testing.expectEqual(@as(usize, 2), wrapper.getCallCount());
 }

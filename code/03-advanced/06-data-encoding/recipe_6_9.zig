@@ -10,21 +10,24 @@ const Record = packed struct {
 
 // ANCHOR: basic_binary_io
 /// Write array of records to file
-pub fn writeRecords(file: std.fs.File, records: []const Record) !void {
+pub fn writeRecords(io: std.Io, file: std.Io.File, records: []const Record) !void {
     const bytes = std.mem.sliceAsBytes(records);
-    try file.writeAll(bytes);
+    try file.writeStreamingAll(io, bytes);
 }
 
 /// Read array of records from file
-pub fn readRecords(allocator: std.mem.Allocator, file: std.fs.File) ![]Record {
-    const file_size = (try file.stat()).size;
+pub fn readRecords(io: std.Io, allocator: std.mem.Allocator, file: std.Io.File) ![]Record {
+    const file_size = (try file.stat(io)).size;
     const record_count = file_size / @sizeOf(Record);
 
     const records = try allocator.alloc(Record, record_count);
     errdefer allocator.free(records);
 
     const bytes = std.mem.sliceAsBytes(records);
-    const bytes_read = try file.readAll(bytes);
+    const bytes_read = try (read_bytes: {
+        var raw_reader = file.readerStreaming(io, &.{});
+        break :read_bytes raw_reader.interface.readSliceShort(bytes);
+    });
 
     if (bytes_read != bytes.len) {
         return error.UnexpectedEof;
@@ -44,16 +47,19 @@ const BitmapHeader = packed struct {
 };
 
 /// Write bitmap header
-pub fn writeBitmapHeader(file: std.fs.File, header: BitmapHeader) !void {
+pub fn writeBitmapHeader(io: std.Io, file: std.Io.File, header: BitmapHeader) !void {
     const bytes = std.mem.asBytes(&header);
-    try file.writeAll(bytes);
+    try file.writeStreamingAll(io, bytes);
 }
 
 /// Read bitmap header
-pub fn readBitmapHeader(file: std.fs.File) !BitmapHeader {
+pub fn readBitmapHeader(io: std.Io, file: std.Io.File) !BitmapHeader {
     var header: BitmapHeader = undefined;
     const bytes = std.mem.asBytes(&header);
-    const bytes_read = try file.readAll(bytes);
+    const bytes_read = try (read_bytes: {
+        var raw_reader = file.readerStreaming(io, &.{});
+        break :read_bytes raw_reader.interface.readSliceShort(bytes);
+    });
 
     if (bytes_read != bytes.len) {
         return error.UnexpectedEof;
@@ -102,13 +108,13 @@ const VarRecord = struct {
     }
 
     pub fn read(allocator: std.mem.Allocator, reader: anytype) !VarRecord {
-        const id = try reader.readInt(u32, .little);
-        const name_len = try reader.readInt(u32, .little);
+        const id = try reader.takeInt(u32, .little);
+        const name_len = try reader.takeInt(u32, .little);
 
         const name = try allocator.alloc(u8, name_len);
         errdefer allocator.free(name);
 
-        const bytes_read = try reader.readAll(name);
+        const bytes_read = try reader.readSliceShort(name);
         if (bytes_read != name_len) {
             return error.UnexpectedEof;
         }
@@ -132,7 +138,7 @@ const AlignedRecord = struct {
     c: u16,
 
     pub fn serialize(self: AlignedRecord) [7]u8 {
-        var bytes = [_]u8{0} ** 7;
+        var bytes = @as([7]u8, @splat(0));
         bytes[0] = self.a;
         std.mem.writeInt(u32, bytes[1..5], self.b, .little);
         std.mem.writeInt(u16, bytes[5..7], self.c, .little);
@@ -150,19 +156,21 @@ const AlignedRecord = struct {
 
 /// Write records one at a time
 pub fn writeRecordsBuf(
-    file: std.fs.File,
+    io: std.Io,
+    file: std.Io.File,
     records: []const Record,
 ) !void {
     for (records) |record| {
         const bytes = std.mem.asBytes(&record);
-        try file.writeAll(bytes);
+        try file.writeStreamingAll(io, bytes);
     }
 }
 
 /// Read records one at a time
 pub fn readRecordsBuf(
+    io: std.Io,
     allocator: std.mem.Allocator,
-    file: std.fs.File,
+    file: std.Io.File,
     count: usize,
 ) ![]Record {
     const records = try allocator.alloc(Record, count);
@@ -170,7 +178,10 @@ pub fn readRecordsBuf(
 
     for (records) |*record| {
         const bytes = std.mem.asBytes(record);
-        const bytes_read = try file.readAll(bytes);
+        const bytes_read = try (read_bytes: {
+            var raw_reader = file.readerStreaming(io, &.{});
+            break :read_bytes raw_reader.interface.readSliceShort(bytes);
+        });
         if (bytes_read != bytes.len) {
             return error.UnexpectedEof;
         }
@@ -181,13 +192,13 @@ pub fn readRecordsBuf(
 
 // ANCHOR: memory_mapping
 /// Read records using memory mapping
-pub fn readRecordsMmap(file: std.fs.File) ![]align(4096) const Record {
-    const file_size = (try file.stat()).size;
+pub fn readRecordsMmap(io: std.Io, file: std.Io.File) ![]align(4096) const Record {
+    const file_size = (try file.stat(io)).size;
 
     const mapped = try std.posix.mmap(
         null,
         file_size,
-        std.posix.PROT.READ,
+        .{ .READ = true },
         std.posix.MAP{ .TYPE = .SHARED },
         file.handle,
         0,
@@ -200,6 +211,7 @@ pub fn readRecordsMmap(file: std.fs.File) ![]align(4096) const Record {
 // Tests
 
 test "write and read records" {
+    const io = std.testing.io;
     const allocator = std.testing.allocator;
 
     const records = [_]Record{
@@ -213,17 +225,17 @@ test "write and read records" {
 
     // Write
     {
-        const file = try tmp_dir.createFile("records.bin", .{});
-        defer file.close();
-        try writeRecords(file, &records);
+        const file = try tmp_dir.createFile(io, "records.bin", .{});
+        defer file.close(io);
+        try writeRecords(io, file, &records);
     }
 
     // Read
     {
-        const file = try tmp_dir.openFile("records.bin", .{});
-        defer file.close();
+        const file = try tmp_dir.openFile(io, "records.bin", .{});
+        defer file.close(io);
 
-        const read_records = try readRecords(allocator, file);
+        const read_records = try readRecords(io, allocator, file);
         defer allocator.free(read_records);
 
         try std.testing.expectEqual(@as(usize, 2), read_records.len);
@@ -233,6 +245,7 @@ test "write and read records" {
 }
 
 test "bitmap header" {
+    const io = std.testing.io;
     const header = BitmapHeader{
         .magic = 0x4D42,
         .file_size = 1024,
@@ -249,16 +262,16 @@ test "bitmap header" {
     defer tmp.cleanup();
 
     {
-        const file = try tmp_dir.createFile("header.bin", .{});
-        defer file.close();
-        try writeBitmapHeader(file, header);
+        const file = try tmp_dir.createFile(io, "header.bin", .{});
+        defer file.close(io);
+        try writeBitmapHeader(io, file, header);
     }
 
     {
-        const file = try tmp_dir.openFile("header.bin", .{});
-        defer file.close();
+        const file = try tmp_dir.openFile(io, "header.bin", .{});
+        defer file.close(io);
 
-        const read_header = try readBitmapHeader(file);
+        const read_header = try readBitmapHeader(io, file);
         try std.testing.expectEqual(header.magic, read_header.magic);
         try std.testing.expectEqual(header.file_size, read_header.file_size);
     }
@@ -295,12 +308,12 @@ test "variable-length records" {
     };
 
     var buffer: [256]u8 = undefined;
-    var fbs = std.io.fixedBufferStream(&buffer);
+    var fbs = std.Io.Writer.fixed(&buffer);
 
-    try record.write(fbs.writer());
+    try record.write(&fbs);
 
-    fbs.pos = 0;
-    const read_record = try VarRecord.read(allocator, fbs.reader());
+    var read_fbs = std.Io.Reader.fixed(fbs.buffered());
+    const read_record = try VarRecord.read(allocator, &read_fbs);
     defer read_record.deinit(allocator);
 
     try std.testing.expectEqual(record.id, read_record.id);
@@ -329,6 +342,7 @@ test "aligned records" {
 }
 
 test "buffered binary IO" {
+    const io = std.testing.io;
     const allocator = std.testing.allocator;
 
     const records = [_]Record{
@@ -342,16 +356,16 @@ test "buffered binary IO" {
     defer tmp.cleanup();
 
     {
-        const file = try tmp_dir.createFile("buffered.bin", .{});
-        defer file.close();
-        try writeRecordsBuf(file, &records);
+        const file = try tmp_dir.createFile(io, "buffered.bin", .{});
+        defer file.close(io);
+        try writeRecordsBuf(io, file, &records);
     }
 
     {
-        const file = try tmp_dir.openFile("buffered.bin", .{});
-        defer file.close();
+        const file = try tmp_dir.openFile(io, "buffered.bin", .{});
+        defer file.close(io);
 
-        const read_records = try readRecordsBuf(allocator, file, records.len);
+        const read_records = try readRecordsBuf(io, allocator, file, records.len);
         defer allocator.free(read_records);
 
         try std.testing.expectEqual(records.len, read_records.len);
@@ -362,6 +376,7 @@ test "buffered binary IO" {
 }
 
 test "memory-mapped records" {
+    const io = std.testing.io;
     const records = [_]Record{
         .{ .id = 1, .x = 10.0, .y = 20.0, .flags = 1 },
         .{ .id = 2, .x = 30.0, .y = 40.0, .flags = 2 },
@@ -372,16 +387,16 @@ test "memory-mapped records" {
     defer tmp.cleanup();
 
     {
-        const file = try tmp_dir.createFile("mmap.bin", .{});
-        defer file.close();
-        try writeRecords(file, &records);
+        const file = try tmp_dir.createFile(io, "mmap.bin", .{});
+        defer file.close(io);
+        try writeRecords(io, file, &records);
     }
 
     {
-        const file = try tmp_dir.openFile("mmap.bin", .{});
-        defer file.close();
+        const file = try tmp_dir.openFile(io, "mmap.bin", .{});
+        defer file.close(io);
 
-        const mapped_records = try readRecordsMmap(file);
+        const mapped_records = try readRecordsMmap(io, file);
         defer std.posix.munmap(@alignCast(std.mem.sliceAsBytes(mapped_records)));
 
         try std.testing.expectEqual(@as(usize, 2), mapped_records.len);
@@ -390,6 +405,7 @@ test "memory-mapped records" {
 }
 
 test "empty file" {
+    const io = std.testing.io;
     const allocator = std.testing.allocator;
 
     var tmp = std.testing.tmpDir(.{});
@@ -397,16 +413,16 @@ test "empty file" {
     defer tmp.cleanup();
 
     {
-        const file = try tmp_dir.createFile("empty.bin", .{});
-        defer file.close();
-        try writeRecords(file, &[_]Record{});
+        const file = try tmp_dir.createFile(io, "empty.bin", .{});
+        defer file.close(io);
+        try writeRecords(io, file, &[_]Record{});
     }
 
     {
-        const file = try tmp_dir.openFile("empty.bin", .{});
-        defer file.close();
+        const file = try tmp_dir.openFile(io, "empty.bin", .{});
+        defer file.close(io);
 
-        const read_records = try readRecords(allocator, file);
+        const read_records = try readRecords(io, allocator, file);
         defer allocator.free(read_records);
 
         try std.testing.expectEqual(@as(usize, 0), read_records.len);
@@ -439,12 +455,12 @@ test "variable record with empty name" {
     };
 
     var buffer: [256]u8 = undefined;
-    var fbs = std.io.fixedBufferStream(&buffer);
+    var fbs = std.Io.Writer.fixed(&buffer);
 
-    try record.write(fbs.writer());
+    try record.write(&fbs);
 
-    fbs.pos = 0;
-    const read_record = try VarRecord.read(allocator, fbs.reader());
+    var read_fbs = std.Io.Reader.fixed(fbs.buffered());
+    const read_record = try VarRecord.read(allocator, &read_fbs);
     defer read_record.deinit(allocator);
 
     try std.testing.expectEqual(record.id, read_record.id);
@@ -452,6 +468,7 @@ test "variable record with empty name" {
 }
 
 test "roundtrip multiple records" {
+    const io = std.testing.io;
     const allocator = std.testing.allocator;
 
     var records = [_]Record{
@@ -467,16 +484,16 @@ test "roundtrip multiple records" {
     defer tmp.cleanup();
 
     {
-        const file = try tmp_dir.createFile("multi.bin", .{});
-        defer file.close();
-        try writeRecords(file, &records);
+        const file = try tmp_dir.createFile(io, "multi.bin", .{});
+        defer file.close(io);
+        try writeRecords(io, file, &records);
     }
 
     {
-        const file = try tmp_dir.openFile("multi.bin", .{});
-        defer file.close();
+        const file = try tmp_dir.openFile(io, "multi.bin", .{});
+        defer file.close(io);
 
-        const read_records = try readRecords(allocator, file);
+        const read_records = try readRecords(io, allocator, file);
         defer allocator.free(read_records);
 
         try std.testing.expectEqual(records.len, read_records.len);

@@ -10,11 +10,6 @@ Zig uses composition over inheritance. Embed structs within other structs and de
 
 ```zig
 {{#include ../../../code/03-advanced/08-structs-unions-objects/recipe_8_7.zig:basic_composition}}
-
-    pub fn stop(self: *const Application) void {
-        self.logger.info("Application stopping");
-    }
-};
 ```
 
 The `Application` struct contains a `Logger` and calls its methods directly.
@@ -427,8 +422,34 @@ In Zig, you compose explicitly:
 
 ```zig
 const Dog = struct {
-    animal: Animal,  // Embed parent
-    // ... delegate methods ...
+    animal: Animal,
+    breed: []const u8,
+
+    pub fn init(name: []const u8, age: u8, breed: []const u8) Dog {
+        return Dog{
+            .animal = Animal.init(name, age),
+            .breed = breed,
+        };
+    }
+
+    // Delegate to embedded Animal
+    pub fn getName(self: *const Dog) []const u8 {
+        return self.animal.getName();
+    }
+
+    pub fn getAge(self: *const Dog) u8 {
+        return self.animal.getAge();
+    }
+
+    // Override with Dog-specific behavior
+    pub fn speak(self: *const Dog) []const u8 {
+        _ = self;
+        return "Woof!";
+    }
+
+    pub fn getBreed(self: *const Dog) []const u8 {
+        return self.breed;
+    }
 };
 ```
 

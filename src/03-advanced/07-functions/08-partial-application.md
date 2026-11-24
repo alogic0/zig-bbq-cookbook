@@ -162,7 +162,7 @@ pub fn filter(
     items: []const i32,
     predicate: anytype,
 ) ![]i32 {
-    var result = std.ArrayList(i32){};
+    var result = std.ArrayList(i32).empty;
     errdefer result.deinit(allocator);
 
     for (items) |item| {
@@ -250,10 +250,10 @@ fn format3(prefix: []const u8, middle: []const u8, suffix: []const u8) []const u
 }
 
 test "bind first arguments" {
-    const bound = BindFirst2([]const u8, []const u8).init("Hello", "beautiful");
+    const bound = BindFirst2(i32, i32).init(10, 20);
 
-    const result = bound.call(format3, "World");
-    try std.testing.expectEqualStrings("World", result);
+    const result = bound.call(add3args, 30);
+    try std.testing.expectEqual(@as(i32, 60), result);
 }
 ```
 
@@ -283,7 +283,7 @@ pub fn FunctionBuilder(comptime Ret: type) type {
 }
 
 test "function builder" {
-    const double = struct {
+    const double_fn = struct {
         fn f(x: i32) i32 {
             return x * 2;
         }
@@ -292,7 +292,7 @@ test "function builder" {
     const Builder = FunctionBuilder(i32);
     const partial = Builder.arg(i32, 5).init();
 
-    try std.testing.expectEqual(@as(i32, 10), partial.apply(double));
+    try std.testing.expectEqual(@as(i32, 10), partial.apply(double_fn));
 }
 ```
 
@@ -311,26 +311,28 @@ pub fn Calculator() type {
             return .{ .base = base };
         }
 
-        pub fn add(self: Self, value: i32) i32 {
+        pub fn add_impl(self: Self, value: i32) i32 {
             return self.base + value;
         }
 
-        pub fn multiply(self: Self, value: i32) i32 {
+        pub fn multiply_impl(self: Self, value: i32) i32 {
             return self.base * value;
         }
 
-        pub fn partialAdd(self: Self) type {
-            return struct {
-                calc: Self,
+        pub const PartialAdder = struct {
+            calc: Self,
 
-                pub fn init() @This() {
-                    return .{ .calc = self };
-                }
+            pub fn init(calc: Self) @This() {
+                return .{ .calc = calc };
+            }
 
-                pub fn call(this: @This(), value: i32) i32 {
-                    return this.calc.add(value);
-                }
-            };
+            pub fn call(this: @This(), value: i32) i32 {
+                return this.calc.add_impl(value);
+            }
+        };
+
+        pub fn partialAdd(self: Self) PartialAdder {
+            return PartialAdder.init(self);
         }
     };
 }
@@ -338,8 +340,8 @@ pub fn Calculator() type {
 test "method partial" {
     const calc = Calculator().init(10);
 
-    const AddTo10 = calc.partialAdd().init();
-    try std.testing.expectEqual(@as(i32, 15), AddTo10.call(5));
+    const add_to_10 = calc.partialAdd();
+    try std.testing.expectEqual(@as(i32, 15), add_to_10.call(5));
 }
 ```
 
@@ -414,10 +416,13 @@ test "partial allocator" {
 Combine multiple partial applications:
 
 ```zig
-pub fn Compose(comptime F: type, comptime G: type) type {
+pub fn Compose(
+    comptime f: fn (i32) i32,
+    comptime g: fn (i32) i32,
+) type {
     return struct {
-        pub fn call(x: anytype) @TypeOf(F(G(x))) {
-            return F(G(x));
+        pub fn call(x: i32) i32 {
+            return f(g(x));
         }
     };
 }
@@ -431,7 +436,7 @@ fn addTen(x: i32) i32 {
 }
 
 test "composition" {
-    const doubleAndAdd = Compose(@TypeOf(addTen), @TypeOf(double));
+    const doubleAndAdd = Compose(addTen, double);
 
     // (5 * 2) + 10 = 20
     try std.testing.expectEqual(@as(i32, 20), doubleAndAdd.call(5));

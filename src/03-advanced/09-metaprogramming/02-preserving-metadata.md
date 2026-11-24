@@ -27,6 +27,7 @@ fn ErrorPreservingWrapper(comptime func: anytype) type {
 
     return struct {
         pub fn call(args: anytype) ReturnType {
+            // Wrapper can still handle errors
             return @call(.auto, func, args);
         }
     };
@@ -39,8 +40,8 @@ fn divide(a: i32, b: i32) !i32 {
 
 // Usage
 const Wrapper = ErrorPreservingWrapper(divide);
-const result = try Wrapper.call(.{ 10, 2 });  // Must use try
-const err = Wrapper.call(.{ 10, 0 });  // Returns error.DivisionByZero
+const result = try Wrapper.call(.{ 10, 2 }); // Must use try
+const err = Wrapper.call(.{ 10, 0 }); // Returns error.DivisionByZero
 ```
 
 Error sets flow through wrappers naturally.
@@ -77,7 +78,7 @@ fn multiply(x: i32, y: i32, z: i32) i32 {
 // Usage
 const Wrapper = SignatureMatchingWrapper(multiply);
 var wrapper = Wrapper{};
-const result = wrapper.wrap(.{ 2, 3, 4 });  // 24
+const result = wrapper.wrap(.{ 2, 3, 4 }); // 24
 ```
 
 The wrapper exposes the original function type.
@@ -99,9 +100,9 @@ fn MetadataExtractor(comptime func: anytype) type {
     return struct {
         pub const Info = struct {
             pub const is_generic = fn_info.is_generic;
-            pub const is_var_args = fn_info.is_var_args;
-            pub const calling_convention = fn_info.calling_convention;
-            pub const param_count = fn_info.params.len;
+            pub const is_var_args = fn_info.attrs.varargs;
+            pub const calling_convention = fn_info.attrs.@"callconv";
+            pub const param_count = fn_info.param_types.len;
             pub const has_return = fn_info.return_type != null;
         };
 
@@ -115,7 +116,7 @@ fn MetadataExtractor(comptime func: anytype) type {
 const Meta = MetadataExtractor(example);
 // Meta.Info.param_count
 // Meta.Info.is_generic
-// Meta.Info.calling_convention
+// Meta.Info.attrs.@"callconv"
 ```
 
 All function metadata is accessible as compile-time constants.
@@ -152,8 +153,8 @@ fn square(x: i32) i32 {
 
 // Usage
 const Wrapped = DocumentedWrapper(square, "Computes the square of x");
-const result = Wrapped.call(.{5});  // 25
-const doc = Wrapped.getDoc();  // "Computes the square of x"
+const result = Wrapped.call(.{5}); // 25
+const doc = Wrapped.getDoc(); // "Computes the square of x"
 ```
 
 Metadata can include custom documentation strings.
@@ -296,7 +297,7 @@ fn increment(x: i32) i32 {
 }
 
 // Usage
-const Wrapper = TypeSafeWrapper(increment, i32);  // OK
+const Wrapper = TypeSafeWrapper(increment, i32); // OK
 // const BadWrapper = TypeSafeWrapper(increment, i64);  // Compile error
 ```
 
@@ -376,17 +377,17 @@ const func_info = @typeInfo(@TypeOf(func));
 ```zig
 const fn_info = func_info.@"fn";
 const return_type = fn_info.return_type;
-const params = fn_info.params;
+const params = fn_info.param_types;
 const is_generic = fn_info.is_generic;
 ```
 
 **Type variants**:
 - `.@"fn"` - Regular functions
-- `.params` - Parameter list
+- `.param_types` - Parameter types; generic parameters may be null
 - `.return_type` - Return type (nullable)
-- `.calling_convention` - C, Inline, etc.
+- `.attrs.@"callconv"` - Calling convention
 - `.is_generic` - Generic function
-- `.is_var_args` - Variadic
+- `.attrs.varargs` - Variadic
 
 ### Return Type Handling
 
@@ -418,7 +419,8 @@ pub fn call(args: anytype) if (ReturnType) |T| T else void { ... }
 
 **Direct call with tuple**:
 ```zig
-return @call(.auto, func, args);  // args is tuple
+return @call(.auto, func, args); // args is tuple
+
 ```
 
 **Argument unpacking**:
@@ -441,7 +443,7 @@ if (ReturnType) |_| {
 **Expose compile-time constants**:
 ```zig
 return struct {
-    pub const param_count = fn_info.params.len;
+    pub const param_count = fn_info.param_types.len;
     pub const return_type = fn_info.return_type;
     pub const original_function = func;
 };
@@ -501,20 +503,20 @@ pub fn call(args: anytype) (error{WrapperError} || ReturnErrorSet)!T {
 
 **Extract parameter types**:
 ```zig
-const params = fn_info.params;
+const params = fn_info.param_types;
 const first_param_type = params[0].type.?;
 ```
 
 **Check parameter count**:
 ```zig
-if (fn_info.params.len != 2) {
+if (fn_info.param_types.len != 2) {
     @compileError("Expected 2 parameters");
 }
 ```
 
 **Validate parameter types**:
 ```zig
-inline for (fn_info.params, 0..) |param, i| {
+inline for (fn_info.param_types, 0..) |param, i| {
     if (param.type.? != i32) {
         @compileError("All params must be i32");
     }
@@ -556,10 +558,7 @@ pub const param_docs = [_][]const u8{
 **Generate from metadata**:
 ```zig
 pub fn getSignature() []const u8 {
-    return std.fmt.comptimePrint(
-        "fn({d} params) -> {s}",
-        .{ param_count, @typeName(return_type) }
-    );
+    return std.fmt.comptimePrint("fn({d} params) -> {s}", .{ param_count, @typeName(return_type) });
 }
 ```
 
@@ -596,10 +595,7 @@ test "metadata extraction" {
 ```zig
 test "type preservation" {
     const Wrapper = PreservingWrapper(func);
-    try testing.expectEqual(
-        @TypeOf(func(0)),
-        @TypeOf(Wrapper.call(.{0}))
-    );
+    try testing.expectEqual(@TypeOf(func(0)), @TypeOf(Wrapper.call(.{0})));
 }
 ```
 

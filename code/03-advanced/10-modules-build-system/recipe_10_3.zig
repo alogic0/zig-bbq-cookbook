@@ -1,5 +1,5 @@
 // Recipe 10.3: Importing Package Submodules Using Relative Names
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates how to import submodules using relative paths,
 // showing parent-to-child, child-to-parent, and sibling imports.

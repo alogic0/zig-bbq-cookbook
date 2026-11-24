@@ -37,7 +37,8 @@ const ConfiguredDecorators = struct {
                 if (!enable) {
                     return func(x);
                 }
-                // Caching logic using max_size
+                // Simplified caching
+                _ = max_size;
                 return func(x);
             }
 
@@ -55,8 +56,9 @@ const config = ConfiguredDecorators.Config{
 };
 
 const Cached = ConfiguredDecorators.WithCache(config, double);
-Cached.call(5);  // 10
-Cached.isCacheEnabled();  // true
+Cached.call(5); // 10
+Cached.isCacheEnabled(); // true
+
 ```
 
 Compile-time configuration provides zero-overhead customization.
@@ -112,10 +114,11 @@ const Transformation = struct {
 const Bounded = Validation.Bounds(double, 0, 10);
 const Scaled = Transformation.Scale(double, 2);
 
-try Bounded.call(5);  // 10
+try Bounded.call(5); // 10
 try Bounded.call(15); // error.OutOfBounds
 
-Scaled.call(5);  // 20
+Scaled.call(5); // 20
+
 ```
 
 Categorization makes intent clear and improves discoverability.
@@ -195,19 +198,20 @@ const StatefulDecorators = struct {
 // Usage
 const Counted = StatefulDecorators.WithCounter(double);
 
-Counted.call(5);   // 10
-Counted.call(10);  // 20
+Counted.call(5); // 10
+Counted.call(10); // 20
 
-Counted.getCallCount();  // 2
-Counted.getTotalSum();   // 30
+Counted.getCallCount(); // 2
+Counted.getTotalSum(); // 30
 
 const MinMaxed = StatefulDecorators.WithMinMax(double);
-MinMaxed.call(5);   // 10
-MinMaxed.call(10);  // 20
-MinMaxed.call(2);   // 4
+MinMaxed.call(5); // 10
+MinMaxed.call(10); // 20
+MinMaxed.call(2); // 4
 
-MinMaxed.getMin();  // 4
-MinMaxed.getMax();  // 20
+MinMaxed.getMin(); // 4
+MinMaxed.getMax(); // 20
+
 ```
 
 State persists across calls, enabling tracking and analytics.
@@ -264,8 +268,9 @@ const DecoratorFactory = struct {
 const LoggingDecorator = DecoratorFactory.create(.logging);
 const Logged = LoggingDecorator.wrap(double);
 
-Logged.call(5);       // 10
-Logged.getCount();    // 1
+Logged.call(5); // 10
+Logged.getCount(); // 1
+
 ```
 
 Factory pattern provides compile-time decorator selection.
@@ -447,8 +452,9 @@ const entries = [_]DecoratorRegistry.Entry{
 const TimingWrapped = DecoratorRegistry.Conditional(&entries, "timing", double);
 const LoggingWrapped = DecoratorRegistry.Conditional(&entries, "logging", double);
 
-TimingWrapped.call(5);   // 20 (enabled: (5*2)*2)
-LoggingWrapped.call(5);  // 10 (disabled: 5*2)
+TimingWrapped.call(5); // 20 (enabled: (5*2)*2)
+LoggingWrapped.call(5); // 10 (disabled: 5*2)
+
 ```
 
 Registry pattern enables conditional compilation of decorators.
@@ -492,7 +498,32 @@ Group by category (Validation, Transformation, etc).
 **Configuration pattern**:
 ```zig
 const Decorators = struct {
-    pub fn WithConfig(comptime config: Config, ...) type { ... }
+    pub fn Timing(comptime func: anytype) type {
+        return struct {
+            pub fn call(x: i32) i32 {
+                // In real code, would measure time
+                const result = func(x);
+                return result;
+            }
+        };
+    }
+
+    pub fn Logging(comptime func: anytype) type {
+        return struct {
+            var call_count: u32 = 0;
+
+            pub fn call(x: i32) i32 {
+                call_count += 1;
+                const result = func(x);
+                return result;
+            }
+
+            pub fn getCallCount() u32 {
+                return call_count;
+            }
+        };
+    }
+}
 };
 ```
 
@@ -534,7 +565,29 @@ Enable/disable decorators based on compile-time registry.
 
 **By purpose**:
 ```zig
-const Validation = struct { ... };
+const Validation = struct {
+    pub fn Bounds(comptime func: anytype, comptime min: i32, comptime max: i32) type {
+        return struct {
+            pub fn call(x: i32) !i32 {
+                if (x < min or x > max) {
+                    return error.OutOfBounds;
+                }
+                return func(x);
+            }
+        };
+    }
+
+    pub fn NonZero(comptime func: anytype) type {
+        return struct {
+            pub fn call(x: i32) !i32 {
+                if (x == 0) {
+                    return error.ZeroNotAllowed;
+                }
+                return func(x);
+            }
+        };
+    }
+} };
 const Logging = struct { ... };
 const Performance = struct { ... };
 ```
@@ -604,7 +657,7 @@ Can't use runtime values when returning types.
 **Configuration resolution**:
 ```zig
 pub fn Decorator(comptime config: Config, ...) type {
-    const enabled = config.enabled;  // Resolved at compile time
+    const enabled = config.enabled; // Resolved at compile time
     // Use 'enabled' in decorator logic
 }
 ```
@@ -665,7 +718,29 @@ test "different configs" {
 **Document struct purpose**:
 ```zig
 /// Validation decorators that enforce runtime constraints
-const Validation = struct { ... };
+const Validation = struct {
+    pub fn Bounds(comptime func: anytype, comptime min: i32, comptime max: i32) type {
+        return struct {
+            pub fn call(x: i32) !i32 {
+                if (x < min or x > max) {
+                    return error.OutOfBounds;
+                }
+                return func(x);
+            }
+        };
+    }
+
+    pub fn NonZero(comptime func: anytype) type {
+        return struct {
+            pub fn call(x: i32) !i32 {
+                if (x == 0) {
+                    return error.ZeroNotAllowed;
+                }
+                return func(x);
+            }
+        };
+    }
+} };
 ```
 
 **Document individual decorators**:

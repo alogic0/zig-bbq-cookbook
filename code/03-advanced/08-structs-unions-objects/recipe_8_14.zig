@@ -1,5 +1,5 @@
 // Recipe 8.14: Implementing Custom Containers
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 
 const std = @import("std");
 const testing = std.testing;
@@ -260,7 +260,7 @@ fn PriorityQueue(comptime T: type) type {
         pub fn init(allocator: std.mem.Allocator) Self {
             _ = allocator;
             return Self{
-                .items = std.ArrayList(T){},
+                .items = std.ArrayList(T).empty,
             };
         }
 

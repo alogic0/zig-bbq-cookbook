@@ -22,94 +22,6 @@ You need to parse very large XML files that don't fit comfortably in memory, or 
 {{#include ../../../code/03-advanced/06-data-encoding/recipe_6_4.zig:extract_elements}}
 ```
 
-            if (self.pos >= self.end) continue;
-
-            // Check for tag start
-            if (self.buffer[self.pos] == '<') {
-                return try self.parseTag(allocator);
-            } else {
-                return try self.parseText(allocator);
-            }
-        }
-    }
-
-    fn parseTag(self: *StreamingXmlParser, allocator: std.mem.Allocator) !XmlEvent {
-        self.pos += 1; // Skip '<'
-
-        // Check for end tag
-        const is_end_tag = if (self.pos < self.end) self.buffer[self.pos] == '/' else false;
-        if (is_end_tag) {
-            self.pos += 1;
-        }
-
-        // Find tag name end
-        const start = self.pos;
-        while (self.pos < self.end and self.buffer[self.pos] != '>' and !std.ascii.isWhitespace(self.buffer[self.pos])) {
-            self.pos += 1;
-        }
-
-        const name = try allocator.dupe(u8, self.buffer[start..self.pos]);
-
-        // Skip to end of tag
-        while (self.pos < self.end and self.buffer[self.pos] != '>') {
-            self.pos += 1;
-        }
-        if (self.pos < self.end) {
-            self.pos += 1; // Skip '>'
-        }
-
-        if (is_end_tag) {
-            return XmlEvent{ .end_element = .{ .name = name } };
-        } else {
-            return XmlEvent{ .start_element = .{ .name = name } };
-        }
-    }
-
-    fn parseText(self: *StreamingXmlParser, allocator: std.mem.Allocator) !XmlEvent {
-        const start = self.pos;
-
-        while (self.pos < self.end and self.buffer[self.pos] != '<') {
-            self.pos += 1;
-        }
-
-        const text = std.mem.trim(u8, self.buffer[start..self.pos], &std.ascii.whitespace);
-        if (text.len == 0) {
-            return self.next(allocator);
-        }
-
-        return XmlEvent{ .text = .{ .content = try allocator.dupe(u8, text) } };
-    }
-};
-
-test "streaming XML parser" {
-    const allocator = std.testing.allocator;
-
-    const xml_data = "<root><item>value</item></root>";
-
-    const file = try std.fs.cwd().createFile("/tmp/test_stream.xml", .{ .read = true });
-    defer file.close();
-    defer std.fs.cwd().deleteFile("/tmp/test_stream.xml") catch {};
-
-    try file.writeAll(xml_data);
-    try file.seekTo(0);
-
-    var parser = StreamingXmlParser.init(file);
-
-    const event1 = try parser.next(allocator);
-    defer if (event1 == .start_element) allocator.free(event1.start_element.name);
-    try std.testing.expect(event1 == .start_element);
-    try std.testing.expectEqualStrings("root", event1.start_element.name);
-
-    const event2 = try parser.next(allocator);
-    defer if (event2 == .start_element) allocator.free(event2.start_element.name);
-    try std.testing.expect(event2 == .start_element);
-
-    const event3 = try parser.next(allocator);
-    defer if (event3 == .text) allocator.free(event3.text.content);
-    try std.testing.expect(event3 == .text);
-}
-```
-
 ## Discussion
 
 ### Streaming Parser Benefits
@@ -117,12 +29,12 @@ test "streaming XML parser" {
 Memory-efficient processing:
 
 ```zig
-pub fn processLargeXml(file: std.fs.File, allocator: std.mem.Allocator) !usize {
+pub fn processLargeXml(io: std.Io, file: std.Io.File, allocator: std.mem.Allocator) !usize {
     var parser = StreamingXmlParser.init(file);
     var count: usize = 0;
 
     while (true) {
-        const event = try parser.next(allocator);
+        const event = try parser.next(io, allocator);
 
         switch (event) {
             .start_element => |elem| {
@@ -143,16 +55,16 @@ pub fn processLargeXml(file: std.fs.File, allocator: std.mem.Allocator) !usize {
 }
 
 test "process large XML" {
+    const io = std.testing.io;
     const allocator = std.testing.allocator;
 
-    const file = try std.fs.cwd().createFile("/tmp/large.xml", .{ .read = true });
-    defer file.close();
-    defer std.fs.cwd().deleteFile("/tmp/large.xml") catch {};
+    const file = try std.Io.Dir.cwd().createFile(io, "/tmp/large.xml", .{ .read = true });
+    defer file.close(io);
+    defer std.Io.Dir.cwd().deleteFile(io, "/tmp/large.xml") catch {};
 
-    try file.writeAll("<root><a/><b/><c/></root>");
-    try file.seekTo(0);
+    try file.writeStreamingAll(io, "<root><a/><b/><c/></root>");
 
-    const count = try processLargeXml(file, allocator);
+    const count = try processLargeXml(io, file, allocator);
     try std.testing.expectEqual(@as(usize, 4), count);
 }
 ```
@@ -163,12 +75,13 @@ Filter while parsing:
 
 ```zig
 pub fn extractElements(
-    file: std.fs.File,
+    io: std.Io,
+    file: std.Io.File,
     allocator: std.mem.Allocator,
     target_name: []const u8,
 ) !std.ArrayList([]const u8) {
     var parser = StreamingXmlParser.init(file);
-    var results = std.ArrayList([]const u8){};
+    var results = std.ArrayList([]const u8).empty;
     errdefer {
         for (results.items) |item| {
             allocator.free(item);
@@ -179,7 +92,7 @@ pub fn extractElements(
     var in_target = false;
 
     while (true) {
-        const event = try parser.next(allocator);
+        const event = try parser.next(io, allocator);
 
         switch (event) {
             .start_element => |elem| {
@@ -208,16 +121,16 @@ pub fn extractElements(
 }
 
 test "extract specific elements" {
+    const io = std.testing.io;
     const allocator = std.testing.allocator;
 
-    const file = try std.fs.cwd().createFile("/tmp/extract.xml", .{ .read = true });
-    defer file.close();
-    defer std.fs.cwd().deleteFile("/tmp/extract.xml") catch {};
+    const file = try std.Io.Dir.cwd().createFile(io, "/tmp/extract.xml", .{ .read = true });
+    defer file.close(io);
+    defer std.Io.Dir.cwd().deleteFile(io, "/tmp/extract.xml") catch {};
 
-    try file.writeAll("<root><item>A</item><other>B</other><item>C</item></root>");
-    try file.seekTo(0);
+    try file.writeStreamingAll(io, "<root><item>A</item><other>B</other><item>C</item></root>");
 
-    var results = try extractElements(file, allocator, "item");
+    var results = try extractElements(io, file, allocator, "item");
     defer {
         for (results.items) |item| {
             allocator.free(item);
@@ -226,6 +139,8 @@ test "extract specific elements" {
     }
 
     try std.testing.expectEqual(@as(usize, 2), results.items.len);
+    try std.testing.expectEqualStrings("A", results.items[0]);
+    try std.testing.expectEqualStrings("C", results.items[1]);
 }
 ```
 
@@ -235,7 +150,8 @@ Process without storing:
 
 ```zig
 pub fn countElements(
-    file: std.fs.File,
+    io: std.Io,
+    file: std.Io.File,
     allocator: std.mem.Allocator,
     element_name: []const u8,
 ) !usize {
@@ -243,7 +159,7 @@ pub fn countElements(
     var count: usize = 0;
 
     while (true) {
-        const event = try parser.next(allocator);
+        const event = try parser.next(io, allocator);
 
         switch (event) {
             .start_element => |elem| {
@@ -266,16 +182,16 @@ pub fn countElements(
 }
 
 test "count elements" {
+    const io = std.testing.io;
     const allocator = std.testing.allocator;
 
-    const file = try std.fs.cwd().createFile("/tmp/count.xml", .{ .read = true });
-    defer file.close();
-    defer std.fs.cwd().deleteFile("/tmp/count.xml") catch {};
+    const file = try std.Io.Dir.cwd().createFile(io, "/tmp/count.xml", .{ .read = true });
+    defer file.close(io);
+    defer std.Io.Dir.cwd().deleteFile(io, "/tmp/count.xml") catch {};
 
-    try file.writeAll("<root><item/><item/><item/></root>");
-    try file.seekTo(0);
+    try file.writeStreamingAll(io, "<root><item/><item/><item/></root>");
 
-    const count = try countElements(file, allocator, "item");
+    const count = try countElements(io, file, allocator, "item");
     try std.testing.expectEqual(@as(usize, 3), count);
 }
 ```
@@ -289,37 +205,128 @@ pub fn StreamingXmlParserBuffered(comptime buffer_size: usize) type {
     return struct {
         const Self = @This();
 
-        reader: std.fs.File.Reader,
+        file: std.Io.File,
+        file_offset: u64 = 0,
         buffer: [buffer_size]u8,
         pos: usize,
         end: usize,
 
-        pub fn init(file: std.fs.File) Self {
+        pub fn init(file: std.Io.File) Self {
             return .{
-                .reader = file.reader(),
+                .file = file,
                 .buffer = undefined,
                 .pos = 0,
                 .end = 0,
             };
         }
 
-        pub fn next(self: *Self, allocator: std.mem.Allocator) !XmlEvent {
-            // Same implementation as StreamingXmlParser
-            _ = allocator;
-            _ = self;
-            return XmlEvent.eof;
+        pub fn next(self: *Self, io: std.Io, allocator: std.mem.Allocator) !XmlEvent {
+            while (true) {
+                // Refill buffer if needed
+                if (self.pos >= self.end) {
+                    self.end = try self.file.readPositionalAll(io, &self.buffer, self.file_offset);
+                    self.file_offset += self.end;
+                    self.pos = 0;
+                    if (self.end == 0) {
+                        return XmlEvent.eof;
+                    }
+                }
+
+                // Skip whitespace
+                while (self.pos < self.end and std.ascii.isWhitespace(self.buffer[self.pos])) {
+                    self.pos += 1;
+                }
+
+                if (self.pos >= self.end) continue;
+
+                // Check for tag start
+                if (self.buffer[self.pos] == '<') {
+                    return try self.parseTag(allocator);
+                } else {
+                    if (try self.parseText(allocator)) |event| {
+                        return event;
+                    }
+                    // Empty text, continue to next event
+                    continue;
+                }
+            }
+        }
+
+        fn parseTag(self: *Self, allocator: std.mem.Allocator) !XmlEvent {
+            self.pos += 1; // Skip '<'
+
+            // Check for end tag
+            const is_end_tag = if (self.pos < self.end) self.buffer[self.pos] == '/' else false;
+            if (is_end_tag) {
+                self.pos += 1;
+            }
+
+            // Find tag name end
+            const start = self.pos;
+            while (self.pos < self.end and self.buffer[self.pos] != '>' and self.buffer[self.pos] != '/' and !std.ascii.isWhitespace(self.buffer[self.pos])) {
+                self.pos += 1;
+            }
+
+            const name = try allocator.dupe(u8, self.buffer[start..self.pos]);
+
+            // Check for self-closing tag
+            var is_self_closing = false;
+            while (self.pos < self.end and self.buffer[self.pos] != '>') {
+                if (self.buffer[self.pos] == '/') {
+                    is_self_closing = true;
+                }
+                self.pos += 1;
+            }
+            if (self.pos < self.end) {
+                self.pos += 1; // Skip '>'
+            }
+
+            if (is_end_tag) {
+                return XmlEvent{ .end_element = .{ .name = name } };
+            } else {
+                // For self-closing tags, we only return start_element
+                // The caller needs to handle this specially if needed
+                return XmlEvent{ .start_element = .{ .name = name } };
+            }
+        }
+
+        fn parseText(self: *Self, allocator: std.mem.Allocator) error{OutOfMemory}!?XmlEvent {
+            const start = self.pos;
+
+            while (self.pos < self.end and self.buffer[self.pos] != '<') {
+                self.pos += 1;
+            }
+
+            // NOTE: This implementation trims whitespace for simplicity, which is appropriate
+            // for data-centric XML (like config files). For document-oriented XML with mixed
+            // content (e.g., "<b>Bold</b> <i>text</i>"), whitespace can be significant.
+            // In production, consider making whitespace handling configurable based on your use case.
+            const text = std.mem.trim(u8, self.buffer[start..self.pos], &std.ascii.whitespace);
+            if (text.len == 0) {
+                return null; // Skip empty text, caller will continue parsing
+            }
+
+            return XmlEvent{ .text = .{ .content = try allocator.dupe(u8, text) } };
         }
     };
 }
 
 test "buffered parser" {
+    const io = std.testing.io;
     const Parser = StreamingXmlParserBuffered(8192);
-    const file = try std.fs.cwd().createFile("/tmp/buffered.xml", .{ .read = true });
-    defer file.close();
-    defer std.fs.cwd().deleteFile("/tmp/buffered.xml") catch {};
+    const file = try std.Io.Dir.cwd().createFile(io, "/tmp/buffered.xml", .{ .read = true });
+    defer file.close(io);
+    defer std.Io.Dir.cwd().deleteFile(io, "/tmp/buffered.xml") catch {};
+
+    try file.writeStreamingAll(io, "<root><item/></root>");
 
     var parser = Parser.init(file);
-    _ = parser;
+    const allocator = std.testing.allocator;
+
+    const event = try parser.next(io, allocator);
+    defer if (event == .start_element) allocator.free(event.start_element.name);
+
+    try std.testing.expect(event == .start_element);
 }
 ```
 
@@ -329,6 +336,7 @@ Handle data in manageable pieces:
 
 ```zig
 pub fn processXmlChunk(
+    io: std.Io,
     parser: *StreamingXmlParser,
     allocator: std.mem.Allocator,
     max_events: usize,
@@ -336,7 +344,7 @@ pub fn processXmlChunk(
     var processed: usize = 0;
 
     while (processed < max_events) {
-        const event = try parser.next(allocator);
+        const event = try parser.next(io, allocator);
 
         switch (event) {
             .start_element => |elem| {
@@ -359,18 +367,18 @@ pub fn processXmlChunk(
 }
 
 test "process in chunks" {
+    const io = std.testing.io;
     const allocator = std.testing.allocator;
 
-    const file = try std.fs.cwd().createFile("/tmp/chunks.xml", .{ .read = true });
-    defer file.close();
-    defer std.fs.cwd().deleteFile("/tmp/chunks.xml") catch {};
+    const file = try std.Io.Dir.cwd().createFile(io, "/tmp/chunks.xml", .{ .read = true });
+    defer file.close(io);
+    defer std.Io.Dir.cwd().deleteFile(io, "/tmp/chunks.xml") catch {};
 
-    try file.writeAll("<root><a/><b/><c/></root>");
-    try file.seekTo(0);
+    try file.writeStreamingAll(io, "<root><a/><b/><c/></root>");
 
     var parser = StreamingXmlParser.init(file);
 
-    const chunk1 = try processXmlChunk(&parser, allocator, 3);
+    const chunk1 = try processXmlChunk(io, &parser, allocator, 3);
     try std.testing.expect(chunk1 > 0);
 }
 ```
@@ -384,11 +392,11 @@ test "process in chunks" {
 
 **Error handling:**
 ```zig
-pub fn safeProcessXml(file: std.fs.File, allocator: std.mem.Allocator) !void {
+pub fn safeProcessXml(io: std.Io, file: std.Io.File, allocator: std.mem.Allocator) !void {
     var parser = StreamingXmlParser.init(file);
 
     while (true) {
-        const event = parser.next(allocator) catch |err| {
+        const event = parser.next(io, allocator) catch |err| {
             std.log.err("XML parsing error: {}", .{err});
             return err;
         };
@@ -414,7 +422,7 @@ pub fn safeProcessXml(file: std.fs.File, allocator: std.mem.Allocator) !void {
 - Use larger buffers for sequential reads
 - Minimize allocations by reusing buffers
 - Process events immediately instead of storing
-- Consider using `std.io.BufferedReader`
+- Consider using `std.Io.File.Reader`
 
 **Robustness:**
 - Handle malformed XML gracefully
@@ -424,8 +432,8 @@ pub fn safeProcessXml(file: std.fs.File, allocator: std.mem.Allocator) !void {
 
 ### Related Functions
 
-- `std.fs.File.reader()` - Get file reader
-- `std.io.BufferedReader()` - Add buffering
+- `std.Io.File.reader()` - Get file reader
+- `std.Io.File.reader(io, buffer)` - Add buffering
 - `std.mem.trim()` - Trim whitespace
 - `std.ascii.isWhitespace()` - Check whitespace
 - `std.ArrayList()` - Dynamic array for results

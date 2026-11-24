@@ -1,5 +1,5 @@
 // Recipe 9.11: Using Comptime to Control Instance Creation
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 
 const std = @import("std");
 const testing = std.testing;
@@ -187,7 +187,7 @@ test "conditional fields" {
 fn Pool(comptime T: type, comptime capacity: usize) type {
     return struct {
         const Self = @This();
-        items: [capacity]?T = [_]?T{null} ** capacity,
+        items: [capacity]?T = @as([capacity]?T, @splat(null)),
         count: usize = 0,
 
         pub fn init() Self {
@@ -262,13 +262,13 @@ fn Builder(comptime T: type) type {
         }
 
         pub fn getFieldCount() usize {
-            return @typeInfo(T).@"struct".fields.len;
+            return @typeInfo(T).@"struct".field_names.len;
         }
 
         pub fn hasField(comptime name: []const u8) bool {
-            const fields = @typeInfo(T).@"struct".fields;
-            inline for (fields) |field| {
-                if (std.mem.eql(u8, field.name, name)) {
+            const fields = @typeInfo(T).@"struct";
+            inline for (0..fields.field_names.len) |field_index| {
+                if (std.mem.eql(u8, fields.field_names[field_index], name)) {
                     return true;
                 }
             }

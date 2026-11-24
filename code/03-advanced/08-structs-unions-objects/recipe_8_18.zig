@@ -1,5 +1,5 @@
 // Recipe 8.18: Extending Classes with Mixins
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 
 const std = @import("std");
 const testing = std.testing;
@@ -78,12 +78,12 @@ fn WithTiming(comptime T: type) type {
             };
         }
 
-        pub fn execute(self: *Self) void {
-            const start = std.time.nanoTimestamp();
+        pub fn execute(self: *Self, io: std.Io) void {
+            const start = std.Io.Clock.awake.now(io).toNanoseconds();
             if (@hasDecl(T, "execute")) {
                 self.inner.execute();
             }
-            const end = std.time.nanoTimestamp();
+            const end = std.Io.Clock.awake.now(io).toNanoseconds();
             self.last_duration_ns = @intCast(end - start);
         }
 
@@ -102,7 +102,7 @@ test "multiple mixins" {
     const logged = WithLogging(SimpleTask).init(task);
     var timed = WithTiming(WithLogging(SimpleTask)).init(logged);
 
-    timed.execute();
+    timed.execute(testing.io);
 
     try testing.expect(timed.getDuration() >= 0);
     try testing.expectEqual(@as(u32, 1), timed.getInner().getLogCount());
@@ -567,7 +567,7 @@ test "comprehensive mixin patterns" {
     const logged = WithLogging(SimpleTask).init(task);
     var timed = WithTiming(WithLogging(SimpleTask)).init(logged);
 
-    timed.execute();
+    timed.execute(testing.io);
     try testing.expect(timed.getInner().getLogCount() > 0);
 
     // Validation

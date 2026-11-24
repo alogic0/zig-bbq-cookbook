@@ -1,5 +1,5 @@
 // Recipe 9.1: Putting a Wrapper Around a Function
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 
 const std = @import("std");
 const testing = std.testing;
@@ -30,12 +30,12 @@ test "basic wrapper" {
 
 // ANCHOR: timing_wrapper
 // Wrapper that measures execution time
-fn withTiming(comptime func: anytype) fn (i32) i32 {
+fn withTiming(comptime func: anytype) fn (std.Io, i32) i32 {
     return struct {
-        fn wrapper(x: i32) i32 {
-            const start = std.time.nanoTimestamp();
+        fn wrapper(io: std.Io, x: i32) i32 {
+            const start = std.Io.Clock.awake.now(io).toNanoseconds();
             const result = func(x);
-            const end = std.time.nanoTimestamp();
+            const end = std.Io.Clock.awake.now(io).toNanoseconds();
             const duration = end - start;
             std.debug.print("Execution time: {d}ns\n", .{duration});
             return result;
@@ -53,8 +53,9 @@ fn slowFunction(x: i32) i32 {
 }
 
 test "timing wrapper" {
+    const io = std.testing.io;
     const wrapped = withTiming(slowFunction);
-    const result = wrapped(100);
+    const result = wrapped(io, 100);
     try testing.expect(result >= 0);
 }
 // ANCHOR_END: timing_wrapper
@@ -347,13 +348,14 @@ test "conditional wrapper" {
 
 // Comprehensive test
 test "comprehensive function wrappers" {
+    const io = std.testing.io;
     // Test basic wrapper
     const wrapped_double = withLogging(double);
     try testing.expectEqual(@as(i32, 20), wrapped_double(10));
 
     // Test timing wrapper
     const timed = withTiming(slowFunction);
-    _ = timed(50);
+    _ = timed(io, 50);
 
     // Test generic wrapper with state
     const Wrapper = GenericWrapper(add);

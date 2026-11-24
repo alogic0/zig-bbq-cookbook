@@ -1,5 +1,5 @@
 // Recipe 8.9: Creating a New Kind of Class or Instance Attribute
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 
 const std = @import("std");
 const testing = std.testing;
@@ -13,13 +13,13 @@ const Person = struct {
 
     pub fn fieldCount() usize {
         const info = @typeInfo(Person);
-        return info.@"struct".fields.len;
+        return info.@"struct".field_names.len;
     }
 
     pub fn hasField(comptime field_name: []const u8) bool {
         const info = @typeInfo(Person);
-        inline for (info.@"struct".fields) |field| {
-            if (std.mem.eql(u8, field.name, field_name)) {
+        inline for (0..info.@"struct".field_names.len) |field_index| {
+            if (std.mem.eql(u8, info.@"struct".field_names[field_index], field_name)) {
                 return true;
             }
         }
@@ -28,9 +28,9 @@ const Person = struct {
 
     pub fn fieldNames() [fieldCount()][]const u8 {
         const info = @typeInfo(Person);
-        var names: [info.@"struct".fields.len][]const u8 = undefined;
-        inline for (info.@"struct".fields, 0..) |field, i| {
-            names[i] = field.name;
+        var names: [info.@"struct".field_names.len][]const u8 = undefined;
+        inline for (0..info.@"struct".field_names.len, 0..) |field_index, i| {
+            names[i] = info.@"struct".field_names[field_index];
         }
         return names;
     }
@@ -161,8 +161,8 @@ const FieldAnnotation = struct {
 fn Annotated(comptime T: type) type {
     return struct {
         const annotations = blk: {
-            var result: [@typeInfo(T).@"struct".fields.len]FieldAnnotation = undefined;
-            for (@typeInfo(T).@"struct".fields, 0..) |_, i| {
+            var result: [@typeInfo(T).@"struct".field_names.len]FieldAnnotation = undefined;
+            for (0..@typeInfo(T).@"struct".field_names.len) |i| {
                 result[i] = .{
                     .description = "",
                     .deprecated = false,
@@ -174,8 +174,8 @@ fn Annotated(comptime T: type) type {
 
         pub fn getFieldAnnotation(comptime field_name: []const u8) ?FieldAnnotation {
             const info = @typeInfo(T);
-            inline for (info.@"struct".fields, 0..) |field, i| {
-                if (std.mem.eql(u8, field.name, field_name)) {
+            inline for (0..info.@"struct".field_names.len, 0..) |field_index, i| {
+                if (std.mem.eql(u8, info.@"struct".field_names[field_index], field_name)) {
                     return annotations[i];
                 }
             }
@@ -184,10 +184,10 @@ fn Annotated(comptime T: type) type {
 
         pub fn listFields(allocator: std.mem.Allocator) ![][]const u8 {
             const info = @typeInfo(T);
-            var list = std.ArrayList([]const u8){};
+            var list = std.ArrayList([]const u8).empty;
 
-            inline for (info.@"struct".fields) |field| {
-                try list.append(allocator, field.name);
+            inline for (0..info.@"struct".field_names.len) |field_index| {
+                try list.append(allocator, info.@"struct".field_names[field_index]);
             }
 
             return list.toOwnedSlice(allocator);
@@ -230,9 +230,9 @@ fn hasRequiredFields(comptime T: type) bool {
     var has_id = false;
     var has_name = false;
 
-    inline for (info.@"struct".fields) |field| {
-        if (std.mem.eql(u8, field.name, "id")) has_id = true;
-        if (std.mem.eql(u8, field.name, "name")) has_name = true;
+    inline for (0..info.@"struct".field_names.len) |field_index| {
+        if (std.mem.eql(u8, info.@"struct".field_names[field_index], "id")) has_id = true;
+        if (std.mem.eql(u8, info.@"struct".field_names[field_index], "name")) has_name = true;
     }
 
     return has_id and has_name;
@@ -365,16 +365,16 @@ fn Serializer(comptime T: type) type {
 
         pub fn serialize(value: T, allocator: std.mem.Allocator) ![]u8 {
             _ = value;
-            var result = std.ArrayList(u8){};
+            var result = std.ArrayList(u8).empty;
             errdefer result.deinit(allocator);
 
             try result.appendSlice(allocator, "{");
 
             const info = @typeInfo(T);
-            inline for (info.@"struct".fields, 0..) |field, i| {
+            inline for (0..info.@"struct".field_names.len, 0..) |field_index, i| {
                 if (i > 0) try result.appendSlice(allocator, ",");
 
-                const meta = fieldMeta(field.name);
+                const meta = fieldMeta(info.@"struct".field_names[field_index]);
                 try result.appendSlice(allocator, "\"");
                 try result.appendSlice(allocator, meta.json_name);
                 try result.appendSlice(allocator, "\":null");

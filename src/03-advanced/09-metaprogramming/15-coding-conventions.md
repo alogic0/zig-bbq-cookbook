@@ -22,12 +22,12 @@ Ensure structs contain mandatory fields:
 
 ```zig
 fn requireFields(comptime T: type, comptime required: []const []const u8) void {
-    const fields = @typeInfo(T).@"struct".fields;
+    const fields = @typeInfo(T).@"struct";
 
     inline for (required) |req_name| {
         var found = false;
-        inline for (fields) |field| {
-            if (std.mem.eql(u8, field.name, req_name)) {
+        inline for (0..fields.field_names.len) |field_index| {
+            if (std.mem.eql(u8, fields.field_names[field_index], req_name)) {
                 found = true;
                 break;
             }
@@ -56,6 +56,10 @@ test "required fields" {
         .created_at = 1234567890,
     };
     try testing.expectEqual(@as(u64, 1), user.id);
+
+    // This would fail at compile time:
+    // const IncompleteUser = struct { id: u64, name: []const u8 };
+    // comptime requireFields(IncompleteUser, &required);
 }
 ```
 
@@ -69,12 +73,12 @@ Prevent accidentally including sensitive data:
 
 ```zig
 fn forbidFields(comptime T: type, comptime forbidden: []const []const u8) void {
-    const fields = @typeInfo(T).@"struct".fields;
+    const fields = @typeInfo(T).@"struct";
 
-    inline for (fields) |field| {
+    inline for (0..fields.field_names.len) |field_index| {
         inline for (forbidden) |forbidden_name| {
-            if (std.mem.eql(u8, field.name, forbidden_name)) {
-                @compileError("Field '" ++ field.name ++ "' is forbidden");
+            if (std.mem.eql(u8, fields.field_names[field_index], forbidden_name)) {
+                @compileError("Field '" ++ fields.field_names[field_index] ++ "' is forbidden");
             }
         }
     }
@@ -96,6 +100,10 @@ test "forbidden fields" {
         .timeout = 30,
     };
     try testing.expectEqual(@as(u16, 8080), config.port);
+
+    // This would fail at compile time:
+    // const UnsafeConfig = struct { password: []const u8 };
+    // comptime forbidFields(UnsafeConfig, &forbidden);
 }
 ```
 
@@ -107,11 +115,11 @@ Enforce reasonable struct sizes:
 
 ```zig
 fn requireFieldCount(comptime T: type, comptime min: usize, comptime max: usize) void {
-    const fields = @typeInfo(T).@"struct".fields;
-    if (fields.len < min) {
+    const fields = @typeInfo(T).@"struct";
+    if (fields.field_names.len < min) {
         @compileError("Struct must have at least " ++ std.fmt.comptimePrint("{d}", .{min}) ++ " fields");
     }
-    if (fields.len > max) {
+    if (fields.field_names.len > max) {
         @compileError("Struct must have at most " ++ std.fmt.comptimePrint("{d}", .{max}) ++ " fields");
     }
 }
@@ -127,6 +135,10 @@ test "field count constraints" {
 
     const p = Point3D{ .x = 1.0, .y = 2.0, .z = 3.0 };
     try testing.expectEqual(@as(f64, 1.0), p.x);
+
+    // This would fail at compile time:
+    // const TooFew = struct { x: f64 };
+    // comptime requireFieldCount(TooFew, 2, 4);
 }
 ```
 
@@ -138,11 +150,11 @@ Enforce that specific fields have expected types:
 
 ```zig
 fn requireFieldType(comptime T: type, comptime field_name: []const u8, comptime FieldType: type) void {
-    const fields = @typeInfo(T).@"struct".fields;
+    const fields = @typeInfo(T).@"struct";
 
-    inline for (fields) |field| {
-        if (std.mem.eql(u8, field.name, field_name)) {
-            if (field.type != FieldType) {
+    inline for (0..fields.field_names.len) |field_index| {
+        if (std.mem.eql(u8, fields.field_names[field_index], field_name)) {
+            if (fields.field_types[field_index] != FieldType) {
                 @compileError("Field '" ++ field_name ++ "' must be of type " ++ @typeName(FieldType));
             }
         }
@@ -165,6 +177,10 @@ test "type requirements" {
         .active = true,
     };
     try testing.expectEqual(@as(u64, 42), entity.id);
+
+    // This would fail at compile time:
+    // const WrongType = struct { id: i32 };
+    // comptime requireFieldType(WrongType, "id", u64);
 }
 ```
 
@@ -176,11 +192,11 @@ Enforce field name prefixes for private or internal fields:
 
 ```zig
 fn requirePrefix(comptime T: type, comptime prefix: []const u8) void {
-    const fields = @typeInfo(T).@"struct".fields;
+    const fields = @typeInfo(T).@"struct";
 
-    inline for (fields) |field| {
-        if (!std.mem.startsWith(u8, field.name, prefix)) {
-            @compileError("Field '" ++ field.name ++ "' must start with '" ++ prefix ++ "'");
+    inline for (0..fields.field_names.len) |field_index| {
+        if (!std.mem.startsWith(u8, fields.field_names[field_index], prefix)) {
+            @compileError("Field '" ++ fields.field_names[field_index] ++ "' must start with '" ++ prefix ++ "'");
         }
     }
 }
@@ -200,6 +216,10 @@ test "prefix convention" {
         ._secret_value = 42,
     };
     try testing.expectEqual(@as(u64, 1), data._internal_id);
+
+    // This would fail at compile time:
+    // const NoPrefixData = struct { public_field: u64 };
+    // comptime requirePrefix(NoPrefixData, "_");
 }
 ```
 
@@ -211,12 +231,12 @@ Prevent nullable fields for stricter data models:
 
 ```zig
 fn forbidOptionalFields(comptime T: type) void {
-    const fields = @typeInfo(T).@"struct".fields;
+    const fields = @typeInfo(T).@"struct";
 
-    inline for (fields) |field| {
-        const type_info = @typeInfo(field.type);
+    inline for (0..fields.field_names.len) |field_index| {
+        const type_info = @typeInfo(fields.field_types[field_index]);
         if (type_info == .optional) {
-            @compileError("Field '" ++ field.name ++ "' cannot be optional");
+            @compileError("Field '" ++ fields.field_names[field_index] ++ "' cannot be optional");
         }
     }
 }
@@ -236,6 +256,10 @@ test "no optional fields" {
         .active = true,
     };
     try testing.expectEqual(@as(u32, 25), data.age);
+
+    // This would fail at compile time:
+    // const OptionalData = struct { name: ?[]const u8 };
+    // comptime forbidOptionalFields(OptionalData);
 }
 ```
 
@@ -247,13 +271,13 @@ Enforce that database entities have identifier fields:
 
 ```zig
 fn requireIdField(comptime T: type) void {
-    const fields = @typeInfo(T).@"struct".fields;
+    const fields = @typeInfo(T).@"struct";
     var found_id = false;
 
-    inline for (fields) |field| {
-        if (std.mem.eql(u8, field.name, "id")) {
+    inline for (0..fields.field_names.len) |field_index| {
+        if (std.mem.eql(u8, fields.field_names[field_index], "id")) {
             found_id = true;
-            const type_info = @typeInfo(field.type);
+            const type_info = @typeInfo(fields.field_types[field_index]);
             if (type_info != .int and type_info != .comptime_int) {
                 @compileError("Field 'id' must be an integer type");
             }
@@ -280,6 +304,10 @@ test "require id field" {
         .price = 19.99,
     };
     try testing.expectEqual(@as(u64, 100), product.id);
+
+    // This would fail at compile time:
+    // const NoId = struct { name: []const u8 };
+    // comptime requireIdField(NoId);
 }
 ```
 
@@ -291,13 +319,13 @@ Validate field definition order:
 
 ```zig
 fn requireIdFirst(comptime T: type) void {
-    const fields = @typeInfo(T).@"struct".fields;
-    if (fields.len == 0) {
+    const fields = @typeInfo(T).@"struct";
+    if (fields.field_names.len == 0) {
         @compileError("Struct must have at least one field");
     }
 
-    if (!std.mem.eql(u8, fields[0].name, "id")) {
-        @compileError("First field must be 'id', found '" ++ fields[0].name ++ "'");
+    if (!std.mem.eql(u8, fields.field_names[0], "id")) {
+        @compileError("First field must be 'id', found '" ++ fields.field_names[0] ++ "'");
     }
 }
 
@@ -316,6 +344,10 @@ test "field order validation" {
         .data = "test",
     };
     try testing.expectEqual(@as(u64, 1), record.id);
+
+    // This would fail at compile time:
+    // const WrongOrder = struct { name: []const u8, id: u64 };
+    // comptime requireIdFirst(WrongOrder);
 }
 ```
 
@@ -378,10 +410,10 @@ fn isCamelCase(name: []const u8) bool {
 }
 
 fn enforceCamelCase(comptime T: type) void {
-    const fields = @typeInfo(T).@"struct".fields;
-    inline for (fields) |field| {
-        if (!isCamelCase(field.name)) {
-            @compileError("Field '" ++ field.name ++ "' must use camelCase naming");
+    const fields = @typeInfo(T).@"struct";
+    inline for (0..fields.field_names.len) |field_index| {
+        if (!isCamelCase(fields.field_names[field_index])) {
+            @compileError("Field '" ++ fields.field_names[field_index] ++ "' must use camelCase naming");
         }
     }
 }
@@ -401,6 +433,10 @@ test "camel case validation" {
         .emailAddress = "bob@example.com",
     };
     try testing.expectEqualStrings("Bob", data.firstName);
+
+    // This would fail at compile time:
+    // const InvalidSnake = struct { first_name: []const u8 };
+    // comptime enforceCamelCase(InvalidSnake);
 }
 ```
 
@@ -412,22 +448,22 @@ Prevent unsafe pointer usage:
 
 ```zig
 fn forbidSinglePointerFields(comptime T: type) void {
-    const fields = @typeInfo(T).@"struct".fields;
+    const fields = @typeInfo(T).@"struct";
 
-    inline for (fields) |field| {
-        const type_info = @typeInfo(field.type);
+    inline for (0..fields.field_names.len) |field_index| {
+        const type_info = @typeInfo(fields.field_types[field_index]);
         if (type_info == .pointer) {
             // Forbid single-item pointers (size == .one)
             // Allow many-item pointers and C pointers (slices)
             if (type_info.pointer.size == .one) {
-                @compileError("Field '" ++ field.name ++ "' cannot be a single-item pointer (use slices or values instead)");
+                @compileError("Field '" ++ fields.field_names[field_index] ++ "' cannot be a single-item pointer (use slices or values instead)");
             }
         }
     }
 }
 
 const SafeData = struct {
-    values: []const u8,  // Slice is OK
+    values: []const u8, // Slice is OK
     count: usize,
 };
 
@@ -439,6 +475,10 @@ test "no single pointer fields" {
         .count = 4,
     };
     try testing.expectEqual(@as(usize, 4), data.count);
+
+    // This would fail at compile time:
+    // const UnsafeData = struct { ptr: *u8 };
+    // comptime forbidSinglePointerFields(UnsafeData);
 }
 ```
 
@@ -450,11 +490,11 @@ Require consistent field name suffixes:
 
 ```zig
 fn requireSuffix(comptime T: type, comptime suffix: []const u8) void {
-    const fields = @typeInfo(T).@"struct".fields;
+    const fields = @typeInfo(T).@"struct";
 
-    inline for (fields) |field| {
-        if (!std.mem.endsWith(u8, field.name, suffix)) {
-            @compileError("Field '" ++ field.name ++ "' must end with '" ++ suffix ++ "'");
+    inline for (0..fields.field_names.len) |field_index| {
+        if (!std.mem.endsWith(u8, fields.field_names[field_index], suffix)) {
+            @compileError("Field '" ++ fields.field_names[field_index] ++ "' must end with '" ++ suffix ++ "'");
         }
     }
 }
@@ -474,6 +514,10 @@ test "suffix convention" {
         .success_count = 95,
     };
     try testing.expectEqual(@as(u64, 100), metrics.request_count);
+
+    // This would fail at compile time:
+    // const NoSuffix = struct { total: u64 };
+    // comptime requireSuffix(NoSuffix, "_count");
 }
 ```
 
@@ -520,10 +564,10 @@ You can create specialized validators for different system components:
 // Database entity validator
 fn DatabaseEntity(comptime T: type) type {
     comptime {
-        enforceSnakeCase(T);           // SQL column naming
-        requireIdField(T);              // Primary key required
-        requireIdFirst(T);              // Conventional field order
-        forbidSinglePointerFields(T);   // No dangling references
+        enforceSnakeCase(T); // SQL column naming
+        requireIdField(T); // Primary key required
+        requireIdFirst(T); // Conventional field order
+        forbidSinglePointerFields(T); // No dangling references
     }
     return T;
 }
@@ -531,9 +575,9 @@ fn DatabaseEntity(comptime T: type) type {
 // API response validator
 fn ApiResponse(comptime T: type) type {
     comptime {
-        enforceCamelCase(T);            // JSON naming convention
-        forbidOptionalFields(T);        // All fields must be present
-        requireFieldCount(T, 1, 20);    // Reasonable payload size
+        enforceCamelCase(T); // JSON naming convention
+        forbidOptionalFields(T); // All fields must be present
+        requireFieldCount(T, 1, 20); // Reasonable payload size
     }
     return T;
 }
@@ -541,8 +585,8 @@ fn ApiResponse(comptime T: type) type {
 // Internal state validator
 fn InternalState(comptime T: type) type {
     comptime {
-        requirePrefix(T, "_");          // Private field convention
-        forbidFields(T, &[_][]const u8{"password", "secret"});  // No secrets in state
+        requirePrefix(T, "_"); // Private field convention
+        forbidFields(T, &[_][]const u8{ "password", "secret" }); // No secrets in state
     }
     return T;
 }
@@ -559,9 +603,9 @@ When validating field names, work with compile-time string operations:
 if (name[0] < 'a' or name[0] > 'z') return false;
 
 // Use std.mem functions for patterns
-if (!std.mem.startsWith(u8, field.name, "_")) { }
-if (!std.mem.endsWith(u8, field.name, "_count")) { }
-if (!std.mem.eql(u8, field.name, "id")) { }
+if (!std.mem.startsWith(u8, field.name, "_")) {}
+if (!std.mem.endsWith(u8, field.name, "_count")) {}
+if (!std.mem.eql(u8, field.name, "id")) {}
 
 // Iterate characters for custom validation
 for (name) |c| {
@@ -577,21 +621,21 @@ All string operations work at compile time with zero runtime overhead.
 Access different aspects of type information:
 
 ```zig
-const fields = @typeInfo(T).@"struct".fields;
+const fields = @typeInfo(T).@"struct";
 
-for (fields) |field| {
-    const name = field.name;              // Field name ([]const u8)
-    const field_type = field.type;        // Field type (type)
-    const type_info = @typeInfo(field_type);  // Type category
+for (0..fields.field_names.len) |field_index| {
+    const name = fields.field_names[field_index]; // Field name ([]const u8)
+    const field_type = fields.field_types[field_index]; // Field type (type)
+    const type_info = @typeInfo(field_type); // Type category
 
     // Check type categories
-    if (type_info == .optional) { }
-    if (type_info == .pointer) { }
-    if (type_info == .int) { }
+    if (type_info == .optional) {}
+    if (type_info == .pointer) {}
+    if (type_info == .int) {}
 
     // Access pointer details
     if (type_info == .pointer) {
-        const size = type_info.pointer.size;  // .one, .many, .c
+        const size = type_info.pointer.size; // .one, .many, .c
     }
 }
 ```

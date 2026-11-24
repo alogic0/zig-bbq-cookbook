@@ -1,5 +1,5 @@
 // Recipe 9.2: Preserving Function Metadata When Writing Decorators
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 
 const std = @import("std");
 const testing = std.testing;
@@ -13,7 +13,7 @@ fn PreservingWrapper(comptime func: anytype) type {
     return struct {
         pub const name = @typeName(@TypeOf(func));
         pub const return_type = Fn.return_type;
-        pub const params_len = Fn.params.len;
+        pub const params_len = Fn.param_types.len;
 
         pub fn call(args: anytype) Fn.return_type.? {
             return @call(.auto, func, args);
@@ -121,9 +121,9 @@ fn MetadataExtractor(comptime func: anytype) type {
     return struct {
         pub const Info = struct {
             pub const is_generic = fn_info.is_generic;
-            pub const is_var_args = fn_info.is_var_args;
-            pub const calling_convention = fn_info.calling_convention;
-            pub const param_count = fn_info.params.len;
+            pub const is_var_args = fn_info.attrs.varargs;
+            pub const calling_convention = fn_info.attrs.@"callconv";
+            pub const param_count = fn_info.param_types.len;
             pub const has_return = fn_info.return_type != null;
         };
 

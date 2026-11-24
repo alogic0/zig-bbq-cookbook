@@ -46,8 +46,8 @@ fn square(x: i32) i32 {
 
 // Usage
 const BoundedSquare = WithBounds(square, 0, 10);
-const result = try BoundedSquare.call(5);  // 25
-const err = BoundedSquare.call(15);  // error.OutOfBounds
+const result = try BoundedSquare.call(5); // 25
+const err = BoundedSquare.call(15); // error.OutOfBounds
 ```
 
 Bounds are enforced at runtime, configured at compile time.
@@ -185,16 +185,16 @@ fn WithCallbacks(
 }
 
 fn logBefore(x: i32) void {
-    std.debug.print("Before: {d}\n", .{x});
+    before_value = x;
 }
 
 fn logAfter(x: i32) void {
-    std.debug.print("After: {d}\n", .{x});
+    after_value = x;
 }
 
 // Usage
 const Instrumented = WithCallbacks(triple, logBefore, logAfter);
-const result = Instrumented.call(5);  // Logs before and after
+const result = Instrumented.call(5); // Logs before and after
 ```
 
 Callbacks customize behavior without modifying the decorator.
@@ -509,7 +509,7 @@ fn WithFeature(comptime func: anytype, comptime enable_feature: bool) type {
 
 **Build mode checks**:
 ```zig
-const debug = @import("builtin").mode == .Debug;
+const debug = @import("builtin").mode == .debug;
 const Decorated = WithLogging(func, debug);
 ```
 
@@ -632,9 +632,9 @@ test "parameter accessors" {
 test "boundary conditions" {
     const Bounded = WithBounds(func, 5, 10);
 
-    try testing.expectEqual(25, try Bounded.call(5));  // Min
+    try testing.expectEqual(25, try Bounded.call(5)); // Min
     try testing.expectEqual(100, try Bounded.call(10)); // Max
-    try testing.expectError(error.OutOfBounds, Bounded.call(4));  // Below
+    try testing.expectError(error.OutOfBounds, Bounded.call(4)); // Below
     try testing.expectError(error.OutOfBounds, Bounded.call(11)); // Above
 }
 ```

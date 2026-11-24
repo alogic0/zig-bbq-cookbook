@@ -29,6 +29,7 @@ const Config = struct {
     enabled: bool,
 
     pub fn parseFromEmbedded(allocator: std.mem.Allocator, data: []const u8) !Config {
+        // Simple parser for demonstration
         var lines = std.mem.tokenizeScalar(u8, data, '\n');
 
         var name: ?[]const u8 = null;
@@ -101,9 +102,10 @@ config = files(my_package).joinpath("data/config.txt").read_text()
 const config = @embedFile("data/config.txt");
 
 // Or runtime loading
-const file = try std.fs.cwd().openFile("data/config.txt", .{});
-defer file.close();
-const config = try file.readToEndAlloc(allocator, max_size);
+const file = try std.Io.Dir.cwd().openFile(io, "data/config.txt", .{});
+defer file.close(io);
+var file_reader = file.reader(io, &.{});
+const config = try file_reader.interface.allocRemaining(allocator, .limited(max_size));
 defer allocator.free(config);
 ```
 
@@ -126,15 +128,13 @@ const Template = struct {
         allocator: std.mem.Allocator,
         vars: std.StringHashMap([]const u8),
     ) ![]u8 {
-        var result = std.ArrayList(u8){};
+        var result = std.ArrayList(u8).empty;
         errdefer result.deinit(allocator);
 
         var i: usize = 0;
         while (i < self.content.len) {
-            if (i + 1 < self.content.len and
-                self.content[i] == '{' and
-                self.content[i + 1] == '{') {
-
+            if (i + 1 < self.content.len and self.content[i] == '{' and self.content[i + 1] == '{') {
+                // Find closing }}
                 const end = std.mem.indexOfPos(u8, self.content, i + 2, "}}") orelse {
                     return error.UnclosedTemplate;
                 };
@@ -170,6 +170,7 @@ try vars.put("version", "1.0");
 const rendered = try tmpl.render(allocator, vars);
 defer allocator.free(rendered);
 // Result: "Hello World, version 1.0!"
+
 ```
 
 ### Resource Loader Pattern
@@ -188,12 +189,15 @@ const ResourceLoader = struct {
         return @embedFile(name);
     }
 
-    pub fn loadRuntime(self: ResourceLoader, path: []const u8) ![]u8 {
-        const file = try std.fs.cwd().openFile(path, .{});
-        defer file.close();
+    pub fn loadRuntime(self: ResourceLoader, io: std.Io, path: []const u8) ![]u8 {
+        const file = try std.Io.Dir.cwd().openFile(io, path, .{});
+        defer file.close(io);
 
-        const stat = try file.stat();
-        const contents = try file.readToEndAlloc(self.allocator, stat.size);
+        const stat = try file.stat(io);
+        const contents = try (read_bytes: {
+            var raw_reader = file.readerStreaming(io, &.{});
+            break :read_bytes raw_reader.interface.allocRemaining(self.allocator, .limited(stat.size));
+        });
         return contents;
     }
 };
@@ -334,6 +338,7 @@ pub const build_info = struct {
     pub const commit = "abc123def";
     pub const build_date = "2025-01-15";
 
+    // These would typically come from build.zig via options
     pub const embedded_resources = true;
     pub const resource_count = 3;
 };
@@ -367,9 +372,11 @@ pub fn build(b: *std.Build) void {
 
     const exe = b.addExecutable(.{
         .name = "myapp",
-        .root_source_file = b.path("src/main.zig"),
-        .target = target,
-        .optimize = optimize,
+        .root_module = b.createModule(.{
+            .root_source_file = b.path("src/main.zig"),
+            .target = target,
+            .optimize = optimize,
+        }),
     });
 
     // The data/ directory should be relative to source files

@@ -4,7 +4,7 @@ You need to know the order in which fields are defined in a struct. You want to 
 
 ## Solution
 
-Use `@typeInfo` to access struct metadata at compile time. Zig guarantees that the fields array returned by `@typeInfo(T).@"struct".fields` preserves the original definition order.
+Use `@typeInfo` to access struct metadata at compile time. Zig guarantees that the fields array returned by `@typeInfo(T).@"struct".field_names` preserves the original definition order.
 
 ### Getting Field Names in Order
 
@@ -22,9 +22,9 @@ You can look up where a specific field appears:
 
 ```zig
 fn getFieldPosition(comptime T: type, comptime field_name: []const u8) ?usize {
-    const fields = @typeInfo(T).@"struct".fields;
-    inline for (fields, 0..) |field, i| {
-        if (std.mem.eql(u8, field.name, field_name)) {
+    const fields = @typeInfo(T).@"struct";
+    inline for (0..fields.field_names.len, 0..) |field_index, i| {
+        if (std.mem.eql(u8, fields.field_names[field_index], field_name)) {
             return i;
         }
     }
@@ -34,7 +34,9 @@ fn getFieldPosition(comptime T: type, comptime field_name: []const u8) ?usize {
 test "field positions" {
     try testing.expectEqual(@as(?usize, 0), getFieldPosition(Person, "name"));
     try testing.expectEqual(@as(?usize, 1), getFieldPosition(Person, "age"));
+    try testing.expectEqual(@as(?usize, 2), getFieldPosition(Person, "email"));
     try testing.expectEqual(@as(?usize, null), getFieldPosition(Person, "invalid"));
+    try testing.expectEqual(@as(usize, 3), fieldCount(Person));
 }
 ```
 
@@ -48,22 +50,17 @@ You can process fields sequentially using their definition order:
 
 ```zig
 fn forEachField(comptime T: type, comptime func: anytype) void {
-    const fields = @typeInfo(T).@"struct".fields;
-    inline for (fields, 0..) |field, i| {
-        func(i, field.name);
+    const fields = @typeInfo(T).@"struct";
+    inline for (0..fields.field_names.len, 0..) |field_index, i| {
+        func(i, fields.field_names[field_index]);
     }
 }
 
 test "ordered iteration" {
-    var count: usize = 0;
-    forEachField(Person, struct {
-        fn visit(index: usize, name: []const u8) void {
-            _ = index;
-            _ = name;
-            count += 1;
-        }
-    }.visit);
-    try testing.expectEqual(@as(usize, 3), count);
+    printFieldOrder(Person);
+    field_visit_count = 0;
+    forEachField(Person, visitField);
+    try testing.expectEqual(@as(usize, 3), field_visit_count);
 }
 ```
 
@@ -76,6 +73,7 @@ When creating wrapper types, field order is automatically preserved:
 ```zig
 fn WithPrefix(comptime T: type, comptime prefix: []const u8) type {
     _ = prefix;
+    // Fields are automatically in the same order
     return struct {
         const Original = T;
         original: T,
@@ -84,18 +82,25 @@ fn WithPrefix(comptime T: type, comptime prefix: []const u8) type {
             return .{ .original = original };
         }
 
+        pub fn getFieldCount() usize {
+            return @typeInfo(T).@"struct".field_names.len;
+        }
+
         pub fn getFieldName(comptime index: usize) []const u8 {
-            const fields = @typeInfo(T).@"struct".fields;
-            if (index >= fields.len) {
+            const fields = @typeInfo(T).@"struct";
+            if (index >= fields.field_names.len) {
                 @compileError("Field index out of bounds");
             }
-            return fields[index].name;
+            return fields.field_names[index];
         }
     };
 }
 
 test "preserve order" {
     const PrefixedPerson = WithPrefix(Person, "user_");
+    const p = PrefixedPerson.init(.{ .name = "Alice", .age = 30, .email = "alice@example.com" });
+    try testing.expectEqualStrings("Alice", p.original.name);
+    try testing.expectEqual(@as(usize, 3), PrefixedPerson.getFieldCount());
     try testing.expectEqualStrings("name", PrefixedPerson.getFieldName(0));
     try testing.expectEqualStrings("age", PrefixedPerson.getFieldName(1));
 }
@@ -109,32 +114,34 @@ Determine if a field is first, last, or at a specific position:
 
 ```zig
 fn isFirstField(comptime T: type, comptime name: []const u8) bool {
-    const fields = @typeInfo(T).@"struct".fields;
-    if (fields.len == 0) return false;
-    return std.mem.eql(u8, fields[0].name, name);
+    const fields = @typeInfo(T).@"struct";
+    if (fields.field_names.len == 0) return false;
+    return std.mem.eql(u8, fields.field_names[0], name);
 }
 
 fn isLastField(comptime T: type, comptime name: []const u8) bool {
-    const fields = @typeInfo(T).@"struct".fields;
-    if (fields.len == 0) return false;
-    return std.mem.eql(u8, fields[fields.len - 1].name, name);
+    const fields = @typeInfo(T).@"struct";
+    if (fields.field_names.len == 0) return false;
+    return std.mem.eql(u8, fields.field_names[fields.field_names.len - 1], name);
 }
 
 fn getFieldTypeAtIndex(comptime T: type, comptime index: usize) type {
-    const fields = @typeInfo(T).@"struct".fields;
-    if (index >= fields.len) {
+    const fields = @typeInfo(T).@"struct";
+    if (index >= fields.field_names.len) {
         @compileError("Field index out of bounds");
     }
-    return fields[index].type;
+    return fields.field_types[index];
 }
 
 test "field metadata" {
     try testing.expect(isFirstField(Person, "name"));
     try testing.expect(!isFirstField(Person, "age"));
     try testing.expect(isLastField(Person, "email"));
+    try testing.expect(!isLastField(Person, "name"));
 
     try testing.expect(getFieldTypeAtIndex(Person, 0) == []const u8);
     try testing.expect(getFieldTypeAtIndex(Person, 1) == u32);
+    try testing.expect(getFieldTypeAtIndex(Person, 2) == []const u8);
 }
 ```
 
@@ -147,14 +154,16 @@ Serialize field names in definition order:
 ```zig
 fn OrderedSerializer(comptime T: type) type {
     return struct {
-        pub fn serializeFieldNames(allocator: std.mem.Allocator) ![]const u8 {
-            const fields = @typeInfo(T).@"struct".fields;
+        const Self = @This();
 
-            // Calculate total length at compile time
+        pub fn serializeFieldNames(allocator: std.mem.Allocator) ![]const u8 {
+            const fields = @typeInfo(T).@"struct";
+
+            // Calculate total length needed
             comptime var total_len: usize = 0;
-            inline for (fields, 0..) |field, i| {
-                total_len += field.name.len;
-                if (i < fields.len - 1) {
+            inline for (0..fields.field_names.len, 0..) |field_index, i| {
+                total_len += fields.field_names[field_index].len;
+                if (i < fields.field_names.len - 1) {
                     total_len += 1; // for comma
                 }
             }
@@ -163,18 +172,22 @@ fn OrderedSerializer(comptime T: type) type {
             const buffer = try allocator.alloc(u8, total_len);
             errdefer allocator.free(buffer);
 
-            // Fill buffer in field order
+            // Fill buffer
             var pos: usize = 0;
-            inline for (fields, 0..) |field, i| {
-                @memcpy(buffer[pos..][0..field.name.len], field.name);
-                pos += field.name.len;
-                if (i < fields.len - 1) {
+            inline for (0..fields.field_names.len, 0..) |field_index, i| {
+                @memcpy(buffer[pos..][0..fields.field_names[field_index].len], fields.field_names[field_index]);
+                pos += fields.field_names[field_index].len;
+                if (i < fields.field_names.len - 1) {
                     buffer[pos] = ',';
                     pos += 1;
                 }
             }
 
             return buffer;
+        }
+
+        pub fn getFieldCount() usize {
+            return @typeInfo(T).@"struct".field_names.len;
         }
     };
 }
@@ -185,6 +198,7 @@ test "ordered serialization" {
     defer testing.allocator.free(result);
 
     try testing.expectEqualStrings("name,age,email", result);
+    try testing.expectEqual(@as(usize, 3), Serializer.getFieldCount());
 }
 ```
 
@@ -196,11 +210,11 @@ Enforce that fields appear in a specific order:
 
 ```zig
 fn validateFieldOrder(comptime T: type, comptime expected: []const []const u8) bool {
-    const fields = @typeInfo(T).@"struct".fields;
-    if (fields.len != expected.len) return false;
+    const fields = @typeInfo(T).@"struct";
+    if (fields.field_names.len != expected.len) return false;
 
-    inline for (fields, 0..) |field, i| {
-        if (!std.mem.eql(u8, field.name, expected[i])) {
+    inline for (0..fields.field_names.len, 0..) |field_index, i| {
+        if (!std.mem.eql(u8, fields.field_names[field_index], expected[i])) {
             return false;
         }
     }
@@ -229,15 +243,17 @@ Work with consecutive field pairs:
 
 ```zig
 fn getFieldPair(comptime T: type, comptime index: usize) struct { []const u8, []const u8 } {
-    const fields = @typeInfo(T).@"struct".fields;
-    const pair_count = if (fields.len < 2) 0 else fields.len - 1;
+    const fields = @typeInfo(T).@"struct";
+    const pair_count = if (fields.field_names.len < 2) 0 else fields.field_names.len - 1;
     if (index >= pair_count) {
         @compileError("Pair index out of bounds");
     }
-    return .{ fields[index].name, fields[index + 1].name };
+    return .{ fields.field_names[index], fields.field_names[index + 1] };
 }
 
 test "field pairs" {
+    try testing.expectEqual(@as(usize, 2), getFieldPairCount(Person));
+
     const pair1 = getFieldPair(Person, 0);
     try testing.expectEqualStrings("name", pair1[0]);
     try testing.expectEqualStrings("age", pair1[1]);
@@ -256,14 +272,14 @@ Extract a subset of fields by index range:
 
 ```zig
 fn getFieldRange(comptime T: type, comptime start: usize, comptime end: usize) []const []const u8 {
-    const fields = @typeInfo(T).@"struct".fields;
-    if (start > end or end > fields.len) {
+    const fields = @typeInfo(T).@"struct";
+    if (start > end or end > fields.field_names.len) {
         @compileError("Invalid field range");
     }
 
     comptime var result: [end - start][]const u8 = undefined;
     inline for (start..end, 0..) |i, j| {
-        result[j] = fields[i].name;
+        result[j] = fields.field_names[i];
     }
     const final = result;
     return &final;
@@ -274,6 +290,10 @@ test "field range" {
     try testing.expectEqual(@as(usize, 2), range.len);
     try testing.expectEqualStrings("name", range[0]);
     try testing.expectEqualStrings("age", range[1]);
+
+    const single = getFieldRange(Person, 1, 2);
+    try testing.expectEqual(@as(usize, 1), single.len);
+    try testing.expectEqualStrings("age", single[0]);
 }
 ```
 
@@ -285,11 +305,11 @@ Get fields in reverse definition order:
 
 ```zig
 fn reverseFieldOrder(comptime T: type) []const []const u8 {
-    const fields = @typeInfo(T).@"struct".fields;
-    comptime var reversed: [fields.len][]const u8 = undefined;
+    const fields = @typeInfo(T).@"struct";
+    comptime var reversed: [fields.field_names.len][]const u8 = undefined;
 
-    inline for (fields, 0..) |field, i| {
-        reversed[fields.len - 1 - i] = field.name;
+    inline for (0..fields.field_names.len, 0..) |field_index, i| {
+        reversed[fields.field_names.len - 1 - i] = fields.field_names[field_index];
     }
     const final = reversed;
     return &final;
@@ -297,6 +317,7 @@ fn reverseFieldOrder(comptime T: type) []const []const u8 {
 
 test "reverse order" {
     const reversed = reverseFieldOrder(Person);
+    try testing.expectEqual(@as(usize, 3), reversed.len);
     try testing.expectEqualStrings("email", reversed[0]);
     try testing.expectEqualStrings("age", reversed[1]);
     try testing.expectEqualStrings("name", reversed[2]);
@@ -311,20 +332,20 @@ Select fields matching specific criteria:
 
 ```zig
 fn getStringFields(comptime T: type) []const []const u8 {
-    const fields = @typeInfo(T).@"struct".fields;
+    const fields = @typeInfo(T).@"struct";
 
     comptime var count: usize = 0;
-    inline for (fields) |field| {
-        if (field.type == []const u8) {
+    inline for (0..fields.field_names.len) |field_index| {
+        if (fields.field_types[field_index] == []const u8) {
             count += 1;
         }
     }
 
     comptime var result: [count][]const u8 = undefined;
     comptime var index: usize = 0;
-    inline for (fields) |field| {
-        if (field.type == []const u8) {
-            result[index] = field.name;
+    inline for (0..fields.field_names.len) |field_index| {
+        if (fields.field_types[field_index] == []const u8) {
+            result[index] = fields.field_names[field_index];
             index += 1;
         }
     }
@@ -334,11 +355,11 @@ fn getStringFields(comptime T: type) []const []const u8 {
 }
 
 fn getNumericFields(comptime T: type) []const []const u8 {
-    const fields = @typeInfo(T).@"struct".fields;
+    const fields = @typeInfo(T).@"struct";
 
     comptime var count: usize = 0;
-    inline for (fields) |field| {
-        const is_numeric = switch (@typeInfo(field.type)) {
+    inline for (0..fields.field_names.len) |field_index| {
+        const is_numeric = switch (@typeInfo(fields.field_types[field_index])) {
             .int, .float => true,
             else => false,
         };
@@ -349,13 +370,13 @@ fn getNumericFields(comptime T: type) []const []const u8 {
 
     comptime var result: [count][]const u8 = undefined;
     comptime var index: usize = 0;
-    inline for (fields) |field| {
-        const is_numeric = switch (@typeInfo(field.type)) {
+    inline for (0..fields.field_names.len) |field_index| {
+        const is_numeric = switch (@typeInfo(fields.field_types[field_index])) {
             .int, .float => true,
             else => false,
         };
         if (is_numeric) {
-            result[index] = field.name;
+            result[index] = fields.field_names[field_index];
             index += 1;
         }
     }
@@ -384,16 +405,16 @@ Identify where field types change:
 
 ```zig
 fn countFieldGroups(comptime T: type) usize {
-    const fields = @typeInfo(T).@"struct".fields;
-    if (fields.len == 0) return 0;
+    const fields = @typeInfo(T).@"struct";
+    if (fields.field_names.len == 0) return 0;
 
     comptime var groups: usize = 1;
-    comptime var prev_type = fields[0].type;
+    comptime var prev_type = fields.field_types[0];
 
-    inline for (fields[1..]) |field| {
-        if (field.type != prev_type) {
+    inline for (fields.field_types[1..]) |Field| {
+        if (Field != prev_type) {
             groups += 1;
-            prev_type = field.type;
+            prev_type = Field;
         }
     }
 
@@ -401,9 +422,9 @@ fn countFieldGroups(comptime T: type) usize {
 }
 
 fn isFieldGroupBoundary(comptime T: type, comptime index: usize) bool {
-    const fields = @typeInfo(T).@"struct".fields;
-    if (index == 0 or index >= fields.len) return true;
-    return fields[index].type != fields[index - 1].type;
+    const fields = @typeInfo(T).@"struct";
+    if (index == 0 or index >= fields.field_names.len) return true;
+    return fields.field_types[index] != fields.field_types[index - 1];
 }
 
 const Mixed = struct {
@@ -416,11 +437,11 @@ const Mixed = struct {
 
 test "field grouping" {
     try testing.expectEqual(@as(usize, 3), countFieldGroups(Mixed));
-    try testing.expect(isFieldGroupBoundary(Mixed, 0));  // Start of first group
-    try testing.expect(!isFieldGroupBoundary(Mixed, 1)); // Same type as 'a'
-    try testing.expect(isFieldGroupBoundary(Mixed, 2));  // Type changed
-    try testing.expect(!isFieldGroupBoundary(Mixed, 3)); // Same type as 'c'
-    try testing.expect(isFieldGroupBoundary(Mixed, 4));  // Type changed
+    try testing.expect(isFieldGroupBoundary(Mixed, 0)); // Start
+    try testing.expect(!isFieldGroupBoundary(Mixed, 1)); // Same as a
+    try testing.expect(isFieldGroupBoundary(Mixed, 2)); // Different from b
+    try testing.expect(!isFieldGroupBoundary(Mixed, 3)); // Same as c
+    try testing.expect(isFieldGroupBoundary(Mixed, 4)); // Different from d
 }
 ```
 

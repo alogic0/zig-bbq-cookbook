@@ -1,5 +1,5 @@
 // Recipe 8.7: Calling a Method on a Parent Class
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 
 const std = @import("std");
 const testing = std.testing;
@@ -545,7 +545,7 @@ const StringWriter = struct {
 
     pub fn init(allocator: std.mem.Allocator) StringWriter {
         return StringWriter{
-            .buffer = std.ArrayList(u8){},
+            .buffer = std.ArrayList(u8).empty,
             .allocator = allocator,
         };
     }

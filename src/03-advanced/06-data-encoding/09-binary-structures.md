@@ -49,22 +49,25 @@ Use `packed struct` to control memory layout:
 
 ```zig
 const BitmapHeader = packed struct {
-    magic: u16,           // "BM"
+    magic: u16,
     file_size: u32,
     reserved1: u16,
     reserved2: u16,
     offset: u32,
 };
 
-pub fn writeBitmapHeader(file: std.fs.File, header: BitmapHeader) !void {
+pub fn writeBitmapHeader(io: std.Io, file: std.Io.File, header: BitmapHeader) !void {
     const bytes = std.mem.asBytes(&header);
-    try file.writeAll(bytes);
+    try file.writeStreamingAll(io, bytes);
 }
 
-pub fn readBitmapHeader(file: std.fs.File) !BitmapHeader {
+pub fn readBitmapHeader(io: std.Io, file: std.Io.File) !BitmapHeader {
     var header: BitmapHeader = undefined;
     const bytes = std.mem.asBytes(&header);
-    const bytes_read = try file.readAll(bytes);
+    const bytes_read = try (read_bytes: {
+        var raw_reader = file.readerStreaming(io, &.{});
+        break :read_bytes raw_reader.interface.readSliceShort(bytes);
+    });
 
     if (bytes_read != bytes.len) {
         return error.UnexpectedEof;
@@ -74,8 +77,9 @@ pub fn readBitmapHeader(file: std.fs.File) !BitmapHeader {
 }
 
 test "bitmap header" {
+    const io = std.testing.io;
     const header = BitmapHeader{
-        .magic = 0x4D42, // "BM" in little-endian
+        .magic = 0x4D42,
         .file_size = 1024,
         .reserved1 = 0,
         .reserved2 = 0,
@@ -90,16 +94,16 @@ test "bitmap header" {
     defer tmp.cleanup();
 
     {
-        const file = try tmp_dir.createFile("header.bin", .{});
-        defer file.close();
-        try writeBitmapHeader(file, header);
+        const file = try tmp_dir.createFile(io, "header.bin", .{});
+        defer file.close(io);
+        try writeBitmapHeader(io, file, header);
     }
 
     {
-        const file = try tmp_dir.openFile("header.bin", .{});
-        defer file.close();
+        const file = try tmp_dir.openFile(io, "header.bin", .{});
+        defer file.close(io);
 
-        const read_header = try readBitmapHeader(file);
+        const read_header = try readBitmapHeader(io, file);
         try std.testing.expectEqual(header.magic, read_header.magic);
         try std.testing.expectEqual(header.file_size, read_header.file_size);
     }
@@ -174,13 +178,13 @@ const VarRecord = struct {
     }
 
     pub fn read(allocator: std.mem.Allocator, reader: anytype) !VarRecord {
-        const id = try reader.readInt(u32, .little);
-        const name_len = try reader.readInt(u32, .little);
+        const id = try reader.takeInt(u32, .little);
+        const name_len = try reader.takeInt(u32, .little);
 
         const name = try allocator.alloc(u8, name_len);
         errdefer allocator.free(name);
 
-        const bytes_read = try reader.readAll(name);
+        const bytes_read = try reader.readSliceShort(name);
         if (bytes_read != name_len) {
             return error.UnexpectedEof;
         }
@@ -207,12 +211,12 @@ test "variable-length records" {
     };
 
     var buffer: [256]u8 = undefined;
-    var fbs = std.io.fixedBufferStream(&buffer);
+    var fbs = std.Io.Writer.fixed(&buffer);
 
-    try record.write(fbs.writer());
+    try record.write(&fbs);
 
-    fbs.pos = 0;
-    const read_record = try VarRecord.read(allocator, fbs.reader());
+    var read_fbs = std.Io.Reader.fixed(fbs.buffered());
+    const read_record = try VarRecord.read(allocator, &read_fbs);
     defer read_record.deinit(allocator);
 
     try std.testing.expectEqual(record.id, read_record.id);
@@ -227,13 +231,11 @@ Handle alignment and padding:
 ```zig
 const AlignedRecord = struct {
     a: u8,
-    // Padding will be inserted here
     b: u32,
     c: u16,
-    // Padding may be inserted here too
 
     pub fn serialize(self: AlignedRecord) [7]u8 {
-        var bytes = [_]u8{0} ** 7;
+        var bytes = @as([7]u8, @splat(0));
         bytes[0] = self.a;
         std.mem.writeInt(u32, bytes[1..5], self.b, .little);
         std.mem.writeInt(u16, bytes[5..7], self.c, .little);
@@ -258,7 +260,7 @@ test "aligned records" {
 
     // Regular struct has padding
     const struct_size = @sizeOf(AlignedRecord);
-    try std.testing.expect(struct_size > 7); // Has padding
+    try std.testing.expect(struct_size > 7);
 
     // Serialized form is compact
     const bytes = record.serialize();
@@ -277,18 +279,20 @@ Write records one at a time for sequential processing:
 
 ```zig
 pub fn writeRecordsBuf(
-    file: std.fs.File,
+    io: std.Io,
+    file: std.Io.File,
     records: []const Record,
 ) !void {
     for (records) |record| {
         const bytes = std.mem.asBytes(&record);
-        try file.writeAll(bytes);
+        try file.writeStreamingAll(io, bytes);
     }
 }
 
 pub fn readRecordsBuf(
+    io: std.Io,
     allocator: std.mem.Allocator,
-    file: std.fs.File,
+    file: std.Io.File,
     count: usize,
 ) ![]Record {
     const records = try allocator.alloc(Record, count);
@@ -296,7 +300,10 @@ pub fn readRecordsBuf(
 
     for (records) |*record| {
         const bytes = std.mem.asBytes(record);
-        const bytes_read = try file.readAll(bytes);
+        const bytes_read = try (read_bytes: {
+            var raw_reader = file.readerStreaming(io, &.{});
+            break :read_bytes raw_reader.interface.readSliceShort(bytes);
+        });
         if (bytes_read != bytes.len) {
             return error.UnexpectedEof;
         }
@@ -306,6 +313,7 @@ pub fn readRecordsBuf(
 }
 
 test "individual record IO" {
+    const io = std.testing.io;
     const allocator = std.testing.allocator;
 
     const records = [_]Record{
@@ -321,14 +329,14 @@ test "individual record IO" {
     {
         const file = try tmp_dir.createFile("records.bin", .{});
         defer file.close();
-        try writeRecordsBuf(file, &records);
+        try writeRecordsBuf(io, file, &records);
     }
 
     {
         const file = try tmp_dir.openFile("records.bin", .{});
         defer file.close();
 
-        const read_records = try readRecordsBuf(allocator, file, records.len);
+        const read_records = try readRecordsBuf(io, allocator, file, records.len);
         defer allocator.free(read_records);
 
         try std.testing.expectEqual(records.len, read_records.len);
@@ -344,13 +352,13 @@ test "individual record IO" {
 Use memory mapping for large datasets:
 
 ```zig
-pub fn readRecordsMmap(file: std.fs.File) ![]align(4096) const Record {
-    const file_size = (try file.stat()).size;
+pub fn readRecordsMmap(io: std.Io, file: std.Io.File) ![]align(4096) const Record {
+    const file_size = (try file.stat(io)).size;
 
     const mapped = try std.posix.mmap(
         null,
         file_size,
-        std.posix.PROT.READ,
+        .{ .READ = true },
         std.posix.MAP{ .TYPE = .SHARED },
         file.handle,
         0,
@@ -360,6 +368,7 @@ pub fn readRecordsMmap(file: std.fs.File) ![]align(4096) const Record {
 }
 
 test "memory-mapped records" {
+    const io = std.testing.io;
     const records = [_]Record{
         .{ .id = 1, .x = 10.0, .y = 20.0, .flags = 1 },
         .{ .id = 2, .x = 30.0, .y = 40.0, .flags = 2 },
@@ -370,16 +379,16 @@ test "memory-mapped records" {
     defer tmp.cleanup();
 
     {
-        const file = try tmp_dir.createFile("mmap.bin", .{});
-        defer file.close();
-        try writeRecords(file, &records);
+        const file = try tmp_dir.createFile(io, "mmap.bin", .{});
+        defer file.close(io);
+        try writeRecords(io, file, &records);
     }
 
     {
-        const file = try tmp_dir.openFile("mmap.bin", .{});
-        defer file.close();
+        const file = try tmp_dir.openFile(io, "mmap.bin", .{});
+        defer file.close(io);
 
-        const mapped_records = try readRecordsMmap(file);
+        const mapped_records = try readRecordsMmap(io, file);
         defer std.posix.munmap(@alignCast(std.mem.sliceAsBytes(mapped_records)));
 
         try std.testing.expectEqual(@as(usize, 2), mapped_records.len);
@@ -408,7 +417,8 @@ const native_bytes = try std.mem.writeInt(u32, buffer, value, .native);
 **Error Handling:**
 ```zig
 // Always check for unexpected EOF
-const bytes_read = try file.readAll(buffer);
+var file_reader = file.readerStreaming(io, &.{});
+const bytes_read = try file_reader.interface.readSliceShort(buffer);
 if (bytes_read != buffer.len) {
     return error.UnexpectedEof;
 }
@@ -438,7 +448,7 @@ if (file_size % @sizeOf(Record) != 0) {
 - `std.mem.sliceAsBytes()` - Convert slice to bytes
 - `std.mem.readInt()` - Read integer with endianness
 - `std.mem.writeInt()` - Write integer with endianness
-- `std.io.bufferedReader()` - Create buffered reader
-- `std.io.bufferedWriter()` - Create buffered writer
+- `std.Io.File.reader(io, buffer)` - Create buffered reader
+- `std.Io.File.writer(io, buffer)` - Create buffered writer
 - `std.posix.mmap()` - Memory-map a file
 - `std.posix.munmap()` - Unmap memory

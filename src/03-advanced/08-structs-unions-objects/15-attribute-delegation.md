@@ -12,8 +12,6 @@ Delegate engine operations to a car:
 
 ```zig
 {{#include ../../../code/03-advanced/08-structs-unions-objects/recipe_8_15.zig:basic_delegation}}
-    }
-};
 ```
 
 The car delegates engine-related operations while adding its own functionality.
@@ -28,6 +26,18 @@ const CachedDataStore = struct {
     cache_hits: u32,
     cache_misses: u32,
 
+    pub fn init(allocator: std.mem.Allocator) CachedDataStore {
+        return CachedDataStore{
+            .store = DataStore.init(allocator),
+            .cache_hits = 0,
+            .cache_misses = 0,
+        };
+    }
+
+    pub fn deinit(self: *CachedDataStore) void {
+        self.store.deinit();
+    }
+
     pub fn get(self: *CachedDataStore, key: []const u8) ?[]const u8 {
         const result = self.store.get(key);
         if (result != null) {
@@ -40,6 +50,10 @@ const CachedDataStore = struct {
 
     pub fn put(self: *CachedDataStore, key: []const u8, value: []const u8) !void {
         try self.store.put(key, value);
+    }
+
+    pub fn remove(self: *CachedDataStore, key: []const u8) bool {
+        return self.store.remove(key);
     }
 
     pub fn getCacheStats(self: *const CachedDataStore) struct { hits: u32, misses: u32 } {
@@ -59,6 +73,14 @@ const Box = struct {
     dimensions: Dimensions,
     material: []const u8,
 
+    pub fn init(width: f32, height: f32, depth: f32, material: []const u8) Box {
+        return Box{
+            .dimensions = Dimensions.init(width, height, depth),
+            .material = material,
+        };
+    }
+
+    // Forward dimension properties
     pub fn getWidth(self: *const Box) f32 {
         return self.dimensions.width;
     }
@@ -67,8 +89,16 @@ const Box = struct {
         return self.dimensions.height;
     }
 
+    pub fn getDepth(self: *const Box) f32 {
+        return self.dimensions.depth;
+    }
+
     pub fn getVolume(self: *const Box) f32 {
         return self.dimensions.getVolume();
+    }
+
+    pub fn getSurfaceArea(self: *const Box) f32 {
+        return self.dimensions.getSurfaceArea();
     }
 };
 ```
@@ -102,9 +132,26 @@ const LoggedDatabase = struct {
     query_log: std.ArrayList([]const u8),
     allocator: std.mem.Allocator,
 
+    pub fn init(allocator: std.mem.Allocator) LoggedDatabase {
+        return LoggedDatabase{
+            .db = Database.init(),
+            .query_log = std.ArrayList([]const u8).empty,
+            .allocator = allocator,
+        };
+    }
+
+    pub fn deinit(self: *LoggedDatabase) void {
+        self.query_log.deinit(self.allocator);
+    }
+
     pub fn query(self: *LoggedDatabase, sql: []const u8) !void {
         try self.query_log.append(self.allocator, sql);
         try self.db.query(sql);
+    }
+
+    pub fn execute(self: *LoggedDatabase, sql: []const u8) !void {
+        try self.query_log.append(self.allocator, sql);
+        try self.db.execute(sql);
     }
 
     pub fn getQueryLog(self: *const LoggedDatabase) []const []const u8 {
@@ -123,13 +170,21 @@ Create layers of delegation:
 const CompressedEncryptedNetwork = struct {
     encrypted: EncryptedNetwork,
 
+    pub fn init() CompressedEncryptedNetwork {
+        return CompressedEncryptedNetwork{
+            .encrypted = EncryptedNetwork.init(),
+        };
+    }
+
     pub fn send(self: *CompressedEncryptedNetwork, data: []const u8) void {
-        // Compress data
+        // Simulate compression (50% reduction)
         const compressed_size = data.len / 2;
         const compressed_data = data[0..compressed_size];
-
-        // Delegate to encrypted layer
         self.encrypted.send(compressed_data);
+    }
+
+    pub fn getBytesSent(self: *const CompressedEncryptedNetwork) u64 {
+        return self.encrypted.getBytesSent();
     }
 };
 ```
@@ -153,6 +208,10 @@ const Writer = struct {
 const DelegatingWriter = struct {
     writer: Writer,
 
+    pub fn init(writer: Writer) DelegatingWriter {
+        return DelegatingWriter{ .writer = writer };
+    }
+
     pub fn writeLine(self: *DelegatingWriter, line: []const u8) !void {
         try self.writer.write(line);
         try self.writer.write("\n");
@@ -172,6 +231,15 @@ fn WithLogging(comptime T: type) type {
         inner: T,
         log_count: u32,
 
+        const Self = @This();
+
+        pub fn init(inner: T) Self {
+            return Self{
+                .inner = inner,
+                .log_count = 0,
+            };
+        }
+
         pub fn call(self: *Self) void {
             self.log_count += 1;
             if (@hasDecl(T, "call")) {
@@ -181,6 +249,10 @@ fn WithLogging(comptime T: type) type {
 
         pub fn getLogCount(self: *const Self) u32 {
             return self.log_count;
+        }
+
+        pub fn getInner(self: *Self) *T {
+            return &self.inner;
         }
     };
 }
@@ -201,6 +273,13 @@ const SafeCalculator = struct {
     calculator: Calculator,
     overflow_occurred: bool,
 
+    pub fn init() SafeCalculator {
+        return SafeCalculator{
+            .calculator = Calculator.init(),
+            .overflow_occurred = false,
+        };
+    }
+
     pub fn add(self: *SafeCalculator, value: f64) void {
         const new_result = self.calculator.result + value;
         if (std.math.isInf(new_result) or std.math.isNan(new_result)) {
@@ -210,9 +289,22 @@ const SafeCalculator = struct {
         }
     }
 
+    pub fn multiply(self: *SafeCalculator, value: f64) void {
+        const new_result = self.calculator.result * value;
+        if (std.math.isInf(new_result) or std.math.isNan(new_result)) {
+            self.overflow_occurred = true;
+        } else {
+            self.calculator.multiply(value);
+        }
+    }
+
     pub fn getResult(self: *const SafeCalculator) ?f64 {
         if (self.overflow_occurred) return null;
         return self.calculator.getResult();
+    }
+
+    pub fn hasOverflow(self: *const SafeCalculator) bool {
+        return self.overflow_occurred;
     }
 };
 ```
@@ -228,12 +320,23 @@ const LazyProxy = struct {
     resource: ?HeavyResource,
     initialization_count: u32,
 
+    pub fn init() LazyProxy {
+        return LazyProxy{
+            .resource = null,
+            .initialization_count = 0,
+        };
+    }
+
     pub fn getData(self: *LazyProxy) []const u8 {
         if (self.resource == null) {
             self.resource = HeavyResource.init();
             self.initialization_count += 1;
         }
         return self.resource.?.getData();
+    }
+
+    pub fn getInitCount(self: *const LazyProxy) u32 {
+        return self.initialization_count;
     }
 };
 ```
@@ -287,7 +390,7 @@ All static delegation patterns have zero overhead:
 
 ```zig
 pub fn start(self: *Car) void {
-    self.engine.start();  // Inlined to direct call
+    self.engine.start(); // Inlined to direct call
 }
 ```
 
@@ -297,7 +400,7 @@ Dynamic delegation through interfaces has one pointer indirection:
 
 ```zig
 pub fn write(self: Writer, data: []const u8) !void {
-    return self.writeFn(self.ptr, data);  // One function pointer call
+    return self.writeFn(self.ptr, data); // One function pointer call
 }
 ```
 

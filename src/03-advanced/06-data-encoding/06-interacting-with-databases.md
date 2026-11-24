@@ -31,10 +31,7 @@ For most applications, using a thin wrapper like `zqlite.zig` provides a clean, 
 **Querying multiple rows:**
 
 ```zig
-var rows = try conn.rows(
-    "SELECT name, age FROM users WHERE age > ?1 ORDER BY name",
-    .{20}
-);
+var rows = try conn.rows("SELECT name, age FROM users WHERE age > ?1 ORDER BY name", .{20});
 defer rows.deinit();
 
 while (rows.next()) |row| {
@@ -49,7 +46,7 @@ if (rows.err) |err| return err;
 
 ### Expert Approach: Raw C Bindings
 
-For maximum control, educational purposes, or when you need direct access to all SQLite features, you can use `@cImport` to work with the C API directly.
+For maximum control, educational purposes, or when you need direct access to all SQLite features, you can use `b.addTranslateC` to work with the C API directly.
 
 **Setup** (in `build.zig`):
 
@@ -61,9 +58,7 @@ exe.linkLibC();
 **Import SQLite C API:**
 
 ```zig
-const c = @cImport({
-    @cInclude("sqlite3.h");
-});
+const c = @import("c");
 
 const SQLITE_OK = 0;
 const SQLITE_ROW = 100;
@@ -75,6 +70,7 @@ const SqliteError = error{
     ExecFailed,
     BindFailed,
     StepFailed,
+    FinalizeFailed,
 };
 
 fn checkSqlite(result: c_int) SqliteError!void {
@@ -207,12 +203,13 @@ Both approaches require careful resource management. Zig's `defer` and `errdefer
 ```zig
 var db: ?*c.sqlite3 = null;
 if (c.sqlite3_open(path, &db) != SQLITE_OK) return error.OpenFailed;
-defer _ = c.sqlite3_close(db);  // Cleanup happens automatically
+defer _ = c.sqlite3_close(db); // Cleanup happens automatically
 
 var stmt: ?*c.sqlite3_stmt = null;
 if (c.sqlite3_prepare_v2(db, sql, -1, &stmt, null) != SQLITE_OK)
     return error.PrepareFailed;
-defer _ = c.sqlite3_finalize(stmt);  // Statement cleanup
+defer _ = c.sqlite3_finalize(stmt); // Statement cleanup
+
 ```
 
 ### Type Mapping
@@ -277,6 +274,7 @@ const sql = try std.fmt.allocPrint(allocator, "SELECT * FROM users WHERE name = 
 const name = getUserInput();
 try conn.exec("SELECT * FROM users WHERE name = ?1", .{name});
 // SQLite handles escaping properly
+
 ```
 
 ### Testing Strategy
@@ -296,7 +294,7 @@ test "database operations" {
 
 - Recipe 5.4: Reading and Writing Binary Data
 - Recipe 6.2: Reading and Writing JSON Data
-- Recipe 15.1: Accessing C Code Using @cImport
+- Recipe 15.1: Accessing C Code Using b.addTranslateC
 - Recipe 15.7: Managing Memory Between C and Zig Boundaries
 
 Full compilable example: `code/03-advanced/06-data-encoding/recipe_6_6.zig`

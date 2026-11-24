@@ -22,25 +22,27 @@ Require a minimum and maximum number of arguments:
 
 ```zig
 fn requireArgCount(comptime min: usize, comptime max: usize, args: anytype) void {
-    const fields = @typeInfo(@TypeOf(args)).@"struct".fields;
-    if (fields.len < min) {
+    const fields = @typeInfo(@TypeOf(args)).@"struct";
+    if (fields.field_names.len < min) {
         @compileError("Too few arguments");
     }
-    if (fields.len > max) {
+    if (fields.field_names.len > max) {
         @compileError("Too many arguments");
     }
 }
 
 fn average(args: anytype) f64 {
     comptime requireArgCount(1, 10, args);
+    // Note: This function assumes integer arguments. For mixed numeric types,
+    // see the multiplyAll function which explicitly validates numeric types.
 
     var total: f64 = 0;
-    const fields = @typeInfo(@TypeOf(args)).@"struct".fields;
-    inline for (fields) |field| {
-        const value = @field(args, field.name);
+    const fields = @typeInfo(@TypeOf(args)).@"struct";
+    inline for (0..fields.field_names.len) |field_index| {
+        const value = @field(args, fields.field_names[field_index]);
         total += @as(f64, @floatFromInt(value));
     }
-    return total / @as(f64, @floatFromInt(fields.len));
+    return total / @as(f64, @floatFromInt(fields.field_names.len));
 }
 
 test "min max args" {
@@ -64,15 +66,15 @@ You can validate that arguments match a specific type pattern:
 
 ```zig
 fn enforceSignature(comptime Signature: type, args: anytype) void {
-    const sig_fields = @typeInfo(Signature).@"struct".fields;
-    const arg_fields = @typeInfo(@TypeOf(args)).@"struct".fields;
+    const sig_fields = @typeInfo(Signature).@"struct";
+    const arg_fields = @typeInfo(@TypeOf(args)).@"struct";
 
-    if (sig_fields.len != arg_fields.len) {
+    if (sig_fields.field_names.len != arg_fields.field_names.len) {
         @compileError("Argument count mismatch");
     }
 
-    inline for (sig_fields, 0..) |sig_field, i| {
-        if (arg_fields[i].type != sig_field.type) {
+    inline for (0..sig_fields.field_names.len, 0..) |sig_field_index, i| {
+        if (arg_fields.field_types[i] != sig_fields.field_types[sig_field_index]) {
             @compileError("Argument type mismatch");
         }
     }
@@ -101,6 +103,10 @@ test "typed signature" {
 
     const r2 = processTyped(.{ @as(i32, 20), str2, false });
     try testing.expectEqual(@as(i32, 20), r2);
+
+    // This would fail at compile time:
+    // const r3 = processTyped(.{ @as(i32, 10), str1 }); // Wrong count
+    // const r4 = processTyped(.{ 10, 20, true }); // Wrong types
 }
 ```
 
@@ -114,18 +120,18 @@ Create a reusable generic validator for homogeneous tuples:
 fn HomogeneousArgs(comptime T: type) type {
     return struct {
         pub fn call(args: anytype) T {
-            const fields = @typeInfo(@TypeOf(args)).@"struct".fields;
-            if (fields.len == 0) {
+            const fields = @typeInfo(@TypeOf(args)).@"struct";
+            if (fields.field_names.len == 0) {
                 @compileError("At least one argument required");
             }
 
-            inline for (fields) |field| {
-                if (field.type != T) {
+            inline for (0..fields.field_names.len) |field_index| {
+                if (fields.field_types[field_index] != T) {
                     @compileError("All arguments must be of the same type");
                 }
             }
 
-            return @field(args, fields[0].name);
+            return @field(args, fields.field_names[0]);
         }
     };
 }
@@ -138,8 +144,11 @@ test "homogeneous tuple" {
     const r1 = firstInt(.{@as(i32, 42)});
     try testing.expectEqual(@as(i32, 42), r1);
 
-    const r2 = firstInt(.{ @as(i32, 1), @as(i32, 2), @as(i32, 3) });
+    const r2 = firstInt(.{ @as(i32, 1), @as(i32, 2), @as(i32, 3), @as(i32, 4), @as(i32, 5) });
     try testing.expectEqual(@as(i32, 1), r2);
+
+    // This would fail at compile time:
+    // const r3 = firstInt(.{ @as(i32, 1), "hello", @as(i32, 3) });
 }
 ```
 
@@ -158,9 +167,9 @@ fn isNumeric(comptime T: type) bool {
 }
 
 fn validateNumeric(args: anytype) void {
-    const fields = @typeInfo(@TypeOf(args)).@"struct".fields;
-    inline for (fields) |field| {
-        if (!isNumeric(field.type)) {
+    const fields = @typeInfo(@TypeOf(args)).@"struct";
+    inline for (0..fields.field_names.len) |field_index| {
+        if (!isNumeric(fields.field_types[field_index])) {
             @compileError("Only numeric types allowed");
         }
     }
@@ -170,10 +179,10 @@ fn multiplyAll(args: anytype) f64 {
     comptime validateNumeric(args);
 
     var result: f64 = 1.0;
-    const fields = @typeInfo(@TypeOf(args)).@"struct".fields;
-    inline for (fields) |field| {
-        const value = @field(args, field.name);
-        const float_val = switch (@typeInfo(field.type)) {
+    const fields = @typeInfo(@TypeOf(args)).@"struct";
+    inline for (0..fields.field_names.len) |field_index| {
+        const value = @field(args, fields.field_names[field_index]);
+        const float_val = switch (@typeInfo(fields.field_types[field_index])) {
             .int, .comptime_int => @as(f64, @floatFromInt(value)),
             .float, .comptime_float => @as(f64, @floatCast(value)),
             else => unreachable,
@@ -192,6 +201,9 @@ test "numeric only" {
 
     const r3 = multiplyAll(.{ @as(i32, 5), @as(f32, 2.0) });
     try testing.expectEqual(@as(f64, 10.0), r3);
+
+    // This would fail at compile time:
+    // const r4 = multiplyAll(.{ 2, "hello", 4 });
 }
 ```
 
@@ -203,14 +215,14 @@ Use the first argument's type to validate the rest:
 
 ```zig
 fn FirstTypeDetermines(args: anytype) type {
-    const fields = @typeInfo(@TypeOf(args)).@"struct".fields;
-    if (fields.len == 0) {
+    const fields = @typeInfo(@TypeOf(args)).@"struct";
+    if (fields.field_names.len == 0) {
         @compileError("At least one argument required");
     }
 
-    const FirstType = fields[0].type;
-    inline for (fields[1..]) |field| {
-        if (field.type != FirstType) {
+    const FirstType = fields.field_types[0];
+    inline for (fields.field_types[1..]) |Field| {
+        if (Field != FirstType) {
             @compileError("All arguments must match the first argument's type");
         }
     }
@@ -221,9 +233,9 @@ fn FirstTypeDetermines(args: anytype) type {
 fn maxValue(args: anytype) FirstTypeDetermines(args) {
     var max_val = args[0];
 
-    const fields = @typeInfo(@TypeOf(args)).@"struct".fields;
-    inline for (fields[1..]) |field| {
-        const value = @field(args, field.name);
+    const fields = @typeInfo(@TypeOf(args)).@"struct";
+    inline for (fields.field_names[1..]) |name| {
+        const value = @field(args, name);
         if (value > max_val) {
             max_val = value;
         }
@@ -238,6 +250,9 @@ test "first type determines" {
 
     const r2 = maxValue(.{ 3.5, 1.2, 7.8 });
     try testing.expect(r2 > 7.7 and r2 < 7.9);
+
+    // This would fail at compile time:
+    // const r3 = maxValue(.{ 3, 7.5, 2 }); // Mixed types
 }
 ```
 
@@ -249,10 +264,10 @@ Enforce that arguments alternate between two types:
 
 ```zig
 fn validateAlternating(comptime T1: type, comptime T2: type, args: anytype) void {
-    const fields = @typeInfo(@TypeOf(args)).@"struct".fields;
-    inline for (fields, 0..) |field, i| {
+    const fields = @typeInfo(@TypeOf(args)).@"struct";
+    inline for (0..fields.field_names.len, 0..) |field_index, i| {
         const expected_type = if (i % 2 == 0) T1 else T2;
-        if (field.type != expected_type) {
+        if (fields.field_types[field_index] != expected_type) {
             @compileError("Arguments must alternate between specified types");
         }
     }
@@ -262,10 +277,10 @@ fn processAlternating(args: anytype) i32 {
     comptime validateAlternating(i32, []const u8, args);
 
     var sum: i32 = 0;
-    const fields = @typeInfo(@TypeOf(args)).@"struct".fields;
-    inline for (fields, 0..) |field, i| {
+    const fields = @typeInfo(@TypeOf(args)).@"struct";
+    inline for (0..fields.field_names.len, 0..) |field_index, i| {
         if (i % 2 == 0) {
-            sum += @field(args, field.name);
+            sum += @field(args, fields.field_names[field_index]);
         }
     }
     return sum;
@@ -275,9 +290,16 @@ test "alternate types" {
     const s1: []const u8 = "a";
     const s2: []const u8 = "b";
     const s3: []const u8 = "c";
+    const s4: []const u8 = "test";
 
     const r1 = processAlternating(.{ @as(i32, 10), s1, @as(i32, 20), s2, @as(i32, 30), s3 });
     try testing.expectEqual(@as(i32, 60), r1);
+
+    const r2 = processAlternating(.{ @as(i32, 5), s4 });
+    try testing.expectEqual(@as(i32, 5), r2);
+
+    // This would fail at compile time:
+    // const r3 = processAlternating(.{ 10, 20, 30 }); // Not alternating
 }
 ```
 
@@ -289,14 +311,14 @@ Enforce that arguments come in key-value pairs:
 
 ```zig
 fn validateKeyValuePairs(comptime KeyType: type, comptime ValueType: type, args: anytype) void {
-    const fields = @typeInfo(@TypeOf(args)).@"struct".fields;
-    if (fields.len % 2 != 0) {
+    const fields = @typeInfo(@TypeOf(args)).@"struct";
+    if (fields.field_names.len % 2 != 0) {
         @compileError("Arguments must be in key-value pairs");
     }
 
-    inline for (fields, 0..) |field, i| {
+    inline for (0..fields.field_names.len, 0..) |field_index, i| {
         const expected_type = if (i % 2 == 0) KeyType else ValueType;
-        if (field.type != expected_type) {
+        if (fields.field_types[field_index] != expected_type) {
             @compileError("Key-value types don't match");
         }
     }
@@ -304,16 +326,24 @@ fn validateKeyValuePairs(comptime KeyType: type, comptime ValueType: type, args:
 
 fn countPairs(args: anytype) usize {
     comptime validateKeyValuePairs([]const u8, i32, args);
-    const fields = @typeInfo(@TypeOf(args)).@"struct".fields;
-    return fields.len / 2;
+    const fields = @typeInfo(@TypeOf(args)).@"struct";
+    return fields.field_names.len / 2;
 }
 
 test "key value pairs" {
     const k1: []const u8 = "age";
     const k2: []const u8 = "score";
+    const k3: []const u8 = "count";
 
     const r1 = countPairs(.{ k1, @as(i32, 30), k2, @as(i32, 100) });
     try testing.expectEqual(@as(usize, 2), r1);
+
+    const r2 = countPairs(.{ k3, @as(i32, 42) });
+    try testing.expectEqual(@as(usize, 1), r2);
+
+    // These would fail at compile time:
+    // const r3 = countPairs(.{ k1, @as(i32, 30), k2 }); // Odd count
+    // const r4 = countPairs(.{ k1, k2 }); // Wrong value type
 }
 ```
 
@@ -325,11 +355,11 @@ Validate that the first argument is a specific type, with any remaining argument
 
 ```zig
 fn requireFirstArg(comptime FirstType: type, args: anytype) void {
-    const fields = @typeInfo(@TypeOf(args)).@"struct".fields;
-    if (fields.len == 0) {
+    const fields = @typeInfo(@TypeOf(args)).@"struct";
+    if (fields.field_names.len == 0) {
         @compileError("At least one argument required");
     }
-    if (fields[0].type != FirstType) {
+    if (fields.field_types[0] != FirstType) {
         @compileError("First argument must be of specified type");
     }
 }
@@ -348,6 +378,10 @@ test "min one max rest" {
 
     const r2 = formatMessage(.{ msg2, 42, true });
     try testing.expectEqualStrings("message", r2);
+
+    // These would fail at compile time:
+    // const r3 = formatMessage(.{}); // No arguments
+    // const r4 = formatMessage(.{ 42, msg1 }); // Wrong first type
 }
 ```
 
@@ -361,9 +395,9 @@ Use a predicate function to validate types:
 fn TypePredicate(comptime predicate: fn (type) bool) type {
     return struct {
         pub fn validate(args: anytype) void {
-            const fields = @typeInfo(@TypeOf(args)).@"struct".fields;
-            inline for (fields) |field| {
-                if (!predicate(field.type)) {
+            const fields = @typeInfo(@TypeOf(args)).@"struct";
+            inline for (0..fields.field_names.len) |field_index| {
+                if (!predicate(fields.field_types[field_index])) {
                     @compileError("Argument type fails predicate");
                 }
             }
@@ -382,9 +416,9 @@ fn sumIntegers(args: anytype) i64 {
     comptime TypePredicate(isInteger).validate(args);
 
     var total: i64 = 0;
-    const fields = @typeInfo(@TypeOf(args)).@"struct".fields;
-    inline for (fields) |field| {
-        total += @as(i64, @field(args, field.name));
+    const fields = @typeInfo(@TypeOf(args)).@"struct";
+    inline for (0..fields.field_names.len) |field_index| {
+        total += @as(i64, @field(args, fields.field_names[field_index]));
     }
     return total;
 }
@@ -392,6 +426,9 @@ fn sumIntegers(args: anytype) i64 {
 test "type predicate" {
     const r1 = sumIntegers(.{ @as(i32, 10), @as(i8, 20), @as(u16, 30) });
     try testing.expectEqual(@as(i64, 60), r1);
+
+    // This would fail at compile time:
+    // const r2 = sumIntegers(.{ 10, 2.5, 30 }); // Contains float
 }
 ```
 
@@ -403,8 +440,8 @@ Require an exact number of arguments:
 
 ```zig
 fn requireExactCount(comptime count: usize, args: anytype) void {
-    const fields = @typeInfo(@TypeOf(args)).@"struct".fields;
-    if (fields.len != count) {
+    const fields = @typeInfo(@TypeOf(args)).@"struct";
+    if (fields.field_names.len != count) {
         @compileError("Exact argument count required");
     }
 }
@@ -421,6 +458,10 @@ test "count constraint" {
     try testing.expectEqual(@as(i32, 1), result[0]);
     try testing.expectEqual(@as(i32, 2), result[1]);
     try testing.expectEqual(@as(i32, 3), result[2]);
+
+    // These would fail at compile time:
+    // const r2 = triple(.{ @as(i32, 1), @as(i32, 2) }); // Too few
+    // const r3 = triple(.{ @as(i32, 1), @as(i32, 2), @as(i32, 3), @as(i32, 4) }); // Too many
 }
 ```
 
@@ -436,9 +477,9 @@ fn processData(args: anytype) i32 {
     comptime validateNumeric(args);
 
     var sum: i32 = 0;
-    const fields = @typeInfo(@TypeOf(args)).@"struct".fields;
-    inline for (fields) |field| {
-        sum += @as(i32, @field(args, field.name));
+    const fields = @typeInfo(@TypeOf(args)).@"struct";
+    inline for (0..fields.field_names.len) |field_index| {
+        sum += @as(i32, @field(args, fields.field_names[field_index]));
     }
     return sum;
 }

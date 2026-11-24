@@ -53,15 +53,11 @@ pub fn parseJson(
 }
 // ANCHOR_END: json_parsing
 
-/// Stringify value to buffer using FixedBufferAllocator to avoid heap allocations
-/// This is more efficient than allocating on the heap and copying
+/// Stringify directly into a fixed buffer without allocating.
 pub fn stringifyToBuffer(value: anytype, buffer: []u8) ![]const u8 {
-    var fba = std.heap.FixedBufferAllocator.init(buffer);
-    const allocator = fba.allocator();
-
-    const json_str = try std.json.Stringify.valueAlloc(allocator, value, .{});
-    // json_str is already in buffer, no copy needed
-    return json_str;
+    var writer = std.Io.Writer.fixed(buffer);
+    try std.json.Stringify.value(value, .{}, &writer);
+    return writer.buffered();
 }
 
 // ANCHOR: json_stringifying
@@ -71,7 +67,7 @@ pub fn stringifyAlloc(allocator: std.mem.Allocator, value: anytype) ![]u8 {
 }
 
 /// Pretty print JSON
-pub fn prettyPrint(value: anytype, writer: std.io.AnyWriter) !void {
+pub fn prettyPrint(value: anytype, writer: *std.Io.Writer) !void {
     var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
     defer arena.deinit();
     const allocator = arena.allocator();
@@ -195,11 +191,11 @@ test "pretty print json" {
     };
 
     var buffer: [256]u8 = undefined;
-    var stream = std.io.fixedBufferStream(&buffer);
+    var stream = std.Io.Writer.fixed(&buffer);
 
-    try prettyPrint(data, stream.writer().any());
+    try prettyPrint(data, &stream);
 
-    const result = stream.getWritten();
+    const result = stream.buffered();
     try std.testing.expect(std.mem.indexOf(u8, result, "\n") != null);
 }
 

@@ -78,7 +78,7 @@ pub fn filter(
     items: []const i32,
     predicate: anytype,
 ) ![]i32 {
-    var result = std.ArrayList(i32){};
+    var result = std.ArrayList(i32).empty;
     errdefer result.deinit(allocator);
 
     for (items) |item| {

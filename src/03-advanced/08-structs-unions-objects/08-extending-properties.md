@@ -12,29 +12,6 @@ Add functionality by tracking additional state alongside the parent's behavior:
 
 ```zig
 {{#include ../../../code/03-advanced/08-structs-unions-objects/recipe_8_8.zig:basic_property_extension}}
-    }
-
-    pub fn getValue(self: *const ExtendedCounter) i32 {
-        return self.base.getValue();
-    }
-
-    // Extend setValue to record history
-    pub fn setValue(self: *ExtendedCounter, val: i32) void {
-        if (self.history_len < self.history.len) {
-            self.history[self.history_len] = self.base.getValue();
-            self.history_len += 1;
-        }
-        self.base.setValue(val);
-    }
-
-    pub fn increment(self: *ExtendedCounter) void {
-        self.setValue(self.base.getValue() + 1);
-    }
-
-    pub fn getHistory(self: *const ExtendedCounter) []const i32 {
-        return self.history[0..self.history_len];
-    }
-};
 ```
 
 `ExtendedCounter` tracks value history while maintaining the same interface as `BaseCounter`.
@@ -129,6 +106,7 @@ const ColoredRectangle = struct {
         };
     }
 
+    // Delegate basic properties
     pub fn getArea(self: *const ColoredRectangle) f32 {
         return self.rect.getArea();
     }
@@ -220,6 +198,7 @@ const Logger = struct {
     pub fn log(self: *Logger, message: []const u8) void {
         _ = message;
         self.log_count += 1;
+        // In reality: std.debug.print("[{s}] {s}\n", .{ self.prefix, message });
     }
 
     pub fn getLogCount(self: *const Logger) u32 {
@@ -356,8 +335,9 @@ const ValidatedDataStore = struct {
         return self.store.getValue();
     }
 
+    // Pre-processing: validate, post-processing: track failures
     pub fn setValue(self: *ValidatedDataStore, val: i32) !void {
-        // Pre-processing: validate
+        // Pre-processing
         if (val < self.min_value or val > self.max_value) {
             self.validation_failures += 1;
             return error.OutOfRange;
@@ -366,7 +346,7 @@ const ValidatedDataStore = struct {
         // Call parent
         self.store.setValue(val);
 
-        // Post-processing could track successful sets, etc.
+        // Post-processing could go here
     }
 
     pub fn getValidationFailures(self: *const ValidatedDataStore) u32 {

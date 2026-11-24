@@ -12,7 +12,7 @@ pub const Storage = struct {
 
     pub fn init(allocator: std.mem.Allocator) !Storage {
         return .{
-            .users = .{},
+            .users = .empty,
             .allocator = allocator,
         };
     }
@@ -20,7 +20,7 @@ pub const Storage = struct {
     pub fn deinit(self: *Storage) void {
         self.users.deinit(self.allocator);
     }
-// ANCHOR_END: storage_struct
+    // ANCHOR_END: storage_struct
 
     // ANCHOR: add_user
     pub fn addUser(self: *Storage, user: types.User) !void {

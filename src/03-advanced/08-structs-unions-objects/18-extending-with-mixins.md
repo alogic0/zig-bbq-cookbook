@@ -26,17 +26,30 @@ fn WithTiming(comptime T: type) type {
         inner: T,
         last_duration_ns: u64,
 
-        pub fn execute(self: *Self) void {
-            const start = std.time.nanoTimestamp();
+        const Self = @This();
+
+        pub fn init(inner: T) Self {
+            return Self{
+                .inner = inner,
+                .last_duration_ns = 0,
+            };
+        }
+
+        pub fn execute(self: *Self, io: std.Io) void {
+            const start = std.Io.Clock.awake.now(io).toNanoseconds();
             if (@hasDecl(T, "execute")) {
                 self.inner.execute();
             }
-            const end = std.time.nanoTimestamp();
+            const end = std.Io.Clock.awake.now(io).toNanoseconds();
             self.last_duration_ns = @intCast(end - start);
         }
 
         pub fn getDuration(self: *const Self) u64 {
             return self.last_duration_ns;
+        }
+
+        pub fn getInner(self: *Self) *T {
+            return &self.inner;
         }
     };
 }
@@ -62,6 +75,15 @@ fn WithValidation(comptime T: type) type {
         inner: T,
         validation_errors: u32,
 
+        const Self = @This();
+
+        pub fn init(inner: T) Self {
+            return Self{
+                .inner = inner,
+                .validation_errors = 0,
+            };
+        }
+
         pub fn setValue(self: *Self, value: i32) !void {
             if (value < 0) {
                 self.validation_errors += 1;
@@ -74,6 +96,10 @@ fn WithValidation(comptime T: type) type {
 
         pub fn getValidationErrors(self: *const Self) u32 {
             return self.validation_errors;
+        }
+
+        pub fn getInner(self: *Self) *T {
+            return &self.inner;
         }
     };
 }
@@ -91,6 +117,16 @@ fn WithCache(comptime T: type, comptime CacheType: type) type {
         inner: T,
         cache: ?CacheType,
         cache_hits: u32,
+
+        const Self = @This();
+
+        pub fn init(inner: T) Self {
+            return Self{
+                .inner = inner,
+                .cache = null,
+                .cache_hits = 0,
+            };
+        }
 
         pub fn compute(self: *Self) CacheType {
             if (self.cache) |cached| {
@@ -129,6 +165,12 @@ fn Serializable(comptime T: type) type {
     return struct {
         inner: T,
 
+        const Self = @This();
+
+        pub fn init(inner: T) Self {
+            return Self{ .inner = inner };
+        }
+
         pub fn toBytes(self: *const Self, buffer: []u8) !usize {
             if (buffer.len < @sizeOf(T)) return error.BufferTooSmall;
             const bytes = std.mem.asBytes(&self.inner);
@@ -142,6 +184,10 @@ fn Serializable(comptime T: type) type {
             const dest = std.mem.asBytes(&inner);
             @memcpy(dest, bytes[0..dest.len]);
             return Self{ .inner = inner };
+        }
+
+        pub fn getInner(self: *const Self) *const T {
+            return &self.inner;
         }
     };
 }
@@ -159,6 +205,15 @@ fn Observable(comptime T: type) type {
         inner: T,
         observers: u32,
 
+        const Self = @This();
+
+        pub fn init(inner: T) Self {
+            return Self{
+                .inner = inner,
+                .observers = 0,
+            };
+        }
+
         pub fn notify(self: *Self) void {
             self.observers += 1;
         }
@@ -172,6 +227,10 @@ fn Observable(comptime T: type) type {
 
         pub fn getNotificationCount(self: *const Self) u32 {
             return self.observers;
+        }
+
+        pub fn getInner(self: *Self) *T {
+            return &self.inner;
         }
     };
 }
@@ -188,6 +247,15 @@ fn WithRetry(comptime T: type, comptime max_retries: u32) type {
     return struct {
         inner: T,
         retry_count: u32,
+
+        const Self = @This();
+
+        pub fn init(inner: T) Self {
+            return Self{
+                .inner = inner,
+                .retry_count = 0,
+            };
+        }
 
         pub fn execute(self: *Self) !void {
             var attempts: u32 = 0;
@@ -225,8 +293,17 @@ fn WithDebug(comptime T: type, comptime enable_debug: bool) type {
             inner: T,
             debug_info: []const u8,
 
+            const Self = @This();
+
+            pub fn init(inner: T) Self {
+                return Self{
+                    .inner = inner,
+                    .debug_info = "Debug enabled",
+                };
+            }
+
             pub fn execute(self: *Self) void {
-                // Debug wrapper active
+                // Debug wrapper
                 if (@hasDecl(T, "execute")) {
                     self.inner.execute();
                 }
@@ -235,16 +312,29 @@ fn WithDebug(comptime T: type, comptime enable_debug: bool) type {
             pub fn getDebugInfo(self: *const Self) []const u8 {
                 return self.debug_info;
             }
+
+            pub fn getInner(self: *Self) *T {
+                return &self.inner;
+            }
         };
     } else {
         return struct {
             inner: T,
 
+            const Self = @This();
+
+            pub fn init(inner: T) Self {
+                return Self{ .inner = inner };
+            }
+
             pub fn execute(self: *Self) void {
-                // No debug overhead
                 if (@hasDecl(T, "execute")) {
                     self.inner.execute();
                 }
+            }
+
+            pub fn getInner(self: *Self) *T {
+                return &self.inner;
             }
         };
     }
@@ -263,6 +353,15 @@ fn ThreadSafe(comptime T: type) type {
         inner: T,
         lock_count: u32,
 
+        const Self = @This();
+
+        pub fn init(inner: T) Self {
+            return Self{
+                .inner = inner,
+                .lock_count = 0,
+            };
+        }
+
         pub fn withLock(self: *Self, comptime func: anytype) void {
             self.lock_count += 1;
             defer self.lock_count -= 1;
@@ -271,6 +370,10 @@ fn ThreadSafe(comptime T: type) type {
 
         pub fn getLockCount(self: *const Self) u32 {
             return self.lock_count;
+        }
+
+        pub fn getInner(self: *Self) *T {
+            return &self.inner;
         }
     };
 }
@@ -294,9 +397,9 @@ Mixins provide compile-time composition without runtime overhead.
 
 **Compile-time type generation**:
 ```zig
-fn Mixin(comptime T: type) type {  // Takes a type
-    return struct {                 // Returns a new type
-        inner: T,                   // Embeds original
+fn Mixin(comptime T: type) type { // Takes a type
+    return struct { // Returns a new type
+        inner: T, // Embeds original
         // ... additional fields and methods
     };
 }
@@ -322,7 +425,7 @@ return struct {
     inner: T,
     extra_field: u32,
     pub fn method(self: *Self) void {
-        self.inner.originalMethod();  // Delegate
+        self.inner.originalMethod(); // Delegate
         // ... extra behavior
     }
 };

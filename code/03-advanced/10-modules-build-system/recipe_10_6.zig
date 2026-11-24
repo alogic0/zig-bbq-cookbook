@@ -1,5 +1,5 @@
 // Recipe 10.6: Reloading Modules
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates module import caching, state management,
 // and patterns for dynamic code updates in Zig.

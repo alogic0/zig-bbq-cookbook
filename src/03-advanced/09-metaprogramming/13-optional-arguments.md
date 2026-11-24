@@ -40,6 +40,8 @@ fn Container(comptime T: type, comptime Options: type) type {
 
         pub fn append(self: *Self, item: T) !void {
             if (self.len >= Opts.capacity) {
+                // Note: Actual resizing would require an allocator parameter.
+                // The 'resizable' option is kept for demonstration purposes.
                 return error.CapacityExceeded;
             }
             self.data[self.len] = item;
@@ -66,6 +68,7 @@ test "optional type param" {
     };
     const CustomContainer = Container(i32, CustomOptions);
     var c2 = CustomContainer.init();
+    try c2.append(20);
     try testing.expectEqual(@as(usize, 5), CustomContainer.getCapacity());
 }
 ```
@@ -78,31 +81,32 @@ Process a variable number of arguments via tuples:
 
 ```zig
 fn sum(args: anytype) i32 {
-    const fields = @typeInfo(@TypeOf(args)).@"struct".fields;
+    const fields = @typeInfo(@TypeOf(args)).@"struct";
     var total: i32 = 0;
-    inline for (fields) |field| {
-        total += @field(args, field.name);
+    inline for (0..fields.field_names.len) |field_index| {
+        total += @field(args, fields.field_names[field_index]);
     }
     return total;
 }
 
 fn concat(allocator: std.mem.Allocator, args: anytype) ![]const u8 {
-    const fields = @typeInfo(@TypeOf(args)).@"struct".fields;
+    const fields = @typeInfo(@TypeOf(args)).@"struct";
 
     // Calculate total length
     var total_len: usize = 0;
-    inline for (fields) |field| {
-        const value = @field(args, field.name);
+    inline for (0..fields.field_names.len) |field_index| {
+        const value = @field(args, fields.field_names[field_index]);
         total_len += value.len;
     }
 
-    // Allocate and fill buffer
+    // Allocate buffer
     const buffer = try allocator.alloc(u8, total_len);
     errdefer allocator.free(buffer);
 
+    // Copy strings
     var pos: usize = 0;
-    inline for (fields) |field| {
-        const value = @field(args, field.name);
+    inline for (0..fields.field_names.len) |field_index| {
+        const value = @field(args, fields.field_names[field_index]);
         @memcpy(buffer[pos..][0..value.len], value);
         pos += value.len;
     }
@@ -117,9 +121,16 @@ test "variadic tuple" {
     const r2 = sum(.{ 1, 2, 3 });
     try testing.expectEqual(@as(i32, 6), r2);
 
-    const s = try concat(testing.allocator, .{ "hello", " ", "world" });
-    defer testing.allocator.free(s);
-    try testing.expectEqualStrings("hello world", s);
+    const r3 = sum(.{ 10, 20, 30, 40 });
+    try testing.expectEqual(@as(i32, 100), r3);
+
+    const s1 = try concat(testing.allocator, .{"hello"});
+    defer testing.allocator.free(s1);
+    try testing.expectEqualStrings("hello", s1);
+
+    const s2 = try concat(testing.allocator, .{ "hello", " ", "world" });
+    defer testing.allocator.free(s2);
+    try testing.expectEqualStrings("hello world", s2);
 }
 ```
 
@@ -155,6 +166,7 @@ fn Processor(comptime needs_allocator: bool) type {
                 if (self.buffer == null) {
                     self.buffer = try self.allocator.alloc(u8, 10);
                 }
+                return value * 2;
             }
             return value * 2;
         }
@@ -179,11 +191,14 @@ test "optional allocator" {
     defer p1.deinit();
     const r1 = try p1.process(10);
     try testing.expectEqual(@as(i32, 20), r1);
+    try testing.expect(WithAlloc.needsAllocator());
 
     const NoAlloc = Processor(false);
     var p2 = NoAlloc.init({});
+    defer p2.deinit();
     const r2 = try p2.process(15);
     try testing.expectEqual(@as(i32, 30), r2);
+    try testing.expect(!NoAlloc.needsAllocator());
 }
 ```
 
@@ -289,11 +304,15 @@ test "conditional fields" {
     const Full = Record(true, true);
     const r1 = Full.init("data", .{ .id = 123, .timestamp = 456 });
     try testing.expectEqual(@as(u64, 123), r1.id);
+    try testing.expectEqual(@as(u64, 456), r1.timestamp);
+    try testing.expect(Full.hasID());
+    try testing.expect(Full.hasTimestamp());
 
     const Minimal = Record(false, false);
     const r2 = Minimal.init("data", .{});
     try testing.expectEqualStrings("data", r2.data);
     try testing.expect(!Minimal.hasID());
+    try testing.expect(!Minimal.hasTimestamp());
 }
 ```
 
@@ -324,12 +343,16 @@ fn createArrayOpt(comptime T: type, comptime opts: struct {
 }
 
 test "default args" {
-    const arr1 = createArrayOpt(i32, .{});
-    try testing.expectEqual(@as(usize, 5), arr1.len);
+    const arr1 = createArray(i32, 3, 0);
+    try testing.expectEqual(@as(usize, 3), arr1.len);
+    try testing.expectEqual(@as(i32, 0), arr1[0]);
 
-    const arr2 = createArrayOpt(i32, .{ .size = 3, .default_value = 10 });
-    try testing.expectEqual(@as(usize, 3), arr2.len);
-    try testing.expectEqual(@as(i32, 10), arr2[0]);
+    const arr2 = createArrayOpt(i32, .{});
+    try testing.expectEqual(@as(usize, 5), arr2.len);
+
+    const arr3 = createArrayOpt(i32, .{ .size = 3, .default_value = 10 });
+    try testing.expectEqual(@as(usize, 3), arr3.len);
+    try testing.expectEqual(@as(i32, 10), arr3[0]);
 }
 ```
 
@@ -426,10 +449,14 @@ test "optional error type" {
     const r1 = try op1.execute();
     try testing.expectEqual(@as(i32, 20), r1);
 
+    const op2 = Fallible.init(-5);
+    const r2 = op2.execute();
+    try testing.expectError(error.OperationFailed, r2);
+
     const Infallible = Operation(false);
     const op3 = Infallible.init(-5);
     const r3 = op3.execute();
-    try testing.expectEqual(@as(i32, -10), r3); // No error checking needed
+    try testing.expectEqual(@as(i32, -10), r3);
 }
 ```
 
@@ -464,13 +491,22 @@ fn Validator(comptime T: type, comptime opts: struct {
 test "optional constraints" {
     const NoConstraints = Validator(i32, .{});
     try testing.expect(NoConstraints.validate(100));
+    try testing.expect(NoConstraints.validate(0));
+    try testing.expect(NoConstraints.validate(-100));
+
+    const MinOnly = Validator(i32, .{ .min_value = 10 });
+    try testing.expect(MinOnly.validate(10));
+    try testing.expect(MinOnly.validate(100));
+    try testing.expect(!MinOnly.validate(5));
 
     const Range = Validator(i32, .{ .min_value = 0, .max_value = 100 });
     try testing.expect(Range.validate(50));
+    try testing.expect(!Range.validate(-1));
     try testing.expect(!Range.validate(101));
 
     const NoZero = Validator(i32, .{ .allow_zero = false });
     try testing.expect(!NoZero.validate(0));
+    try testing.expect(NoZero.validate(1));
 }
 ```
 
@@ -514,18 +550,34 @@ fn Wrapper(comptime T: type, comptime features: struct {
             }
             return self.value;
         }
+
+        pub fn hasLogging() bool {
+            return features.logging;
+        }
+
+        pub fn hasValidation() bool {
+            return features.validation;
+        }
+
+        pub fn hasCaching() bool {
+            return features.caching;
+        }
     };
 }
 
 test "optional wrapper" {
-    const AllFeatures = Wrapper(i32, .{ .logging = true, .caching = true });
+    const AllFeatures = Wrapper(i32, .{ .logging = true, .validation = true, .caching = true });
     var w1 = AllFeatures.init(42);
     try testing.expectEqual(@as(i32, 42), w1.get());
     try testing.expectEqual(@as(u32, 1), w1.log_count);
+    try testing.expect(AllFeatures.hasLogging());
+    try testing.expect(AllFeatures.hasValidation());
+    try testing.expect(AllFeatures.hasCaching());
 
     const NoFeatures = Wrapper(i32, .{});
     var w2 = NoFeatures.init(10);
     try testing.expectEqual(@as(i32, 10), w2.get());
+    try testing.expect(!NoFeatures.hasLogging());
 }
 ```
 

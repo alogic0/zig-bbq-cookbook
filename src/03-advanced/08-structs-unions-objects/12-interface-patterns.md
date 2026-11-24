@@ -12,12 +12,6 @@ Use fat pointers containing a vtable for runtime polymorphism:
 
 ```zig
 {{#include ../../../code/03-advanced/08-structs-unions-objects/recipe_8_12.zig:vtable_interface}}
-        return Writer{
-            .ptr = self,
-            .writeFn = writeFn,
-        };
-    }
-};
 ```
 
 This pattern is similar to Go interfaces and allows different implementations to be used through the same interface.
@@ -46,6 +40,15 @@ const Shape = union(enum) {
 
         pub fn area(self: Rectangle) f32 {
             return self.width * self.height;
+        }
+    };
+
+    const Triangle = struct {
+        base: f32,
+        height: f32,
+
+        pub fn area(self: Triangle) f32 {
+            return 0.5 * self.base * self.height;
         }
     };
 
@@ -119,7 +122,7 @@ Combine multiple interfaces using separate vtables:
 ```zig
 const Reader = struct {
     ptr: *anyopaque,
-    readFn: *const fn (ptr: *anyopaque, buffer: []u8) anyerror!usize,
+    readFn: *const fn (ptr: *anyopaque, buffer: []u8) IOError!usize,
 
     pub fn read(self: Reader, buffer: []u8) !usize {
         return self.readFn(self.ptr, buffer);
@@ -128,7 +131,7 @@ const Reader = struct {
 
 const Seeker = struct {
     ptr: *anyopaque,
-    seekFn: *const fn (ptr: *anyopaque, pos: u64) anyerror!void,
+    seekFn: *const fn (ptr: *anyopaque, pos: u64) IOError!void,
 
     pub fn seek(self: Seeker, pos: u64) !void {
         return self.seekFn(self.ptr, pos);
@@ -139,7 +142,28 @@ const MemoryFile = struct {
     data: []const u8,
     position: usize,
 
-    // Implement both Reader and Seeker
+    pub fn init(data: []const u8) MemoryFile {
+        return MemoryFile{
+            .data = data,
+            .position = 0,
+        };
+    }
+
+    fn readFn(ptr: *anyopaque, buffer: []u8) IOError!usize {
+        const self: *MemoryFile = @ptrCast(@alignCast(ptr));
+        const remaining = self.data[self.position..];
+        const to_read = @min(buffer.len, remaining.len);
+        @memcpy(buffer[0..to_read], remaining[0..to_read]);
+        self.position += to_read;
+        return to_read;
+    }
+
+    fn seekFn(ptr: *anyopaque, pos: u64) IOError!void {
+        const self: *MemoryFile = @ptrCast(@alignCast(ptr));
+        if (pos > self.data.len) return error.InvalidSeekPos;
+        self.position = @intCast(pos);
+    }
+
     pub fn reader(self: *MemoryFile) Reader {
         return Reader{ .ptr = self, .readFn = readFn };
     }
@@ -224,7 +248,7 @@ Combine multiple interfaces into a single type:
 ```zig
 const Closeable = struct {
     ptr: *anyopaque,
-    closeFn: *const fn (ptr: *anyopaque) anyerror!void,
+    closeFn: *const fn (ptr: *anyopaque) IOError!void,
 
     pub fn close(self: Closeable) !void {
         return self.closeFn(self.ptr);
@@ -298,7 +322,7 @@ Zig's approach to interfaces emphasizes explicitness and zero-cost abstractions.
 ### Common Patterns
 
 **Standard library pattern**: Most stdlib types use the vtable pattern
-- `std.io.Reader`, `std.io.Writer`
+- `std.Io.Reader`, `std.Io.Writer`
 - Fat pointers with function pointers
 
 **Application pattern**: Use tagged unions for domain types

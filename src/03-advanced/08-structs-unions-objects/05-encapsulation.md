@@ -18,10 +18,10 @@ Fields without `pub` are private to the defining file:
 
 ```zig
 const BankAccount = struct {
-    balance: f64,        // Private - cannot access from other files
-    account_number: []const u8,  // Private
+    balance: f64,
+    account_number: []const u8,
 
-    pub const Currency = enum { USD, EUR, GBP };  // Public constant
+    pub const Currency = enum { USD, EUR, GBP };
 
     pub fn init(account_number: []const u8) BankAccount {
         return BankAccount{
@@ -49,8 +49,6 @@ test "bank account encapsulation" {
 
     try account.deposit(100.50);
     try std.testing.expectEqual(@as(f64, 100.50), account.getBalance());
-
-    // Private fields accessible within same file
     try std.testing.expect(account.validateBalance());
 }
 ```
@@ -68,13 +66,9 @@ const InternalCache = struct {
 
 // Public struct
 pub const DataStore = struct {
-    // Private field
     cache: InternalCache,
-
-    // Public field (accessible since struct is pub)
     name: []const u8,
 
-    // Private initialization
     fn initCache() InternalCache {
         return InternalCache{
             .data = undefined,
@@ -82,7 +76,6 @@ pub const DataStore = struct {
         };
     }
 
-    // Public initialization
     pub fn init(name: []const u8) DataStore {
         return DataStore{
             .cache = initCache(),
@@ -242,7 +235,6 @@ pub const Database = struct {
     pub fn execute(self: *Self, query: []const u8) !void {
         _ = self;
         _ = query;
-        // Execute query
     }
 };
 
@@ -386,7 +378,8 @@ const ConsoleLogger = struct {
 
     fn log(ptr: *anyopaque, msg: []const u8) void {
         const self: *ConsoleLogger = @ptrCast(@alignCast(ptr));
-        std.debug.print("[{s}] {s}\n", .{ self.prefix, msg });
+        _ = self;
+        _ = msg;
     }
 
     const vtable = Logger.VTable{
@@ -415,8 +408,8 @@ test "interface pattern" {
 ```zig
 // Good: Only expose what's necessary
 pub const Widget = struct {
-    id: u32,          // Private
-    state: State,     // Private
+    id: u32, // Private
+    state: State, // Private
 
     pub fn getId(self: *const Widget) u32 {
         return self.id;
@@ -427,13 +420,20 @@ pub const Widget = struct {
 **Document Public API:**
 ```zig
 /// Represents a thread-safe counter
-pub const Counter = struct {
-    /// Get the current count
+const Counter = struct {
+    value: i32,
+
+    pub fn init() Counter {
+        return Counter{ .value = 0 };
+    }
+
+    pub fn increment(self: *Counter) void {
+        self.value += 1;
+    }
+
     pub fn get(self: *const Counter) i32 {
         return self.value;
     }
-
-    value: i32,  // Implementation detail
 };
 ```
 
@@ -441,12 +441,12 @@ pub const Counter = struct {
 ```zig
 pub const Resource = struct {
     // Public methods use clear names
-    pub fn create() !Resource { }
-    pub fn destroy(self: *Resource) void { }
+    pub fn create() !Resource {}
+    pub fn destroy(self: *Resource) void {}
 
     // Private helpers use descriptive names
-    fn allocateBuffer(size: usize) ![]u8 { }
-    fn validateInput(data: []const u8) bool { }
+    fn allocateBuffer(size: usize) ![]u8 {}
+    fn validateInput(data: []const u8) bool {}
 };
 ```
 
@@ -454,13 +454,13 @@ pub const Resource = struct {
 ```zig
 // Public interface
 pub const API = struct {
-    pub fn processData(data: []const u8) !Result { }
+    pub fn processData(data: []const u8) !Result {}
 };
 
 // Private implementation details
 const Implementation = struct {
-    fn parseData(data: []const u8) !ParsedData { }
-    fn validateData(parsed: *const ParsedData) !void { }
+    fn parseData(data: []const u8) !ParsedData {}
+    fn validateData(parsed: *const ParsedData) !void {}
 };
 ```
 

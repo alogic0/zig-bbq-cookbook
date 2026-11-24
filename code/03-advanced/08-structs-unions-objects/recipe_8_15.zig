@@ -1,5 +1,5 @@
 // Recipe 8.15: Delegating Attribute Access
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 
 const std = @import("std");
 const testing = std.testing;
@@ -288,7 +288,7 @@ const LoggedDatabase = struct {
     pub fn init(allocator: std.mem.Allocator) LoggedDatabase {
         return LoggedDatabase{
             .db = Database.init(),
-            .query_log = std.ArrayList([]const u8){},
+            .query_log = std.ArrayList([]const u8).empty,
             .allocator = allocator,
         };
     }
@@ -420,7 +420,7 @@ const BufferWriter = struct {
 
     pub fn init(allocator: std.mem.Allocator) BufferWriter {
         return BufferWriter{
-            .buffer = std.ArrayList(u8){},
+            .buffer = std.ArrayList(u8).empty,
             .allocator = allocator,
         };
     }

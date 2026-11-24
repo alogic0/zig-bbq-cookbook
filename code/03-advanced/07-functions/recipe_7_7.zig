@@ -79,7 +79,7 @@ pub fn filterSlice(
     items: []const i32,
     filter_fn: FilterFn,
 ) ![]i32 {
-    var result = std.ArrayList(i32){};
+    var result = std.ArrayList(i32).empty;
     errdefer result.deinit(allocator);
 
     for (items) |item| {
@@ -102,7 +102,7 @@ pub fn StringBuilder(allocator: std.mem.Allocator) type {
 
         pub fn init() Self {
             return .{
-                .buffer = std.ArrayList(u8){},
+                .buffer = std.ArrayList(u8).empty,
             };
         }
 
@@ -459,7 +459,7 @@ test "event listener" {
 
     const allocator = std.testing.allocator;
     var logger = Logger{
-        .messages = std.ArrayList([]const u8){},
+        .messages = std.ArrayList([]const u8).empty,
         .allocator = allocator,
     };
     defer logger.deinit();

@@ -1,5 +1,5 @@
 // Recipe 9.6: Defining Decorators as Part of a Struct
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 
 const std = @import("std");
 const testing = std.testing;
@@ -226,9 +226,9 @@ test "stateful decorators" {
     try testing.expectEqual(@as(u32, 0), Counted.getCallCount());
 
     const MinMaxed = StatefulDecorators.WithMinMax(double);
-    _ = MinMaxed.call(5);  // 10
+    _ = MinMaxed.call(5); // 10
     _ = MinMaxed.call(10); // 20
-    _ = MinMaxed.call(2);  // 4
+    _ = MinMaxed.call(2); // 4
 
     try testing.expectEqual(@as(?i32, 4), MinMaxed.getMin());
     try testing.expectEqual(@as(?i32, 20), MinMaxed.getMax());

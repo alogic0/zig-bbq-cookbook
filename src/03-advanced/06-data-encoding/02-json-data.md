@@ -66,17 +66,13 @@ Serialize structs to JSON:
 
 ```zig
 pub fn stringifyToBuffer(value: anytype, buffer: []u8) ![]const u8 {
-    var stream = std.io.fixedBufferStream(buffer);
-    try std.json.stringify(value, .{}, stream.writer());
-    return stream.getWritten();
+    var writer = std.Io.Writer.fixed(buffer);
+    try std.json.Stringify.value(value, .{}, &writer);
+    return writer.buffered();
 }
 
 pub fn stringifyAlloc(allocator: std.mem.Allocator, value: anytype) ![]u8 {
-    var list: std.ArrayList(u8) = .{};
-    errdefer list.deinit(allocator);
-
-    try std.json.stringify(value, .{}, list.writer(allocator));
-    return try list.toOwnedSlice(allocator);
+    return try std.json.Stringify.valueAlloc(allocator, value, .{});
 }
 
 test "stringify to buffer" {
@@ -95,13 +91,15 @@ test "stringify to buffer" {
 Format JSON with indentation:
 
 ```zig
-pub fn prettyPrint(
-    value: anytype,
-    writer: std.io.AnyWriter,
-) !void {
-    try std.json.stringify(value, .{
+pub fn prettyPrint(value: anytype, writer: *std.Io.Writer) !void {
+    var arena = std.heap.ArenaAllocator.init(std.heap.page_allocator);
+    defer arena.deinit();
+    const allocator = arena.allocator();
+
+    const json_str = try std.json.Stringify.valueAlloc(allocator, value, .{
         .whitespace = .indent_2,
-    }, writer);
+    });
+    try writer.writeAll(json_str);
 }
 
 test "pretty print" {
@@ -111,11 +109,11 @@ test "pretty print" {
     };
 
     var buffer: [256]u8 = undefined;
-    var stream = std.io.fixedBufferStream(&buffer);
+    var stream = std.Io.Writer.fixed(&buffer);
 
-    try prettyPrint(data, stream.writer().any());
+    try prettyPrint(data, &stream);
 
-    const result = stream.getWritten();
+    const result = stream.buffered();
     // Should contain newlines and indentation
     try std.testing.expect(std.mem.indexOf(u8, result, "\n") != null);
 }
@@ -129,12 +127,7 @@ Parse JSON arrays:
 test "parse array" {
     const json = "[1, 2, 3, 4, 5]";
 
-    const parsed = try std.json.parseFromSlice(
-        []i32,
-        std.testing.allocator,
-        json,
-        .{},
-    );
+    const parsed = try parseJson([]i32, std.testing.allocator, json);
     defer parsed.deinit();
 
     try std.testing.expectEqual(@as(usize, 5), parsed.value.len);
@@ -157,7 +150,7 @@ const Address = struct {
 const Person = struct {
     name: []const u8,
     age: u32,
-    address: Address,
+    email: ?[]const u8 = null,
 };
 
 test "nested structures" {
@@ -173,16 +166,14 @@ test "nested structures" {
         \\}
     ;
 
-    const parsed = try std.json.parseFromSlice(
-        Person,
-        std.testing.allocator,
-        json,
-        .{},
-    );
+    const parsed = try parseJson(PersonWithAddress, std.testing.allocator, json);
     defer parsed.deinit();
 
     try std.testing.expectEqualStrings("Alice", parsed.value.name);
+    try std.testing.expectEqual(@as(u32, 30), parsed.value.age);
+    try std.testing.expectEqualStrings("123 Main St", parsed.value.address.street);
     try std.testing.expectEqualStrings("Springfield", parsed.value.address.city);
+    try std.testing.expectEqualStrings("12345", parsed.value.address.zip);
 }
 ```
 
@@ -203,14 +194,10 @@ test "optional fields" {
         \\{"host":"localhost","port":8080,"ssl":true}
     ;
 
-    const parsed = try std.json.parseFromSlice(
-        Config,
-        std.testing.allocator,
-        json,
-        .{},
-    );
+    const parsed = try parseJson(Config, std.testing.allocator, json);
     defer parsed.deinit();
 
+    try std.testing.expectEqualStrings("localhost", parsed.value.host);
     try std.testing.expectEqual(@as(u16, 8080), parsed.value.port);
     try std.testing.expectEqual(@as(bool, true), parsed.value.ssl.?);
     try std.testing.expect(parsed.value.timeout == null);
@@ -227,12 +214,7 @@ test "dynamic json" {
         \\{"name":"Alice","scores":[95,87,92]}
     ;
 
-    const parsed = try std.json.parseFromSlice(
-        std.json.Value,
-        std.testing.allocator,
-        json,
-        .{},
-    );
+    const parsed = try parseJson(std.json.Value, std.testing.allocator, json);
     defer parsed.deinit();
 
     const obj = parsed.value.object;
@@ -241,6 +223,7 @@ test "dynamic json" {
 
     const scores = obj.get("scores").?.array;
     try std.testing.expectEqual(@as(usize, 3), scores.items.len);
+    try std.testing.expectEqual(@as(i64, 95), scores.items[0].integer);
 }
 ```
 
@@ -267,11 +250,11 @@ test "custom serialization" {
     const point = Point{ .x = 10.5, .y = 20.3 };
 
     var buffer: [128]u8 = undefined;
-    var stream = std.io.fixedBufferStream(&buffer);
+    var stream = std.Io.Writer.fixed(&buffer);
 
-    try std.json.stringify(point, .{}, stream.writer());
+    try std.json.stringify(point, .{}, &stream);
 
-    const result = stream.getWritten();
+    const result = stream.buffered();
     try std.testing.expect(std.mem.indexOf(u8, result, "10.5") != null);
 }
 ```
@@ -321,7 +304,7 @@ Parse large JSON files incrementally:
 ```zig
 pub fn parseJsonStream(
     allocator: std.mem.Allocator,
-    reader: std.io.AnyReader,
+    reader: *std.Io.Reader,
 ) !std.json.Parsed(std.json.Value) {
     const json_text = try reader.readAllAlloc(allocator, 1024 * 1024);
     defer allocator.free(json_text);
@@ -356,6 +339,10 @@ pub fn parseJsonSafe(
         },
         error.UnexpectedToken => {
             std.debug.print("Unexpected JSON token\n", .{});
+            return error.InvalidJson;
+        },
+        error.SyntaxError => {
+            std.debug.print("Invalid JSON syntax\n", .{});
             return error.InvalidJson;
         },
         else => return err,
@@ -406,12 +393,7 @@ test "json to hashmap" {
         \\{"key1":"value1","key2":"value2"}
     ;
 
-    const parsed = try std.json.parseFromSlice(
-        std.json.Value,
-        std.testing.allocator,
-        json,
-        .{},
-    );
+    const parsed = try parseJson(std.json.Value, std.testing.allocator, json);
     defer parsed.deinit();
 
     const map = parsed.value.object;
@@ -436,12 +418,7 @@ test "parse numbers" {
         \\{"int_val":42,"float_val":3.14159}
     ;
 
-    const parsed = try std.json.parseFromSlice(
-        Numbers,
-        std.testing.allocator,
-        json,
-        .{},
-    );
+    const parsed = try parseJson(Numbers, std.testing.allocator, json);
     defer parsed.deinit();
 
     try std.testing.expectEqual(@as(i64, 42), parsed.value.int_val);
@@ -461,11 +438,7 @@ test "special characters" {
     };
 
     var buffer: [256]u8 = undefined;
-    var stream = std.io.fixedBufferStream(&buffer);
-
-    try std.json.stringify(data, .{}, stream.writer());
-
-    const result = stream.getWritten();
+    const result = try stringifyToBuffer(data, &buffer);
     try std.testing.expect(std.mem.indexOf(u8, result, "\\n") != null);
     try std.testing.expect(std.mem.indexOf(u8, result, "\\\"") != null);
 }
@@ -480,7 +453,7 @@ test "special characters" {
 
 **Writing:**
 - Use `ArrayList` writer for dynamic size
-- Use `fixedBufferStream` when size is known
+- Use `std.Io.Writer.fixed` when the output must fit a known buffer
 - Pretty printing adds overhead
 
 **Memory:**
@@ -493,17 +466,19 @@ use(parsed.value);
 // Bad: Multiple parses without cleanup
 const p1 = try std.json.parseFromSlice(T, allocator, json, .{});
 const p2 = try std.json.parseFromSlice(T, allocator, json, .{}); // Leak!
+
 ```
 
 ### Common Patterns
 
 **Configuration files:**
 ```zig
-pub fn loadConfig(allocator: std.mem.Allocator, path: []const u8) !Config {
-    const file = try std.fs.cwd().openFile(path, .{});
-    defer file.close();
+pub fn loadConfig(io: std.Io, allocator: std.mem.Allocator, path: []const u8) !Config {
+    const file = try std.Io.Dir.cwd().openFile(io, path, .{});
+    defer file.close(io);
 
-    const json_text = try file.readToEndAlloc(allocator, 1024 * 1024);
+    var file_reader = file.reader(io, &.{});
+    const json_text = try file_reader.interface.allocRemaining(allocator, .limited(1024 * 1024));
     defer allocator.free(json_text);
 
     const parsed = try std.json.parseFromSlice(Config, allocator, json_text, .{});
@@ -541,7 +516,7 @@ pub fn parseJsonLines(
     allocator: std.mem.Allocator,
     text: []const u8,
 ) ![]T {
-    var results: std.ArrayList(T) = .{};
+    var results: std.ArrayList(T) = .empty;
     errdefer results.deinit(allocator);
 
     var lines = std.mem.splitScalar(u8, text, '\n');

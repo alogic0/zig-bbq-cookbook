@@ -1,40 +1,41 @@
 // Recipe 8.3: Making Objects Support the Context-Management Protocol
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 
 const std = @import("std");
 
 // ANCHOR: basic_defer
 // Basic defer pattern
 const File = struct {
-    handle: std.fs.File,
+    handle: std.Io.File,
     path: []const u8,
 
-    pub fn init(path: []const u8) !File {
-        const file = try std.fs.cwd().createFile(path, .{});
+    pub fn init(io: std.Io, path: []const u8) !File {
+        const file = try std.Io.Dir.cwd().createFile(io, path, .{});
         return File{
             .handle = file,
             .path = path,
         };
     }
 
-    pub fn deinit(self: *File) void {
-        self.handle.close();
+    pub fn deinit(self: *File, io: std.Io) void {
+        self.handle.close(io);
     }
 
-    pub fn write(self: *File, data: []const u8) !void {
-        try self.handle.writeAll(data);
+    pub fn write(self: *File, io: std.Io, data: []const u8) !void {
+        try self.handle.writeStreamingAll(io, data);
     }
 };
 // ANCHOR_END: basic_defer
 
 test "basic defer pattern" {
+    const io = std.testing.io;
     const test_file = "test_defer.txt";
-    defer std.fs.cwd().deleteFile(test_file) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_file) catch {};
 
-    var file = try File.init(test_file);
-    defer file.deinit();
+    var file = try File.init(io, test_file);
+    defer file.deinit(io);
 
-    try file.write("Hello, World!");
+    try file.write(io, "Hello, World!");
 }
 
 // Database with defer
@@ -186,24 +187,25 @@ test "scoped resource" {
 
 // Lock guard pattern
 const LockGuard = struct {
-    mutex: *std.Thread.Mutex,
+    mutex: *std.Io.Mutex,
 
-    pub fn init(mutex: *std.Thread.Mutex) LockGuard {
-        mutex.lock();
+    pub fn init(io: std.Io, mutex: *std.Io.Mutex) LockGuard {
+        mutex.lockUncancelable(io);
         return LockGuard{ .mutex = mutex };
     }
 
-    pub fn deinit(self: *LockGuard) void {
-        self.mutex.unlock();
+    pub fn deinit(self: *LockGuard, io: std.Io) void {
+        self.mutex.unlock(io);
     }
 };
 
 test "lock guard" {
-    var mutex = std.Thread.Mutex{};
+    const io = std.testing.io;
+    var mutex = std.Io.Mutex.init;
 
     {
-        var guard = LockGuard.init(&mutex);
-        defer guard.deinit();
+        var guard = LockGuard.init(io, &mutex);
+        defer guard.deinit(io);
     }
 }
 
@@ -301,7 +303,7 @@ const Builder = struct {
 
     pub fn init(allocator: std.mem.Allocator) Builder {
         return Builder{
-            .items = std.ArrayList([]const u8){},
+            .items = std.ArrayList([]const u8).empty,
             .allocator = allocator,
         };
     }

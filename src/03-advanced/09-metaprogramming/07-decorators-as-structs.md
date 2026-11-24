@@ -236,7 +236,7 @@ fn HistoryDecorator(comptime Func: type) type {
             return .{
                 .func = func,
                 .allocator = allocator,
-                .history = .{ .items = &.{}, .capacity = 0 },
+                .history = .empty,
             };
         }
 
@@ -574,7 +574,7 @@ Allow clearing state for reuse or testing.
 
 Struct fields are not inherently thread-safe:
 ```zig
-state: std.atomic.Value(u32),  // For concurrent access
+state: std.atomic.Value(u32), // For concurrent access
 ```
 
 Use atomics for thread-safe state.
@@ -670,7 +670,7 @@ All decorators share same call signature.
 ```zig
 const AnyDecorator = struct {
     ptr: *anyopaque,
-    callFn: *const fn(*anyopaque, i32) i32,
+    callFn: *const fn (*anyopaque, i32) i32,
 
     pub fn call(self: *AnyDecorator, x: i32) i32 {
         return self.callFn(self.ptr, x);
@@ -690,7 +690,7 @@ Hide concrete decorator types if needed.
 
 **Indirection cost**:
 ```zig
-self.func.call(x)  // One level of indirection
+self.func.call(x) // One level of indirection
 ```
 
 Minimal, often inlined by compiler.
@@ -794,17 +794,14 @@ last_input: ?Input = null,
 **Struct size**:
 ```zig
 test "decorator size" {
-    try testing.expectEqual(
-        @sizeOf(WrappedFunc) + @sizeOf(State),
-        @sizeOf(Decorator(WrappedFunc))
-    );
+    try testing.expectEqual(@sizeOf(WrappedFunc) + @sizeOf(State), @sizeOf(Decorator(WrappedFunc)));
 }
 ```
 
 **Alignment**:
 ```zig
 return struct {
-    func: Func align(8),  // Control alignment
+    func: Func align(8), // Control alignment
     state: State,
 };
 ```

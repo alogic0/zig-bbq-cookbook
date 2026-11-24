@@ -1,5 +1,5 @@
 // Recipe 8.19: Implementing Stateful Objects or State Machines
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 
 const std = @import("std");
 const testing = std.testing;
@@ -395,7 +395,7 @@ const Workflow = struct {
     pub fn init(allocator: std.mem.Allocator) Workflow {
         return Workflow{
             .current = .draft,
-            .history = std.ArrayList(WorkflowState){},
+            .history = std.ArrayList(WorkflowState).empty,
             .allocator = allocator,
         };
     }

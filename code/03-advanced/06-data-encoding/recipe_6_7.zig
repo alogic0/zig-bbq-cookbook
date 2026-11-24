@@ -3,11 +3,11 @@ const std = @import("std");
 // ANCHOR: basic_hex_conversion
 /// Convert bytes to hexadecimal string (lowercase)
 pub fn bytesToHex(allocator: std.mem.Allocator, bytes: []const u8) ![]u8 {
-    var list = std.ArrayList(u8){};
+    var list = std.ArrayList(u8).empty;
     errdefer list.deinit(allocator);
 
     for (bytes) |byte| {
-        try list.writer(allocator).print("{x:0>2}", .{byte});
+        try list.print(allocator, "{x:0>2}", .{byte});
     }
 
     return list.toOwnedSlice(allocator);
@@ -44,11 +44,11 @@ fn hexCharToNibble(char: u8) !u8 {
 
 /// Convert bytes to hexadecimal string (uppercase)
 pub fn bytesToHexUpper(allocator: std.mem.Allocator, bytes: []const u8) ![]u8 {
-    var list = std.ArrayList(u8){};
+    var list = std.ArrayList(u8).empty;
     errdefer list.deinit(allocator);
 
     for (bytes) |byte| {
-        try list.writer(allocator).print("{X:0>2}", .{byte});
+        try list.print(allocator, "{X:0>2}", .{byte});
     }
 
     return list.toOwnedSlice(allocator);
@@ -64,7 +64,7 @@ pub fn bytesToHexWithSep(
         return allocator.alloc(u8, 0);
     }
 
-    var result = std.ArrayList(u8){};
+    var result = std.ArrayList(u8).empty;
     errdefer result.deinit(allocator);
 
     for (bytes, 0..) |byte, i| {
@@ -82,7 +82,7 @@ pub fn bytesToHexWithSep(
 // ANCHOR: hex_dump
 /// Create hex dump with ASCII representation
 pub fn hexDump(allocator: std.mem.Allocator, bytes: []const u8) ![]u8 {
-    var result = std.ArrayList(u8){};
+    var result = std.ArrayList(u8).empty;
     errdefer result.deinit(allocator);
 
     var offset: usize = 0;
@@ -183,7 +183,7 @@ pub fn bytesToHexBuf(bytes: []const u8, out: []u8) !void {
 
 /// Decode hex string to bytes, skipping invalid characters
 pub fn hexToBytesLenient(allocator: std.mem.Allocator, hex: []const u8) ![]u8 {
-    var result = std.ArrayList(u8){};
+    var result = std.ArrayList(u8).empty;
     errdefer result.deinit(allocator);
 
     var i: usize = 0;

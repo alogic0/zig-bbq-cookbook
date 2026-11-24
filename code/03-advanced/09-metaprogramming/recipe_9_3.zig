@@ -1,5 +1,5 @@
 // Recipe 9.3: Unwrapping a Decorator
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 
 const std = @import("std");
 const testing = std.testing;
@@ -112,7 +112,7 @@ fn MetadataWrapper(comptime func: anytype) type {
     return struct {
         pub const original_function = func;
         pub const original_name = @typeName(@TypeOf(func));
-        pub const param_count = func_info.@"fn".params.len;
+        pub const param_count = func_info.@"fn".param_types.len;
 
         pub fn call(args: anytype) ReturnType {
             return @call(.auto, func, args);

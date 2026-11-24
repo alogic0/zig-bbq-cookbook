@@ -1,5 +1,5 @@
 // Recipe 10.5: Making Separate Directories of Code Import Under a Common Namespace
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates how to organize separate feature directories
 // under a common namespace using a namespace aggregator module.

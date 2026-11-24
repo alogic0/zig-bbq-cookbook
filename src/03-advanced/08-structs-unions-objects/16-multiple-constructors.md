@@ -78,12 +78,10 @@ const Email = struct {
         return Email{ .address = address };
     }
 
-    pub fn anonymous(allocator: std.mem.Allocator) !Email {
-        const address = try std.fmt.allocPrint(
-            allocator,
-            "user{d}@example.com",
-            .{std.crypto.random.int(u32)}
-        );
+    pub fn anonymous(io: std.Io, allocator: std.mem.Allocator) !Email {
+        var id: u32 = undefined;
+        io.random(std.mem.asBytes(&id));
+        const address = try std.fmt.allocPrint(allocator, "user{d}@example.com", .{id});
         return Email{ .address = address };
     }
 };
@@ -122,6 +120,12 @@ const HttpRequest = struct {
             .headers = null,
             .body = body,
         };
+    }
+
+    pub fn withHeaders(self: HttpRequest, headers: std.StringHashMap([]const u8)) HttpRequest {
+        var req = self;
+        req.headers = headers;
+        return req;
     }
 };
 ```
@@ -198,6 +202,14 @@ const Config = struct {
         };
     }
 
+    pub fn testing() Config {
+        return Config{
+            .environment = "testing",
+            .debug_mode = true,
+            .log_level = 4,
+        };
+    }
+
     pub fn fromEnv(env: []const u8) Config {
         if (std.mem.eql(u8, env, "prod")) {
             return Config.production();
@@ -240,6 +252,10 @@ const Color = struct {
 
     pub fn white() Color {
         return Color.init(255, 255, 255);
+    }
+
+    pub fn red() Color {
+        return Color.init(255, 0, 0);
     }
 
     pub fn fromGrayscale(value: u8) Color {
@@ -362,7 +378,7 @@ pub fn origin() Type {
 All constructors are regular functions that get inlined:
 
 ```zig
-const p = Point.origin();  // Inlined to: Point{ .x = 0, .y = 0 }
+const p = Point.origin(); // Inlined to: Point{ .x = 0, .y = 0 }
 ```
 
 No runtime overhead compared to direct initialization. The compiler optimizes away the function call.

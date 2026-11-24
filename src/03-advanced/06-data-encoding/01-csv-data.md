@@ -38,10 +38,10 @@ Basic CSV writer implementation:
 
 ```zig
 pub const CsvWriter = struct {
-    writer: std.io.AnyWriter,
+    writer: *std.Io.Writer,
     delimiter: u8 = ',',
 
-    pub fn init(writer: std.io.AnyWriter) CsvWriter {
+    pub fn init(writer: *std.Io.Writer) CsvWriter {
         return .{ .writer = writer };
     }
 
@@ -66,7 +66,7 @@ pub const CsvWriter = struct {
         if (needs_quotes) {
             try self.writer.writeByte('"');
             for (field) |c| {
-                if (c == '"') try self.writer.writeByte('"'); // Escape quotes
+                if (c == '"') try self.writer.writeByte('"');
                 try self.writer.writeByte(c);
             }
             try self.writer.writeByte('"');
@@ -88,24 +88,24 @@ CSV reader with proper parsing:
 ```zig
 pub const CsvReader = struct {
     allocator: std.mem.Allocator,
-    reader: std.io.AnyReader,
+    reader: *std.Io.Reader,
     delimiter: u8 = ',',
     buffer: std.ArrayList(u8),
 
-    pub fn init(allocator: std.mem.Allocator, reader: std.io.AnyReader) CsvReader {
+    pub fn init(allocator: std.mem.Allocator, reader: *std.Io.Reader) CsvReader {
         return .{
             .allocator = allocator,
             .reader = reader,
-            .buffer = std.ArrayList(u8).init(allocator),
+            .buffer = .empty,
         };
     }
 
     pub fn deinit(self: *CsvReader) void {
-        self.buffer.deinit();
+        self.buffer.deinit(self.allocator);
     }
 
     pub fn readRow(self: *CsvReader, allocator: std.mem.Allocator) !?[][]u8 {
-        var fields: std.ArrayList([]u8) = .{};
+        var fields: std.ArrayList([]u8) = .empty;
         errdefer {
             for (fields.items) |field| allocator.free(field);
             fields.deinit(allocator);
@@ -116,7 +116,7 @@ pub const CsvReader = struct {
         self.buffer.clearRetainingCapacity();
 
         while (true) {
-            const byte = self.reader.readByte() catch |err| switch (err) {
+            const byte = self.reader.takeByte() catch |err| switch (err) {
                 error.EndOfStream => {
                     if (self.buffer.items.len > 0 or fields.items.len > 0) {
                         const field = try allocator.dupe(u8, self.buffer.items[field_start..]);
@@ -130,8 +130,7 @@ pub const CsvReader = struct {
 
             if (in_quotes) {
                 if (byte == '"') {
-                    // Check for escaped quote
-                    const next = self.reader.readByte() catch |err| switch (err) {
+                    const next = self.reader.takeByte() catch |err| switch (err) {
                         error.EndOfStream => {
                             in_quotes = false;
                             continue;
@@ -143,7 +142,6 @@ pub const CsvReader = struct {
                         try self.buffer.append(self.allocator, '"');
                     } else {
                         in_quotes = false;
-                        // Put back the character
                         if (next == self.delimiter) {
                             const field = try allocator.dupe(u8, self.buffer.items[field_start..]);
                             try fields.append(allocator, field);
@@ -188,7 +186,7 @@ Parse CSV with header row:
 ```zig
 pub fn readCsvWithHeaders(
     allocator: std.mem.Allocator,
-    reader: std.io.AnyReader,
+    reader: *std.Io.Reader,
 ) !struct {
     headers: [][]u8,
     rows: [][][]u8,
@@ -204,7 +202,7 @@ pub fn readCsvWithHeaders(
     }
 
     // Read data rows
-    var rows: std.ArrayList([][]u8) = .{};
+    var rows: std.ArrayList([][]u8) = .empty;
     errdefer {
         for (rows.items) |row| {
             for (row) |field| allocator.free(field);
@@ -231,25 +229,25 @@ Convert structs to CSV rows:
 ```zig
 pub fn writeStructs(
     comptime T: type,
-    writer: std.io.AnyWriter,
+    writer: *std.Io.Writer,
     items: []const T,
     allocator: std.mem.Allocator,
 ) !void {
     var csv = CsvWriter.init(writer);
 
     // Write header from struct fields
-    const fields = @typeInfo(T).Struct.fields;
-    var headers: [fields.len][]const u8 = undefined;
-    inline for (fields, 0..) |field, i| {
-        headers[i] = field.name;
+    const fields = @typeInfo(T).@"struct";
+    var headers: [fields.field_names.len][]const u8 = undefined;
+    inline for (0..fields.field_names.len, 0..) |field_index, i| {
+        headers[i] = fields.field_names[field_index];
     }
     try csv.writeHeader(&headers);
 
     // Write rows
     for (items) |item| {
-        var row: [fields.len][]u8 = undefined;
-        inline for (fields, 0..) |field, i| {
-            const value = @field(item, field.name);
+        var row: [fields.field_names.len][]u8 = undefined;
+        inline for (0..fields.field_names.len, 0..) |field_index, i| {
+            const value = @field(item, fields.field_names[field_index]);
             row[i] = try std.fmt.allocPrint(allocator, "{any}", .{value});
         }
         defer {
@@ -265,7 +263,7 @@ pub fn writeStructs(
 Support TSV (tab-separated) and other formats:
 
 ```zig
-pub fn writeTsv(writer: std.io.AnyWriter, rows: []const []const []const u8) !void {
+pub fn writeTsv(writer: *std.Io.Writer, rows: []const []const []const u8) !void {
     var csv = CsvWriter.init(writer);
     csv.delimiter = '\t';
 
@@ -281,15 +279,16 @@ Process CSV files without loading entire file into memory:
 
 ```zig
 pub fn processLargeCsv(
+    io: std.Io,
     allocator: std.mem.Allocator,
     path: []const u8,
     processor: *const fn ([][]const u8) anyerror!void,
 ) !void {
-    const file = try std.fs.cwd().openFile(path, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().openFile(io, path, .{});
+    defer file.close(io);
 
     var reader_buffer: [8192]u8 = undefined;
-    var file_reader = file.reader(&reader_buffer);
+    var file_reader = file.reader(io, &reader_buffer);
 
     var csv_reader = CsvReader.init(allocator, file_reader.any());
     defer csv_reader.deinit();
@@ -393,7 +392,7 @@ pub fn parsePerson(row: []const []const u8) !Person {
 ```zig
 pub fn exportQueryToCsv(
     query_results: []const QueryRow,
-    writer: std.io.AnyWriter,
+    writer: *std.Io.Writer,
 ) !void {
     var csv = CsvWriter.init(writer);
 
@@ -441,6 +440,6 @@ try csv.writeField(utf8_field);
 
 - `std.mem.tokenizeAny()` - Simple field splitting
 - `std.fmt.allocPrint()` - Format values as strings
-- `std.io.AnyWriter` - Generic writer interface
-- `std.io.AnyReader` - Generic reader interface
+- `*std.Io.Writer` - Generic writer interface
+- `*std.Io.Reader` - Generic reader interface
 - `std.ArrayList` - Dynamic arrays
