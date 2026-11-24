@@ -1,8 +1,8 @@
 # Native book builder
 
 Run `./build.sh book` from the repository root. This selects Zig 0.17.0 and
-builds the generator defined here. Recipe tests remain on Zig 0.15.2 in the
-root build file. The generator renders Markdown and syntax highlighting at
+builds the generator defined here. The root recipe suite also targets Zig
+0.17.0. The generator renders Markdown and syntax highlighting at
 build time; the published pages need only static hosting.
 
 `main.zig` assembles the site. `core.zig` handles configuration, SUMMARY,

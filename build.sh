@@ -6,8 +6,7 @@ cd "$book_root"
 book_command=${1:-book}
 if [ "$#" -gt 0 ]; then shift; fi
 case "$book_command" in
-    book|test-book|serve|check|check-tools|check-browser) book_zig_version=0.17.0 ;;
-    test) book_zig_version=0.15.2 ;;
+    book|test-book|serve|check|check-tools|check-browser|test) book_zig_version=0.17.0 ;;
     *) echo "Usage: ./build.sh [book|test-book|test|serve|check|check-tools|check-browser] [options]" >&2; exit 2 ;;
 esac
 book_zig_exe=${ZIG_EXE:-"$HOME/.zig/$book_zig_version/files/zig"}

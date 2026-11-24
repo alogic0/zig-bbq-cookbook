@@ -2,7 +2,7 @@ const std = @import("std");
 
 pub fn build(b: *std.Build) void {
     const target = b.graph.host;
-    const optimize = b.standardOptimizeOption(.{ .preferred_optimize_mode = .ReleaseSafe });
+    const optimize = b.standardOptimizeOption(.{ .preferred_optimize_mode = .safe });
     const syntax = b.dependency("native_syntax", .{ .target = target, .optimize = optimize });
     const renderer = b.createModule(.{
         .root_source_file = b.path("vendor/viewer/renderer.zig"),
