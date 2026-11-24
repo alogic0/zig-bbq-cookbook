@@ -102,11 +102,19 @@ pub fn run(gpa: Allocator, io: std.Io, root: std.Io.Dir) !void {
     defer output.close(io);
     const source_dir = try root.openDir(io, config.src, .{ .iterate = true });
     defer source_dir.close(io);
+    const summary = try source_dir.readFileAlloc(io, "SUMMARY.md", a, .limited(1024 * 1024));
+    var listed: std.StringHashMap(void) = .init(a);
+    for (try core.parseSummary(a, summary)) |entry| {
+        if (entry.path) |path| try listed.put(path, {});
+    }
     var sources = try source_dir.walk(a);
     defer sources.deinit();
     var source_count: usize = 0;
     while (try sources.next(io)) |entry| {
         if (entry.kind != .file or !std.mem.endsWith(u8, entry.path, ".md") or std.mem.eql(u8, entry.path, "SUMMARY.md")) continue;
+        const digits = std.mem.findNone(u8, entry.basename, "0123456789") orelse 0;
+        if (digits > 0 and entry.basename[digits] == '-' and !listed.contains(entry.path))
+            return fail("numbered recipe missing from SUMMARY.md: {s}", .{entry.path});
         const url = try core.pageUrl(a, entry.path);
         output.access(io, url, .{}) catch return fail("missing generated page: {s}", .{url});
         source_count += 1;

@@ -247,6 +247,21 @@
 ## Chapter 13: Utility Scripting and System Administration
 
 - [Overview](04-specialized/13-utility-scripting/index.md)
+- [13.1 Accepting Script Input via Redirection or Pipes](04-specialized/13-utility-scripting/01-accepting-input.md)
+- [13.2 Terminating a Program with an Error Message](04-specialized/13-utility-scripting/02-terminating-with-error.md)
+- [13.3 Prompting for a Password at Runtime](04-specialized/13-utility-scripting/03-prompting-password.md)
+- [13.4 Getting the Terminal Size](04-specialized/13-utility-scripting/04-terminal-size.md)
+- [13.5 Executing Commands](04-specialized/13-utility-scripting/05-executing-commands.md)
+- [13.6 Copying or Moving Files and Directory Trees](04-specialized/13-utility-scripting/06-copying-moving-files.md)
+- [13.7 Creating and Unpacking Archives](04-specialized/13-utility-scripting/07-creating-archives.md)
+- [13.8 Finding Files by Name](04-specialized/13-utility-scripting/08-finding-files.md)
+- [13.9 Reading Configuration Files](04-specialized/13-utility-scripting/09-reading-config-files.md)
+- [13.10 Adding Logging to Simple Scripts](04-specialized/13-utility-scripting/10-adding-logging.md)
+- [13.11 Adding Logging to a Library](04-specialized/13-utility-scripting/11-library-logging.md)
+- [13.12 Making a Stopwatch Timer](04-specialized/13-utility-scripting/12-stopwatch-timer.md)
+- [13.13 Memory Budgets, Deadlines, and Process CPU Limits](04-specialized/13-utility-scripting/13-resource-limits.md)
+- [13.14 Launching a Browser](04-specialized/13-utility-scripting/14-launching-browser.md)
+- [13.15 Parsing Command-Line Options](04-specialized/13-utility-scripting/15-parsing-command-line.md)
 
 ## Chapter 14: Testing, Debugging, and Exceptions
 
