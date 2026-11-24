@@ -1,6 +1,33 @@
 const std = @import("std");
 const testing = std.testing;
 const io = testing.io;
+const core = @import("core.zig");
+
+fn firstFence(markdown: []const u8, opening: []const u8) ![]const u8 {
+    const start = (std.mem.indexOf(u8, markdown, opening) orelse return error.MissingFence) + opening.len;
+    const end = std.mem.indexOfPos(u8, markdown, start, "\n```") orelse return error.UnclosedFence;
+    return markdown[start .. end + 1];
+}
+
+test "the displayed Hello World program produces the documented output" {
+    var arena = std.heap.ArenaAllocator.init(testing.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const root = std.Io.Dir.cwd();
+    const chapter = "src/00-bootcamp/03-hello-world.md";
+    const source = try root.readFileAlloc(io, chapter, a, .limited(1024 * 1024));
+    const markdown = try core.expandIncludes(a, io, root, chapter, source, 0, null);
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.writeFile(io, .{ .sub_path = "hello.zig", .data = try firstFence(markdown, "```zig\n") });
+    const zig = try testing.environ.getAlloc(a, "BOOK_TEST_ZIG");
+    const result = try std.process.run(a, io, .{ .argv = &.{ zig, "run", "hello.zig" }, .cwd = .{ .dir = tmp.dir } });
+    if (result.term != .exited or result.term.exited != 0) {
+        std.debug.print("zig run hello.zig: {s}\n", .{result.stderr});
+        return error.ExampleFailed;
+    }
+    try testing.expectEqualStrings(try firstFence(markdown, "```text\n"), result.stdout);
+}
 
 pub fn sourceCopies(comptime build: anytype) !void {
     var tmp = try fixture();

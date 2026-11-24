@@ -1,38 +1,14 @@
 // Recipe 0.3: Your First Zig Program
-// Target Zig Version: 0.15.2
-//
-// This recipe demonstrates how to write a basic Zig program with main(),
-// understand return types, and work with exit codes.
-
-const std = @import("std");
-const testing = std.testing;
 
 // ANCHOR: basic_hello
-// The Simplest Hello World
-//
-// In Zig, the entry point for an executable is `pub fn main()`.
-// The `pub` keyword makes it visible outside this file (required for main).
-// The `!void` return type means "returns nothing or an error".
+const std = @import("std");
 
-pub fn main() !void {
-    // Print to standard output
-    const stdout = std.io.getStdOut().writer();
-    try stdout.print("Hello, World!\n", .{});
-}
-
-// Note: This main() won't actually run when you `zig test` this file.
-// Tests run in their own environment. But it will run if you:
-//   zig build-exe recipe_0_3.zig
-//   ./recipe_0_3
-
-// For testing purposes, we can test the hello world logic separately:
-test "hello world produces output" {
-    // We can't easily test stdout, but we can test similar logic
-    const message = "Hello, World!\n";
-    try testing.expect(message.len > 0);
-    try testing.expect(std.mem.eql(u8, message, "Hello, World!\n"));
+pub fn main(init: std.process.Init) !void {
+    try std.Io.File.stdout().writeStreamingAll(init.io, "Hello, World!\n");
 }
 // ANCHOR_END: basic_hello
+
+const testing = std.testing;
 
 // ANCHOR: error_return
 // Understanding Return Types
@@ -157,7 +133,7 @@ test "understanding print formatting" {
 test "multiple print arguments" {
     // You can print multiple values
     const name = "Zig";
-    const version = "0.15.2";
+    const version = "0.17.0";
 
     const msg = std.fmt.allocPrint(
         testing.allocator,

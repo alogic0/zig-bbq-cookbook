@@ -1,6 +1,6 @@
 const std = @import("std");
 
-pub fn build(b: *std.Build) void {
+pub fn build(b: *std.Build) !void {
     const target = b.graph.host;
     const optimize = b.standardOptimizeOption(.{ .preferred_optimize_mode = .safe });
     const syntax = b.dependency("native_syntax", .{ .target = target, .optimize = optimize });
@@ -40,5 +40,11 @@ pub fn build(b: *std.Build) void {
     book.dependOn(&run.step);
     book.dependOn(b.getInstallStep());
     const tests = b.addTest(.{ .root_module = module });
-    b.step("test", "Test the book builder").dependOn(&b.addRunArtifact(tests).step);
+    const run_tests = b.addRunArtifact(tests);
+    const repo = b.graph.cwdRelativePath(try b.root.joinString(b.allocator, "../.."));
+    run_tests.setCwd(repo);
+    run_tests.setEnvironmentVariable("BOOK_TEST_ZIG", b.graph.zig_exe);
+    run_tests.addFileInput(repo.path(b, "src/00-bootcamp/03-hello-world.md"));
+    run_tests.addFileInput(repo.path(b, "code/00-bootcamp/recipe_0_3.zig"));
+    b.step("test", "Test the book builder").dependOn(&run_tests.step);
 }
