@@ -60,13 +60,13 @@ pub const CrossCompileConfig = struct {
     }
 
     pub fn isOptimized(self: CrossCompileConfig) bool {
-        return !std.mem.eql(u8, self.optimize, "Debug");
+        return !std.mem.eql(u8, self.optimize, "debug");
     }
 };
 
 test "cross compile config" {
     const target = TargetInfo.init("aarch64", "macos", "none");
-    const config = CrossCompileConfig.init(target, "ReleaseFast");
+    const config = CrossCompileConfig.init(target, "fast");
 
     try testing.expect(config.isOptimized());
     try testing.expect(!config.strip);
@@ -240,7 +240,7 @@ test "build matrix" {
         TargetInfo.init("x86_64", "windows", "gnu"),
         TargetInfo.init("aarch64", "linux", "gnu"),
     };
-    const opts = [_][]const u8{ "Debug", "ReleaseFast", "ReleaseSmall" };
+    const opts = [_][]const u8{ "debug", "fast", "small" };
     const matrix = BuildMatrix.init(&targets, &opts);
 
     try testing.expectEqual(@as(usize, 9), matrix.totalBuilds());

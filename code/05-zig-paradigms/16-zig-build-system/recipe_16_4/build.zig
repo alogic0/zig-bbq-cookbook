@@ -22,9 +22,7 @@ pub fn build(b: *std.Build) void {
     run_cmd.step.dependOn(b.getInstallStep());
 
     // Forward command line arguments
-    if (b.args) |args| {
-        run_cmd.addArgs(args);
-    }
+    run_cmd.addPassthruArgs();
 
     const run_step = b.step("run", "Run the application");
     run_step.dependOn(&run_cmd.step);
@@ -40,14 +38,8 @@ pub fn build(b: *std.Build) void {
     fmt_step.dependOn(&fmt_cmd.step);
 
     // Custom step: Generate code
-    const codegen_cmd = b.addSystemCommand(&[_][]const u8{
-        "echo",
-        "// Generated code",
-    });
-
-    const codegen_output = codegen_cmd.captureStdOut();
     const write_generated = b.addWriteFiles();
-    _ = write_generated.addCopyFile(codegen_output, "generated.zig");
+    _ = write_generated.add("generated.zig", "pub const answer: u32 = 42;\n");
 
     const codegen_step = b.step("codegen", "Generate code");
     codegen_step.dependOn(&write_generated.step);

@@ -1,321 +1,188 @@
-// Recipe 20.2: Zero-copy networking using sendfile
-// Target Zig Version: 0.15.2
+// Recipe 20.2: File transfers with Zig 0.17.0
 const std = @import("std");
 const testing = std.testing;
-const posix = std.posix;
-const fs = std.fs;
-const net = std.net;
 
 // ANCHOR: sendfile_basic
-/// Transfer a file to a socket without copying through user space
-pub fn sendFile(socket: posix.socket_t, file: fs.File, offset: usize, count: usize) !usize {
-    if (@import("builtin").os.tag == .linux) {
-        var off: i64 = @intCast(offset);
-        return try posix.sendfile(socket, file.handle, &off, count);
-    } else if (@import("builtin").os.tag == .macos or @import("builtin").os.tag == .freebsd) {
-        var sent: posix.off_t = @intCast(count);
-        try posix.sendfile(file.handle, socket, @intCast(offset), &sent, null, 0);
-        return @intCast(sent);
-    } else {
-        // Fallback for platforms without sendfile
-        return sendFileFallback(socket, file, offset, count);
-    }
-}
-
-fn sendFileFallback(socket: posix.socket_t, file: fs.File, offset: usize, count: usize) !usize {
-    try file.seekTo(offset);
+/// The writer selects a native sendfile operation when its backend supports it.
+/// sendFileAll also handles partial transfers and falls back to buffered reads.
+pub fn sendFile(io: std.Io, writer: *std.Io.Writer, file: std.Io.File, offset: u64, count: usize) !usize {
     var buffer: [8192]u8 = undefined;
-    var total_sent: usize = 0;
-    var remaining = count;
-
-    while (remaining > 0) {
-        const to_read = @min(remaining, buffer.len);
-        const bytes_read = try file.read(buffer[0..to_read]);
-        if (bytes_read == 0) break;
-
-        var sent: usize = 0;
-        while (sent < bytes_read) {
-            const n = try posix.send(socket, buffer[sent..bytes_read], 0);
-            sent += n;
-        }
-
-        total_sent += bytes_read;
-        remaining -= bytes_read;
-    }
-
-    return total_sent;
+    var reader = file.reader(io, &buffer);
+    try reader.seekTo(offset);
+    const sent = try writer.sendFileAll(&reader, .limited(count));
+    try writer.flush();
+    return sent;
 }
 // ANCHOR_END: sendfile_basic
 
 // ANCHOR: static_file_server
-const StaticFileServer = struct {
-    socket: posix.socket_t,
-    address: net.Address,
-    root_dir: fs.Dir,
+pub const StaticFileServer = struct {
+    root: std.Io.Dir,
 
-    pub fn init(port: u16, root_path: []const u8) !StaticFileServer {
-        const addr = try net.Address.parseIp("127.0.0.1", port);
-
-        const socket = try posix.socket(
-            addr.any.family,
-            posix.SOCK.STREAM,
-            0,
-        );
-        errdefer posix.close(socket);
-
-        try posix.setsockopt(
-            socket,
-            posix.SOL.SOCKET,
-            posix.SO.REUSEADDR,
-            &std.mem.toBytes(@as(c_int, 1)),
-        );
-
-        try posix.bind(socket, &addr.any, addr.getOsSockLen());
-        try posix.listen(socket, 128);
-
-        const root_dir = try fs.cwd().openDir(root_path, .{});
-
-        return .{
-            .socket = socket,
-            .address = addr,
-            .root_dir = root_dir,
-        };
+    pub fn init(io: std.Io, root_path: []const u8) !StaticFileServer {
+        return .{ .root = try std.Io.Dir.cwd().openDir(io, root_path, .{}) };
+    }
+    pub fn deinit(self: *StaticFileServer, io: std.Io) void {
+        self.root.close(io);
     }
 
-    pub fn deinit(self: *StaticFileServer) void {
-        self.root_dir.close();
-        posix.close(self.socket);
-    }
-
-    pub fn serveFile(self: *StaticFileServer, client: posix.socket_t, path: []const u8) !void {
-        const file = try self.root_dir.openFile(path, .{});
-        defer file.close();
-
-        const stat = try file.stat();
-        const size = stat.size;
-
-        const header = try std.fmt.allocPrint(
-            std.heap.page_allocator,
-            "HTTP/1.1 200 OK\r\nContent-Length: {d}\r\n\r\n",
-            .{size},
-        );
-        defer std.heap.page_allocator.free(header);
-
-        _ = try posix.send(client, header, 0);
-        _ = try sendFile(client, file, 0, size);
+    /// The caller supplies a trusted path relative to root, not a raw HTTP URL.
+    pub fn serveFile(self: *StaticFileServer, io: std.Io, stream: std.Io.net.Stream, path: []const u8) !void {
+        const file = try self.root.openFile(io, path, .{});
+        defer file.close(io);
+        const size = (try file.stat(io)).size;
+        var buffer: [8192]u8 = undefined;
+        var writer = stream.writer(io, &buffer);
+        try writer.interface.print("HTTP/1.1 200 OK\r\nContent-Length: {d}\r\nConnection: close\r\n\r\n", .{size});
+        const sent = try sendFile(io, &writer.interface, file, 0, @intCast(size));
+        if (sent != size) return error.FileChanged;
     }
 };
 // ANCHOR_END: static_file_server
 
 // ANCHOR: splice_pipes
-/// Use splice (Linux) or pipe-based transfer for socket-to-socket zero-copy
-pub fn spliceSockets(in_fd: posix.socket_t, out_fd: posix.socket_t, len: usize) !usize {
-    if (@import("builtin").os.tag != .linux) {
-        return error.UnsupportedPlatform;
-    }
+// Linux-specific libc binding. Compile this recipe with libc linked.
+extern "c" fn splice(c_int, ?*i64, c_int, ?*i64, usize, c_uint) isize;
 
-    const pipe_fds = try posix.pipe();
-    defer {
-        posix.close(pipe_fds[0]);
-        posix.close(pipe_fds[1]);
-    }
-
+pub fn spliceSockets(in_fd: std.posix.fd_t, out_fd: std.posix.fd_t, length: usize) !usize {
+    if (@import("builtin").os.tag != .linux) return error.UnsupportedPlatform;
+    var pipe: [2]std.posix.fd_t = undefined;
+    if (std.c.pipe(&pipe) < 0) return error.PipeFailed;
+    defer _ = std.c.close(pipe[0]);
+    defer _ = std.c.close(pipe[1]);
     var total: usize = 0;
-    var remaining = len;
-
-    while (remaining > 0) {
-        const to_pipe = try posix.splice(
-            in_fd,
-            null,
-            pipe_fds[1],
-            null,
-            remaining,
-            0,
-        );
-        if (to_pipe == 0) break;
-
-        var pipe_data = to_pipe;
-        while (pipe_data > 0) {
-            const from_pipe = try posix.splice(
-                pipe_fds[0],
-                null,
-                out_fd,
-                null,
-                pipe_data,
-                0,
-            );
-            pipe_data -= from_pipe;
-            total += from_pipe;
+    while (total < length) {
+        const count = splice(in_fd, null, pipe[1], null, length - total, 0);
+        if (count < 0) {
+            if (std.c.errno(count) == .INTR) continue;
+            return error.SpliceFailed;
         }
-
-        remaining -= to_pipe;
+        if (count == 0) break;
+        var pending: usize = @intCast(count);
+        while (pending > 0) {
+            const written = splice(pipe[0], null, out_fd, null, pending, 0);
+            if (written < 0) {
+                if (std.c.errno(written) == .INTR) continue;
+                return error.SpliceFailed;
+            }
+            if (written == 0) return error.NoProgress;
+            pending -= @intCast(written);
+            total += @intCast(written);
+        }
     }
-
     return total;
 }
 // ANCHOR_END: splice_pipes
 
 // ANCHOR: chunked_transfer
-const ChunkedFileTransfer = struct {
-    file: fs.File,
+pub const ChunkedFileTransfer = struct {
+    file: std.Io.File,
     chunk_size: usize,
     total_size: usize,
-    bytes_sent: usize,
+    bytes_sent: usize = 0,
 
-    pub fn init(file: fs.File, chunk_size: usize) !ChunkedFileTransfer {
-        const stat = try file.stat();
-        return .{
-            .file = file,
-            .chunk_size = chunk_size,
-            .total_size = stat.size,
-            .bytes_sent = 0,
-        };
+    pub fn init(io: std.Io, file: std.Io.File, chunk_size: usize) !ChunkedFileTransfer {
+        if (chunk_size == 0) return error.InvalidChunkSize;
+        return .{ .file = file, .chunk_size = chunk_size, .total_size = @intCast((try file.stat(io)).size) };
     }
-
-    pub fn sendChunk(self: *ChunkedFileTransfer, socket: posix.socket_t) !bool {
-        if (self.bytes_sent >= self.total_size) {
-            return false;
-        }
-
-        const remaining = self.total_size - self.bytes_sent;
-        const chunk = @min(remaining, self.chunk_size);
-
-        const sent = try sendFile(socket, self.file, self.bytes_sent, chunk);
+    pub fn sendChunk(self: *ChunkedFileTransfer, io: std.Io, writer: *std.Io.Writer) !bool {
+        if (self.bytes_sent == self.total_size) return false;
+        const count = @min(self.chunk_size, self.total_size - self.bytes_sent);
+        const sent = try sendFile(io, writer, self.file, self.bytes_sent, count);
+        if (sent == 0) return error.FileChanged;
         self.bytes_sent += sent;
-
         return self.bytes_sent < self.total_size;
     }
-
-    pub fn progress(self: *const ChunkedFileTransfer) f32 {
-        if (self.total_size == 0) return 1.0;
+    pub fn progress(self: ChunkedFileTransfer) f32 {
+        if (self.total_size == 0) return 1;
         return @as(f32, @floatFromInt(self.bytes_sent)) / @as(f32, @floatFromInt(self.total_size));
     }
 };
 // ANCHOR_END: chunked_transfer
 
 // ANCHOR: mmap_send
-/// Memory-map a file and send it (alternative to sendfile)
-pub fn mmapSend(socket: posix.socket_t, file: fs.File) !void {
-    const stat = try file.stat();
-    const size = stat.size;
-
+/// Mapping avoids a separate read buffer, but writing mapped bytes to a socket
+/// does not itself guarantee a zero-copy transfer.
+pub fn mmapSend(io: std.Io, writer: *std.Io.Writer, file: std.Io.File) !void {
+    const size: usize = @intCast((try file.stat(io)).size);
     if (size == 0) return;
-
-    const mapped = try posix.mmap(
-        null,
-        size,
-        posix.PROT.READ,
-        .{ .TYPE = .SHARED },
-        file.handle,
-        0,
-    );
-    defer posix.munmap(mapped);
-
-    var sent: usize = 0;
-    while (sent < size) {
-        const n = try posix.send(socket, mapped[sent..], 0);
-        sent += n;
-    }
+    var mapping = try std.Io.File.MemoryMap.create(io, file, .{ .len = size, .protection = .{ .read = true } });
+    defer mapping.destroy(io);
+    try writer.writeAll(mapping.memory);
+    try writer.flush();
 }
 // ANCHOR_END: mmap_send
 
-// Tests
-test "sendfile with temp file" {
-    if (@import("builtin").os.tag == .wasi) return error.SkipZigTest;
-
-    var test_dir = testing.tmpDir(.{});
-    defer test_dir.cleanup();
-
-    const file = try test_dir.dir.createFile("test.txt", .{ .read = true });
-    defer file.close();
-
-    const test_data = "Hello, sendfile!";
-    try file.writeAll(test_data);
-    try file.seekTo(0);
-
-    const stat = try file.stat();
-    try testing.expectEqual(test_data.len, stat.size);
+test "file transfer offset, length, and EOF" {
+    const io = testing.io;
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const file = try tmp.dir.createFile(io, "file", .{ .read = true });
+    defer file.close(io);
+    try file.writeStreamingAll(io, "0123456789");
+    var buffer: [32]u8 = undefined;
+    var writer = std.Io.Writer.fixed(&buffer);
+    try testing.expectEqual(4, try sendFile(io, &writer, file, 3, 4));
+    try testing.expectEqualStrings("3456", writer.buffered());
+    writer.end = 0;
+    try testing.expectEqual(2, try sendFile(io, &writer, file, 8, 100));
+    try testing.expectEqualStrings("89", writer.buffered());
 }
 
-test "chunked file transfer initialization" {
-    if (@import("builtin").os.tag == .wasi) return error.SkipZigTest;
-
-    var test_dir = testing.tmpDir(.{});
-    defer test_dir.cleanup();
-
-    const file = try test_dir.dir.createFile("chunk.txt", .{ .read = true });
-    defer file.close();
-
-    try file.writeAll("Test data for chunking");
-    try file.seekTo(0);
-
-    var transfer = try ChunkedFileTransfer.init(file, 1024);
-    try testing.expectEqual(@as(usize, 0), transfer.bytes_sent);
-    try testing.expect(transfer.total_size > 0);
-    try testing.expectEqual(@as(f32, 0.0), transfer.progress());
+test "chunked transfer and mapping preserve file bytes" {
+    const io = testing.io;
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const file = try tmp.dir.createFile(io, "file", .{ .read = true });
+    defer file.close(io);
+    try file.writeStreamingAll(io, "Hello, sendfile!");
+    var buffer: [64]u8 = undefined;
+    var writer = std.Io.Writer.fixed(&buffer);
+    var transfer = try ChunkedFileTransfer.init(io, file, 3);
+    while (try transfer.sendChunk(io, &writer)) {}
+    try testing.expectEqualStrings("Hello, sendfile!", writer.buffered());
+    try testing.expectEqual(1, transfer.progress());
+    try testing.expectError(error.InvalidChunkSize, ChunkedFileTransfer.init(io, file, 0));
+    writer.end = 0;
+    try mmapSend(io, &writer, file);
+    try testing.expectEqualStrings("Hello, sendfile!", writer.buffered());
 }
 
-test "chunked transfer progress calculation" {
-    if (@import("builtin").os.tag == .wasi) return error.SkipZigTest;
-
-    var test_dir = testing.tmpDir(.{});
-    defer test_dir.cleanup();
-
-    const file = try test_dir.dir.createFile("progress.txt", .{ .read = true });
-    defer file.close();
-
-    try file.writeAll("1234567890");
-    try file.seekTo(0);
-
-    var transfer = try ChunkedFileTransfer.init(file, 1024);
-    try testing.expectEqual(@as(f32, 0.0), transfer.progress());
-
-    transfer.bytes_sent = 5;
-    try testing.expectEqual(@as(f32, 0.5), transfer.progress());
-
-    transfer.bytes_sent = 10;
-    try testing.expectEqual(@as(f32, 1.0), transfer.progress());
+test "Linux splice transfers bytes through a pipe" {
+    if (@import("builtin").os.tag != .linux) return error.SkipZigTest;
+    const io = testing.io;
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const input = try tmp.dir.createFile(io, "in", .{ .read = true });
+    defer input.close(io);
+    const output = try tmp.dir.createFile(io, "out", .{ .read = true });
+    defer output.close(io);
+    try input.writePositionalAll(io, "splice data", 0);
+    try testing.expectEqual(11, try spliceSockets(input.handle, output.handle, 100));
+    var buffer: [32]u8 = undefined;
+    const n = try output.readPositionalAll(io, &buffer, 0);
+    try testing.expectEqualStrings("splice data", buffer[0..n]);
 }
 
-test "sendfile fallback" {
-    if (@import("builtin").os.tag == .wasi) return error.SkipZigTest;
-
-    var test_dir = testing.tmpDir(.{});
-    defer test_dir.cleanup();
-
-    const file = try test_dir.dir.createFile("fallback.txt", .{ .read = true });
-    defer file.close();
-
-    const test_data = "Fallback test data";
-    try file.writeAll(test_data);
-    try file.seekTo(0);
-
-    try testing.expectEqual(test_data.len, (try file.stat()).size);
-}
-
-test "empty file handling" {
-    if (@import("builtin").os.tag == .wasi) return error.SkipZigTest;
-
-    var test_dir = testing.tmpDir(.{});
-    defer test_dir.cleanup();
-
-    const file = try test_dir.dir.createFile("empty.txt", .{});
-    defer file.close();
-
-    const stat = try file.stat();
-    try testing.expectEqual(@as(u64, 0), stat.size);
-}
-
-test "chunked transfer empty file" {
-    if (@import("builtin").os.tag == .wasi) return error.SkipZigTest;
-
-    var test_dir = testing.tmpDir(.{});
-    defer test_dir.cleanup();
-
-    const file = try test_dir.dir.createFile("empty.txt", .{ .read = true });
-    defer file.close();
-
-    var transfer = try ChunkedFileTransfer.init(file, 1024);
-    try testing.expectEqual(@as(usize, 0), transfer.total_size);
-    try testing.expectEqual(@as(f32, 1.0), transfer.progress());
+test "static file response over TCP" {
+    const io = testing.io;
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    try tmp.dir.writeFile(io, .{ .sub_path = "index.html", .data = "hello" });
+    var files: StaticFileServer = .{ .root = tmp.dir };
+    const address: std.Io.net.IpAddress = .{ .ip4 = .loopback(0) };
+    var listener = try address.listen(io, .{});
+    defer listener.deinit(io);
+    const client = try listener.socket.address.connect(io, .{ .mode = .stream });
+    defer client.close(io);
+    const accepted = try listener.accept(io);
+    defer accepted.close(io);
+    try files.serveFile(io, accepted, "index.html");
+    try accepted.shutdown(io, .send);
+    var buffer: [256]u8 = undefined;
+    var reader = client.reader(io, &buffer);
+    const response = try reader.interface.allocRemaining(testing.allocator, .limited(1024));
+    defer testing.allocator.free(response);
+    try testing.expect(std.mem.endsWith(u8, response, "\r\n\r\nhello"));
+    try testing.expect(std.mem.indexOf(u8, response, "Content-Length: 5") != null);
 }

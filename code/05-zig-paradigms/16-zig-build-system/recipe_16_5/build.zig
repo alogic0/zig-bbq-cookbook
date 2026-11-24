@@ -45,8 +45,9 @@ pub fn build(b: *std.Build) void {
     const all_step = b.step("all-targets", "Build for all predefined targets");
 
     for (targets) |cross_target| {
+        const triple = cross_target.result.zigTriple(b.allocator) catch @panic("out of memory");
         const cross_exe = b.addExecutable(.{
-            .name = "myapp",
+            .name = b.fmt("myapp-{s}", .{triple}),
             .root_module = b.createModule(.{
                 .root_source_file = b.path("src/main.zig"),
                 .target = cross_target,

@@ -3,14 +3,14 @@ const testing = std.testing;
 
 // ANCHOR: build_concepts
 pub const BuildMode = enum {
-    Debug,
-    ReleaseSafe,
-    ReleaseFast,
-    ReleaseSmall,
+    debug,
+    safe,
+    fast,
+    small,
 };
 
 test "build modes exist" {
-    const mode: BuildMode = .Debug;
-    try testing.expect(mode == .Debug);
+    const mode: BuildMode = .debug;
+    try testing.expect(mode == .debug);
 }
 // ANCHOR_END: build_concepts

@@ -58,7 +58,7 @@ pub const CommandStep = struct {
 };
 
 test "command step" {
-    const args = [_][]const u8{ "--version" };
+    const args = [_][]const u8{"--version"};
     const cmd = CommandStep.init("zig", &args);
 
     try testing.expectEqual(@as(usize, 1), cmd.argCount());

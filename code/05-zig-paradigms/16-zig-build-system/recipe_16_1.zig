@@ -8,24 +8,24 @@ const testing = std.testing;
 // Build system concepts demonstrated through types
 
 pub const BuildMode = enum {
-    Debug,
-    ReleaseSafe,
-    ReleaseFast,
-    ReleaseSmall,
+    debug,
+    safe,
+    fast,
+    small,
 
     pub fn description(self: BuildMode) []const u8 {
         return switch (self) {
-            .Debug => "Fast compilation, safety checks, slow runtime",
-            .ReleaseSafe => "Optimized with safety checks",
-            .ReleaseFast => "Maximum performance, no safety checks",
-            .ReleaseSmall => "Optimized for size",
+            .debug => "Fast compilation, safety checks, slow runtime",
+            .safe => "Optimized with safety checks",
+            .fast => "Maximum performance, no safety checks",
+            .small => "Optimized for size",
         };
     }
 };
 
 test "build modes" {
-    try testing.expect(std.mem.eql(u8, BuildMode.Debug.description(), "Fast compilation, safety checks, slow runtime"));
-    try testing.expect(std.mem.eql(u8, BuildMode.ReleaseFast.description(), "Maximum performance, no safety checks"));
+    try testing.expect(std.mem.eql(u8, BuildMode.debug.description(), "Fast compilation, safety checks, slow runtime"));
+    try testing.expect(std.mem.eql(u8, BuildMode.fast.description(), "Maximum performance, no safety checks"));
 }
 // ANCHOR_END: build_concepts
 

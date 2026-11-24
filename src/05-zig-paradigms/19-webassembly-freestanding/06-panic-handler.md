@@ -115,10 +115,14 @@ Alternative: Use `@trap()` (Zig builtin):
 
 ```zig
 pub fn panic(msg: []const u8, error_return_trace: ?*std.builtin.StackTrace, ret_addr: ?usize) noreturn {
-    _ = msg;
     _ = error_return_trace;
     _ = ret_addr;
-    @trap(); // Explicitly trap
+
+    // Call JavaScript to report the panic
+    jsPanic(msg.ptr, msg.len);
+
+    // Hang after reporting
+    while (true) {}
 }
 ```
 
@@ -143,7 +147,13 @@ Three strategies for reporting panics:
 **1. Immediate callback:**
 ```zig
 pub fn panic(msg: []const u8, error_return_trace: ?*std.builtin.StackTrace, ret_addr: ?usize) noreturn {
-    jsPanic(msg.ptr, msg.len); // Call immediately
+    _ = error_return_trace;
+    _ = ret_addr;
+
+    // Call JavaScript to report the panic
+    jsPanic(msg.ptr, msg.len);
+
+    // Hang after reporting
     while (true) {}
 }
 ```
@@ -154,9 +164,13 @@ var panic_buffer: [256]u8 = undefined;
 var panic_len: usize = 0;
 
 pub fn panic(msg: []const u8, error_return_trace: ?*std.builtin.StackTrace, ret_addr: ?usize) noreturn {
-    const len = @min(msg.len, panic_buffer.len);
-    @memcpy(panic_buffer[0..len], msg[0..len]);
-    panic_len = len;
+    _ = error_return_trace;
+    _ = ret_addr;
+
+    // Call JavaScript to report the panic
+    jsPanic(msg.ptr, msg.len);
+
+    // Hang after reporting
     while (true) {}
 }
 
@@ -176,17 +190,14 @@ The `error_return_trace` parameter contains stack information:
 
 ```zig
 pub fn panic(msg: []const u8, error_return_trace: ?*std.builtin.StackTrace, ret_addr: ?usize) noreturn {
-    if (error_return_trace) |trace| {
-        // Stack trace available (error returns)
-        // Access via trace.instruction_addresses
-    }
+    _ = error_return_trace;
+    _ = ret_addr;
 
-    if (ret_addr) |addr| {
-        // Return address available
-        // Use for debugging: address of panic call
-    }
+    // Call JavaScript to report the panic
+    jsPanic(msg.ptr, msg.len);
 
-    // ...
+    // Hang after reporting
+    while (true) {}
 }
 ```
 
@@ -235,18 +246,13 @@ Use different handlers for dev/prod:
 
 ```zig
 pub fn panic(msg: []const u8, error_return_trace: ?*std.builtin.StackTrace, ret_addr: ?usize) noreturn {
-    if (builtin.mode == .Debug) {
-        // Verbose logging for development
-        jsLogPanic(msg.ptr, msg.len);
-        if (ret_addr) |addr| {
-            const addr_msg = std.fmt.comptimePrint("Address: 0x{x}", .{addr});
-            jsLogPanic(addr_msg.ptr, addr_msg.len);
-        }
-    } else {
-        // Minimal reporting for production
-        jsPanic("Fatal error".ptr, 11);
-    }
+    _ = error_return_trace;
+    _ = ret_addr;
 
+    // Call JavaScript to report the panic
+    jsPanic(msg.ptr, msg.len);
+
+    // Hang after reporting
     while (true) {}
 }
 ```

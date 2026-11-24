@@ -1,137 +1,69 @@
-# Recipe 20.2: Zero-Copy Networking Using sendfile
+# Recipe 20.2: File Transfers with `sendFileAll`
 
 ## Problem
 
-You need to transfer large files over a network connection efficiently. Reading a file into user-space memory and then writing it to a socket wastes CPU cycles and memory bandwidth with unnecessary data copying.
+You want to send a file efficiently, handle short transfers correctly, and report progress without loading the whole file into memory.
 
 ## Solution
 
-Use the `sendfile()` system call to transfer data directly from a file descriptor to a socket without copying through user space. This "zero-copy" operation is handled entirely by the kernel.
-
-### Basic sendfile Usage
-
-Create a cross-platform sendfile wrapper:
+Use `std.Io.Writer.sendFileAll` with a `std.Io.File.Reader`. The writer can use a backend-specific file-transfer path and fall back to buffered copying when necessary.
 
 ```zig
 {{#include ../../../code/05-zig-paradigms/20-high-perf-networking/recipe_20_2.zig:sendfile_basic}}
 ```
 
-### Static File Server
+The destination writer needs a nonempty buffer. The reader's `seekTo` sets the logical starting position; it is not a method on `std.Io.File`. Flush the writer to send any buffered bytes before reporting completion.
 
-Build a simple static file server using sendfile:
+### Sending an HTTP Response
+
+This helper opens a trusted relative path beneath a directory, writes a response header, and sends the file:
 
 ```zig
 {{#include ../../../code/05-zig-paradigms/20-high-perf-networking/recipe_20_2.zig:static_file_server}}
 ```
 
-### Socket-to-Socket Transfer with splice
+It demonstrates the transfer portion of a server. It does not parse requests or validate arbitrary URL paths. A caller accepting untrusted paths must enforce its own path and symlink policy before selecting the file.
 
-For Linux, use `splice()` for socket-to-socket zero-copy:
+### Transfer Progress
 
-```zig
-{{#include ../../../code/05-zig-paradigms/20-high-perf-networking/recipe_20_2.zig:splice_pipes}}
-```
-
-### Chunked File Transfer
-
-Transfer large files in chunks with progress tracking:
+A bounded chunk size lets the caller update progress between transfers:
 
 ```zig
 {{#include ../../../code/05-zig-paradigms/20-high-perf-networking/recipe_20_2.zig:chunked_transfer}}
 ```
 
-### Memory-Mapped Alternative
+The counter advances by bytes actually transferred. A zero chunk size is rejected, and unexpected EOF is an error instead of a loop that makes no progress. This is application-level batching, not HTTP chunked transfer encoding.
 
-Use mmap as an alternative to sendfile:
+### Linux `splice`
+
+For a Linux-specific descriptor path, `splice` moves data through a pipe. This example links libc, handles interrupted calls and partial writes, and closes both pipe ends:
+
+```zig
+{{#include ../../../code/05-zig-paradigms/20-high-perf-networking/recipe_20_2.zig:splice_pipes}}
+```
+
+This low-level example uses blocking descriptors. It does not participate in `std.Io` cancellation and is not a portable replacement for the writer API.
+
+### Memory Mapping
+
+A mapping can expose file bytes for algorithms that also inspect them:
 
 ```zig
 {{#include ../../../code/05-zig-paradigms/20-high-perf-networking/recipe_20_2.zig:mmap_send}}
 ```
 
+Mapping and then calling `writeAll` does not guarantee zero-copy networking. The mapping must remain alive until the writer has consumed its bytes. Destroy it through the same `io` when finished.
+
 ## Discussion
 
-Zero-copy techniques eliminate expensive memory copies between kernel and user space. This is especially important for high-throughput file servers.
+“Zero-copy” describes an available implementation path, not a guarantee of the portable API. File type, socket backend, TLS, and platform determine which transfers are supported. Benchmark realistic file sizes and account for flushing, short reads, and files changing while being sent.
 
-### How sendfile Works
-
-Traditional file transfer:
-1. Read file into kernel buffer (disk → kernel)
-2. Copy from kernel to user space (kernel → user)
-3. Write from user space to kernel (user → kernel)
-4. Send from kernel to network (kernel → network)
-
-With sendfile:
-1. Read file into kernel buffer (disk → kernel)
-2. Send from kernel to network (kernel → network)
-
-This eliminates two copy operations and context switches.
-
-### Platform Differences
-
-sendfile has different signatures across platforms:
-
-**Linux:**
-```c
-ssize_t sendfile(int out_fd, int in_fd, off_t *offset, size_t count);
-```
-
-**macOS/BSD:**
-```c
-int sendfile(int fd, int s, off_t offset, off_t *len,
-             struct sf_hdtr *hdtr, int flags);
-```
-
-The wrapper function handles these differences, providing a consistent interface.
-
-### splice for Socket-to-Socket
-
-On Linux, `splice()` can transfer data between any two file descriptors through a pipe. This is useful for proxies or when forwarding data between network connections without processing it.
-
-### Performance Considerations
-
-**When sendfile shines:**
-- Large static files (images, videos, downloads)
-- High-concurrency file serving
-- Proxy servers forwarding data
-
-**When sendfile doesn't help:**
-- Files need processing before sending
-- Small files (overhead outweighs benefit)
-- Compressed/encrypted transfers
-
-Benchmark shows sendfile can be 2-3x faster than read/write loops for large files.
-
-### Memory Mapping Alternative
-
-mmap maps a file into memory, letting you treat it like an array. Send operations then copy from this mapped region. This can be faster than read/write but uses more virtual memory.
-
-Pros:
-- Simple API
-- Good for random access
-- Works on all platforms
-
-Cons:
-- Not truly zero-copy (still copies to socket buffer)
-- Can cause page faults
-- Consumes address space
-
-### Error Handling
-
-Both sendfile and splice can return partial transfers. Always check return values and loop if needed. Handle `EAGAIN` for non-blocking sockets.
-
-### Chunked Transfers
-
-For very large files, transfer in chunks to:
-- Provide progress feedback
-- Handle partial transfers
-- Manage memory pressure
-- Allow cancellation
+The tests check byte-for-byte transfers, chunk progress, a loopback HTTP response, and the Linux pipe transfer.
 
 ## See Also
 
-- Recipe 20.1: Non-Blocking TCP Servers - Event-driven serving
-- Recipe 11.9: Uploading and Downloading Files - High-level file transfers
-- Recipe 5.10: Memory Mapping Binary Files - mmap basics
-- Recipe 20.4: HTTP/1.1 Parser - Serving files over HTTP
+- Recipe 20.1: Concurrent TCP Servers with `std.Io`
+- Recipe 5.10: Memory-Mapped Files
+- Recipe 20.4: Implementing a Basic HTTP/1.1 Parser
 
 Full compilable example: `code/05-zig-paradigms/20-high-perf-networking/recipe_20_2.zig`

@@ -180,27 +180,14 @@ test "format string parsing" {
 // ANCHOR: enum_from_strings
 /// Generate an enum from compile-time string list
 fn makeEnum(comptime strings: []const []const u8) type {
-    comptime {
-        // Create enum fields
-        var fields: [strings.len]std.builtin.Type.EnumField = undefined;
-        for (strings, 0..) |str, i| {
-            // Add sentinel terminator for field name
-            const name = str ++ "";
-            fields[i] = .{
-                .name = name[0..str.len :0],
-                .value = i,
-            };
-        }
-
-        return @Type(.{
-            .@"enum" = .{
-                .tag_type = std.math.IntFittingRange(0, strings.len - 1),
-                .fields = &fields,
-                .decls = &[_]std.builtin.Type.Declaration{},
-                .is_exhaustive = true,
-            },
-        });
+    var names: [strings.len][:0]const u8 = undefined;
+    const Tag = std.math.IntFittingRange(0, strings.len - 1);
+    var values: [strings.len]Tag = undefined;
+    for (strings, 0..) |str, i| {
+        names[i] = str ++ "";
+        values[i] = i;
     }
+    return @Enum(Tag, .exhaustive, &names, &values);
 }
 
 test "enum generation from strings" {

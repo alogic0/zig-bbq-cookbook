@@ -131,7 +131,7 @@ const Record = struct {
 };
 
 fn processBatch(allocator: Allocator, ids: []const u32) ![]Record {
-    var records: std.ArrayList(Record) = .{};
+    var records: std.ArrayList(Record) = .empty;
 
     for (ids) |id| {
         const data = try std.fmt.allocPrint(allocator, "Record-{d}", .{id});
@@ -223,10 +223,11 @@ test "nested arena scopes" {
 // ANCHOR: arena_vs_general
 // Performance comparison: arena vs general allocator
 test "arena vs general allocator performance" {
+    const io = std.testing.io;
     const iterations = 100;
 
     // Measure general allocator
-    var general_timer = try std.time.Timer.start();
+    const general_timer = std.Io.Clock.awake.now(io);
     {
         var i: usize = 0;
         while (i < iterations) : (i += 1) {
@@ -235,10 +236,10 @@ test "arena vs general allocator performance" {
             @memset(slice, 0);
         }
     }
-    const general_ns = general_timer.read();
+    const general_ns = @as(u64, @intCast(general_timer.durationTo(std.Io.Clock.awake.now(io)).toNanoseconds()));
 
     // Measure arena allocator
-    var arena_timer = try std.time.Timer.start();
+    const arena_timer = std.Io.Clock.awake.now(io);
     {
         var arena = std.heap.ArenaAllocator.init(testing.allocator);
         defer arena.deinit();
@@ -250,7 +251,7 @@ test "arena vs general allocator performance" {
             @memset(slice, 0);
         }
     }
-    const arena_ns = arena_timer.read();
+    const arena_ns = @as(u64, @intCast(arena_timer.durationTo(std.Io.Clock.awake.now(io)).toNanoseconds()));
 
     // Arena should be faster (no individual frees)
     std.debug.print("\nGeneral: {d}ns, Arena: {d}ns, Speedup: {d:.2}x\n", .{
@@ -265,10 +266,10 @@ test "arena vs general allocator performance" {
 // Scoped arena pattern for temporary allocations
 fn buildJsonResponse(allocator: Allocator, user_id: u32, username: []const u8) ![]const u8 {
     // All allocations from this function will be freed together
-    var list: std.ArrayList(u8) = .{};
+    var list: std.ArrayList(u8) = .empty;
 
     try list.appendSlice(allocator, "{\"user_id\": ");
-    try list.writer(allocator).print("{d}", .{user_id});
+    try list.print(allocator, "{d}", .{user_id});
     try list.appendSlice(allocator, ", \"username\": \"");
     try list.appendSlice(allocator, username);
     try list.appendSlice(allocator, "\"}");

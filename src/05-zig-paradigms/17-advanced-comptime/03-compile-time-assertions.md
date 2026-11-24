@@ -158,10 +158,7 @@ Good error messages are crucial:
 @compileError("Invalid type");
 
 // Good: Specific context
-@compileError(std.fmt.comptimePrint(
-    "Type {s} has {d} fields, expected at least {d}",
-    .{ @typeName(T), actual, minimum }
-));
+@compileError(std.fmt.comptimePrint("Type {s} has {d} fields, expected at least {d}", .{ @typeName(T), actual, minimum }));
 ```
 
 Include:

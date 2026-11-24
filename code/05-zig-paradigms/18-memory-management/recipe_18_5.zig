@@ -149,10 +149,11 @@ test "string building with fixed buffer" {
 // ANCHOR: performance_comparison
 // Performance comparison: stack vs heap
 test "stack vs heap performance" {
+    const io = std.testing.io;
     const iterations = 1000;
 
     // Heap allocation
-    var heap_timer = try std.time.Timer.start();
+    const heap_timer = std.Io.Clock.awake.now(io);
     {
         var i: usize = 0;
         while (i < iterations) : (i += 1) {
@@ -161,10 +162,10 @@ test "stack vs heap performance" {
             testing.allocator.free(slice);
         }
     }
-    const heap_ns = heap_timer.read();
+    const heap_ns = @as(u64, @intCast(heap_timer.durationTo(std.Io.Clock.awake.now(io)).toNanoseconds()));
 
     // Stack allocation
-    var stack_timer = try std.time.Timer.start();
+    const stack_timer = std.Io.Clock.awake.now(io);
     {
         var buffer: [100 * 1000]u8 = undefined;
         var fba = std.heap.FixedBufferAllocator.init(&buffer);
@@ -176,7 +177,7 @@ test "stack vs heap performance" {
             @memset(slice, 0);
         }
     }
-    const stack_ns = stack_timer.read();
+    const stack_ns = @as(u64, @intCast(stack_timer.durationTo(std.Io.Clock.awake.now(io)).toNanoseconds()));
 
     std.debug.print("\nHeap: {d}ns, Stack: {d}ns, Speedup: {d:.2}x\n", .{
         heap_ns,

@@ -90,8 +90,8 @@ fn hasField(comptime T: type, comptime field_name: []const u8) bool {
     const info = @typeInfo(T);
     switch (info) {
         .@"struct" => |struct_info| {
-            inline for (struct_info.fields) |field| {
-                if (std.mem.eql(u8, field.name, field_name)) {
+            inline for (0..struct_info.field_names.len) |field_index| {
+                if (std.mem.eql(u8, struct_info.field_names[field_index], field_name)) {
                     return true;
                 }
             }
@@ -106,9 +106,9 @@ fn getFieldType(comptime T: type, comptime field_name: []const u8) ?type {
     const info = @typeInfo(T);
     switch (info) {
         .@"struct" => |struct_info| {
-            inline for (struct_info.fields) |field| {
-                if (std.mem.eql(u8, field.name, field_name)) {
-                    return field.type;
+            inline for (0..struct_info.field_names.len) |field_index| {
+                if (std.mem.eql(u8, struct_info.field_names[field_index], field_name)) {
+                    return struct_info.field_types[field_index];
                 }
             }
             return null;
@@ -285,7 +285,7 @@ test "range validation" {
 /// Assert debug mode for development-only code
 fn assertDebugMode() void {
     const mode = @import("builtin").mode;
-    if (mode != .Debug) {
+    if (mode != .debug) {
         @compileError("This code only works in Debug mode");
     }
 }
@@ -293,7 +293,7 @@ fn assertDebugMode() void {
 /// Assert release mode for performance-critical code
 fn assertReleaseMode() void {
     const mode = @import("builtin").mode;
-    if (mode == .Debug) {
+    if (mode == .debug) {
         @compileError("This code requires release mode optimizations");
     }
 }
@@ -393,7 +393,7 @@ fn ValidatedStruct(comptime T: type) type {
     }
 
     // Ensure struct has at least one field
-    if (info.@"struct".fields.len == 0) {
+    if (info.@"struct".field_names.len == 0) {
         @compileError("Struct must have at least one field");
     }
 

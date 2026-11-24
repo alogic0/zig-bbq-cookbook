@@ -1,5 +1,5 @@
 // Recipe 20.3: Parsing raw packets with packed structs
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 const std = @import("std");
 const testing = std.testing;
 const mem = std.mem;
@@ -34,8 +34,7 @@ const IPv4Header = extern struct {
         if (bytes.len < @sizeOf(IPv4Header)) {
             return error.PacketTooSmall;
         }
-        const header: *const IPv4Header = @ptrCast(@alignCast(bytes.ptr));
-        return header.*;
+        return std.mem.bytesToValue(IPv4Header, bytes[0..@sizeOf(IPv4Header)]);
     }
 
     pub fn toNetworkOrder(self: *IPv4Header) void {
@@ -87,8 +86,7 @@ const TCPHeader = extern struct {
         if (bytes.len < @sizeOf(TCPHeader)) {
             return error.PacketTooSmall;
         }
-        const header: *const TCPHeader = @ptrCast(@alignCast(bytes.ptr));
-        return header.*;
+        return std.mem.bytesToValue(TCPHeader, bytes[0..@sizeOf(TCPHeader)]);
     }
 };
 
@@ -118,8 +116,7 @@ const UDPHeader = packed struct {
         if (bytes.len < @sizeOf(UDPHeader)) {
             return error.PacketTooSmall;
         }
-        const header: *const UDPHeader = @ptrCast(@alignCast(bytes.ptr));
-        return header.*;
+        return std.mem.bytesToValue(UDPHeader, bytes[0..@sizeOf(UDPHeader)]);
     }
 
     pub fn payloadLength(self: *const UDPHeader) u16 {

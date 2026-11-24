@@ -6,7 +6,8 @@ pub fn build(b: *std.Build) void {
     const target = b.standardTargetOptions(.{});
 
     // Build a library
-    const lib = b.addStaticLibrary(.{
+    const lib = b.addLibrary(.{
+        .linkage = .static,
         .name = "mylib",
         .root_module = b.createModule(.{
             .root_source_file = b.path("src/lib.zig"),
@@ -25,7 +26,7 @@ pub fn build(b: *std.Build) void {
             .optimize = optimize,
         }),
     });
-    exe1.root_module.linkLibrary(lib);
+    exe1.root_module.addImport("mylib", lib.root_module);
     b.installArtifact(exe1);
 
     // Build second executable
@@ -37,7 +38,7 @@ pub fn build(b: *std.Build) void {
             .optimize = optimize,
         }),
     });
-    exe2.root_module.linkLibrary(lib);
+    exe2.root_module.addImport("mylib", lib.root_module);
     b.installArtifact(exe2);
 
     // Create run steps for each executable
@@ -51,7 +52,8 @@ pub fn build(b: *std.Build) void {
     run_app2_step.dependOn(&run_app2.step);
 
     // Build a shared library
-    const shared_lib = b.addSharedLibrary(.{
+    const shared_lib = b.addLibrary(.{
+        .linkage = .dynamic,
         .name = "shared",
         .root_module = b.createModule(.{
             .root_source_file = b.path("src/shared.zig"),

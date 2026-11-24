@@ -41,7 +41,7 @@ pub fn build(b: *std.Build) void {
     options.addOption(u32, "max_connections", max_connections);
     options.addOption(Environment, "environment", environment);
     options.addOption([]const u8, "version", "1.0.0");
-    options.addOption([]const u8, "build_date", getBuildDate(b));
+    options.addOption([]const u8, "build_date", b.option([]const u8, "build-date", "Reproducible release date") orelse "unspecified");
 
     // Create executable with options
     const exe = b.addExecutable(.{
@@ -60,21 +60,15 @@ pub fn build(b: *std.Build) void {
     const run_cmd = b.addRunArtifact(exe);
     run_cmd.step.dependOn(b.getInstallStep());
 
-    if (b.args) |args| {
-        run_cmd.addArgs(args);
-    }
+    run_cmd.addPassthruArgs();
 
     const run_step = b.step("run", "Run the application");
     run_step.dependOn(&run_cmd.step);
 
     // Print configuration
-    const print_config = b.addSystemCommand(&[_][]const u8{"echo", "Build Configuration:"});
+    const print_config = b.addRunArtifact(exe);
     const print_step = b.step("config", "Print build configuration");
     print_step.dependOn(&print_config.step);
 }
 
-fn getBuildDate(b: *std.Build) []const u8 {
-    _ = b;
-    return "2025-11-20";
-}
 // ANCHOR_END: build_options

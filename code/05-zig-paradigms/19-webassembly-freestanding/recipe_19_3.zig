@@ -11,24 +11,24 @@ pub fn panic(msg: []const u8, error_return_trace: ?*std.builtin.StackTrace, ret_
 
 // ANCHOR: console_log_import
 // Import console.log from JavaScript
-extern "env" fn consoleLog(value: f64) void;
-extern "env" fn consoleLogInt(value: i32) void;
-extern "env" fn consoleLogStr(ptr: [*]const u8, len: usize) void;
+extern fn consoleLog(value: f64) void;
+extern fn consoleLogInt(value: i32) void;
+extern fn consoleLogStr(ptr: [*]const u8, len: usize) void;
 // ANCHOR_END: console_log_import
 
 // ANCHOR: math_imports
 // Import JavaScript Math functions
-extern "env" fn jsRandom() f64;
-extern "env" fn jsDateNow() f64;
-extern "env" fn jsMathPow(base: f64, exponent: f64) f64;
-extern "env" fn jsMathSin(x: f64) f64;
-extern "env" fn jsMathCos(x: f64) f64;
+extern fn jsRandom() f64;
+extern fn jsDateNow() f64;
+extern fn jsMathPow(base: f64, exponent: f64) f64;
+extern fn jsMathSin(x: f64) f64;
+extern fn jsMathCos(x: f64) f64;
 // ANCHOR_END: math_imports
 
 // ANCHOR: callback_imports
 // Import custom JavaScript callbacks
-extern "env" fn jsCallback(value: i32) void;
-extern "env" fn jsProcessData(data: i32) i32;
+extern fn jsCallback(value: i32) void;
+extern fn jsProcessData(data: i32) i32;
 // ANCHOR_END: callback_imports
 
 // Test stubs for extern functions (only compiled during testing)

@@ -121,7 +121,7 @@ test "type-aware stack optimization" {
     try testing.expectEqual(@as(?u8, null), small_stack.pop());
 
     var large_stack = Stack([100]u8).init();
-    try large_stack.push([_]u8{0} ** 100);
+    try large_stack.push(@as([100]u8, @splat(0)));
     try testing.expect(large_stack.pop() != null);
 }
 // ANCHOR_END: type_aware_optimization
@@ -422,46 +422,15 @@ test "circular buffer" {
 // ANCHOR: tagged_union
 /// Generate tagged union from type list
 fn TaggedUnion(comptime types: []const type) type {
-    // First create the enum tag type
-    var enum_fields: [types.len]std.builtin.Type.EnumField = undefined;
+    var names: [types.len][:0]const u8 = undefined;
+    const TagInt = std.math.IntFittingRange(0, types.len - 1);
+    var values: [types.len]TagInt = undefined;
     for (0..types.len) |i| {
-        const name = std.fmt.comptimePrint("variant{d}", .{i});
-        const name_z = name ++ "";
-        enum_fields[i] = .{
-            .name = name_z[0..name.len :0],
-            .value = i,
-        };
+        names[i] = std.fmt.comptimePrint("variant{d}", .{i});
+        values[i] = i;
     }
-
-    const TagEnum = @Type(.{
-        .@"enum" = .{
-            .tag_type = std.math.IntFittingRange(0, types.len - 1),
-            .fields = &enum_fields,
-            .decls = &[_]std.builtin.Type.Declaration{},
-            .is_exhaustive = true,
-        },
-    });
-
-    // Now create the union fields
-    var union_fields: [types.len]std.builtin.Type.UnionField = undefined;
-    for (types, 0..) |T, i| {
-        const name = std.fmt.comptimePrint("variant{d}", .{i});
-        const name_z = name ++ "";
-        union_fields[i] = .{
-            .name = name_z[0..name.len :0],
-            .type = T,
-            .alignment = @alignOf(T),
-        };
-    }
-
-    return @Type(.{
-        .@"union" = .{
-            .layout = .auto,
-            .tag_type = TagEnum,
-            .fields = &union_fields,
-            .decls = &[_]std.builtin.Type.Declaration{},
-        },
-    });
+    const Tag = @Enum(TagInt, .exhaustive, &names, &values);
+    return @Union(.auto, Tag, &names, types, &@splat(.{}));
 }
 
 test "tagged union generation" {

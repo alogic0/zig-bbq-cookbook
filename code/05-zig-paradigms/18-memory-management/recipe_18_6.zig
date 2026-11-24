@@ -121,7 +121,7 @@ const TrackingAllocator = struct {
     pub fn init(parent: Allocator) TrackingAllocator {
         return .{
             .parent = parent,
-            .allocations = .{},
+            .allocations = .empty,
             .total_allocated = 0,
             .peak_allocated = 0,
         };

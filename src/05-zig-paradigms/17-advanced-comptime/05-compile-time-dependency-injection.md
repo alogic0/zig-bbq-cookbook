@@ -104,7 +104,7 @@ Zig uses structural typing for interfaces:
 ```zig
 fn requiresLogger(comptime T: type) void {
     if (!@hasDecl(T, "log")) {
-        @compileError("Type must implement log method");
+        @compileError("Type " ++ @typeName(T) ++ " must implement log method");
     }
 }
 ```

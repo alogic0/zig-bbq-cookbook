@@ -1,138 +1,52 @@
-# Recipe 20.5: Using UDP Multicast
+# Recipe 20.5: UDP Multicast on Linux
 
 ## Problem
 
-You need to send data to multiple receivers simultaneously without maintaining individual connections to each one. Traditional unicast requires sending the same data separately to each recipient, wasting bandwidth.
+You want to send a datagram to an IPv4 multicast group and receive it on a selected local interface.
 
 ## Solution
 
-Use UDP multicast to send a single packet that's delivered to all members of a multicast group. This is efficient for scenarios like live streaming, distributed systems, or service discovery.
+Use `std.Io.net.Socket` for UDP operations and Linux's libc socket options for multicast membership and interface selection. This recipe requires Linux and links libc.
 
-### Multicast Sender
+### Sending
+
+The sender validates that the destination is in the IPv4 multicast range, binds a UDP socket, and sends through `std.Io`:
 
 ```zig
 {{#include ../../../code/05-zig-paradigms/20-high-perf-networking/recipe_20_5.zig:multicast_sender}}
 ```
 
-### Multicast Receiver
+Call `setInterface` with the local interface's IPv4 address when routing must be explicit. Close the socket with `deinit(io)` after the last send.
+
+### Joining and Receiving
+
+The receiver binds to the requested port, then joins the group using `IP_ADD_MEMBERSHIP` before waiting for packets:
 
 ```zig
 {{#include ../../../code/05-zig-paradigms/20-high-perf-networking/recipe_20_5.zig:multicast_receiver}}
 ```
 
-### Multicast Configuration
+The `interface` argument selects the receiving interface. Port zero is useful for tests; read the actual bound address from the receiver's socket. `receive` takes a `std.Io.Timeout`, rejects truncated datagrams, and returns a slice borrowed from the caller's buffer.
+
+### TTL and Local Loopback
 
 ```zig
 {{#include ../../../code/05-zig-paradigms/20-high-perf-networking/recipe_20_5.zig:multicast_config}}
 ```
 
+TTL limits routing hops. Multicast loopback controls whether local receivers can receive the sender's traffic. These settings do not provide reliable delivery, ordering, acknowledgments, or authentication.
+
 ## Discussion
 
-Multicast is a one-to-many communication method where a single packet reaches multiple destinations.
+Membership is associated with a socket and interface. Binding a UDP port alone does not join a multicast group. The native socket API supplies send/receive operations, while `setsockopt` supplies the Linux-specific multicast controls used here.
 
-### Multicast Addresses
+The integration test joins `239.255.0.1` on `127.0.0.1`, selects loopback for the sender, sends a packet, and receives it with a deadline. It uses an automatically assigned port and does not send traffic onto an external interface. A host that disables multicast may require a different test environment.
 
-IPv4 multicast uses addresses in the range `224.0.0.0` to `239.255.255.255`:
-
-- **224.0.0.0 - 224.0.0.255**: Reserved (local network control)
-- **224.0.1.0 - 238.255.255.255**: Globally scoped
-- **239.0.0.0 - 239.255.255.255**: Administratively scoped (local)
-
-For local testing, use addresses like `239.0.0.1`.
-
-### How Multicast Works
-
-1. **Sender**: Creates a UDP socket and sends to multicast address
-2. **Receiver**: Joins the multicast group to receive packets
-3. **Network**: Routers replicate packets to all group members
-
-This is more efficient than sending individual copies.
-
-### TTL (Time To Live)
-
-TTL limits how far multicast packets travel:
-- **1**: Local network only (default)
-- **32**: Within site
-- **64**: Within region
-- **128**: Within continent
-- **255**: Global
-
-Set TTL based on your needs to avoid unnecessary network traffic.
-
-### Multicast Loopback
-
-By default, multicast packets loop back to the sender. Disable if you don't want to receive your own messages:
-
-```zig
-config.loop = false;
-```
-
-### Platform Considerations
-
-Joining multicast groups requires platform-specific structures:
-- **Linux**: Uses `ip_mreqn`
-- **BSD/macOS**: Uses `ip_mreq`
-- **Windows**: Uses `ip_mreq`
-
-The code shows the basic UDP setup; actual group joining requires C interop with platform-specific headers.
-
-### Common Use Cases
-
-**Service Discovery:**
-```zig
-// Announce service on 239.255.255.250:1900
-var sender = try MulticastSender.init("239.255.255.250", 1900);
-try sender.send("SERVICE:MyApp:192.168.1.100:8080");
-```
-
-**Live Data Feeds:**
-```zig
-// Stock quotes to all subscribers
-while (true) {
-    const quote = getLatestQuote();
-    try sender.send(quote);
-    std.time.sleep(1 * std.time.ns_per_s);
-}
-```
-
-**Distributed Logging:**
-```zig
-// Log to all monitoring systems
-try sender.send("ERROR: Database connection failed");
-```
-
-### Security Considerations
-
-Multicast has security implications:
-- Anyone on the network can join your group
-- No built-in authentication
-- Packets can be sniffed
-- Easy to cause DoS by flooding
-
-**Best practices:**
-- Use administratively scoped addresses (239.x.x.x)
-- Encrypt sensitive data
-- Rate limit sending
-- Validate received data
-
-### Reliability
-
-UDP multicast is unreliable:
-- Packets may be lost
-- No delivery guarantees
-- No ordering guarantees
-- Receivers may miss messages
-
-For reliability, add:
-- Sequence numbers
-- Acknowledgments (via unicast)
-- Retransmission logic
-- Forward error correction
+For deployment, select an appropriate administratively scoped group and interface, and check the network's routing policy. Other operating systems require reviewing their socket-option types and behavior before porting this code.
 
 ## See Also
 
-- Recipe 20.1: Non-Blocking TCP Servers - Event-driven network programming
-- Recipe 11.1: Making HTTP Requests - Unicast communication
-- Recipe 20.6: Creating Raw Sockets - Lower-level network access
+- Recipe 20.1: Concurrent TCP Servers with `std.Io`
+- Recipe 20.3: Parsing Raw Network Packets
 
 Full compilable example: `code/05-zig-paradigms/20-high-perf-networking/recipe_20_5.zig`

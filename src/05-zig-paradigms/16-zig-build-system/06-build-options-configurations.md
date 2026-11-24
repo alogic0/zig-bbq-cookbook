@@ -102,7 +102,7 @@ Create named optimization profiles:
 ```
 
 Profiles combine multiple settings:
-- Optimization mode (Debug, ReleaseFast, ReleaseSmall, ReleaseSafe)
+- Optimization mode (Debug, Fast, Small, Safe)
 - Debug symbol stripping
 - Link-time optimization (LTO)
 - Assertions and safety checks
@@ -142,7 +142,7 @@ zig build -Denvironment=production
 zig build -Denable-logging=true -Dmax-connections=1000 -Denvironment=production
 
 # With optimization and target
-zig build -Doptimize=ReleaseFast -Dtarget=x86_64-linux-musl -Denable-logging=false
+zig build -Doptimize=fast -Dtarget=x86_64-linux-musl -Denable-logging=false
 ```
 
 ## Accessing Options in Code
@@ -225,7 +225,7 @@ else
 **Environment Variables**: Consider reading from environment variables as fallbacks:
 ```zig
 const log_level = b.option([]const u8, "log-level", "Log level") orelse
-    std.process.getEnvVarOwned(b.allocator, "LOG_LEVEL") catch "info";
+    b.graph.environ_map.get("LOG_LEVEL") orelse "info";
 ```
 
 **Avoid Magic Values**: Use enums instead of strings or integers for predefined choices.
@@ -244,12 +244,12 @@ zig build -Denv=production -Dlog-level=error
 
 **Debug Builds**:
 ```bash
-zig build -Doptimize=Debug -Denable-logging=true -Denable-asserts=true
+zig build -Doptimize=debug -Denable-logging=true -Denable-asserts=true
 ```
 
 **Release Builds**:
 ```bash
-zig build -Doptimize=ReleaseFast -Dstrip=true -Denable-logging=false
+zig build -Doptimize=fast -Dstrip=true -Denable-logging=false
 ```
 
 **CI/CD Builds**:

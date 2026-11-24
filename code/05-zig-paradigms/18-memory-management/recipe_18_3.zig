@@ -10,28 +10,29 @@ const os = std.posix;
 // ANCHOR: basic_mmap
 // Basic memory-mapped file reading
 test "basic memory-mapped file" {
+    const io = std.testing.io;
     const filename = "test_mmap_basic.dat";
-    defer fs.cwd().deleteFile(filename) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, filename) catch {};
 
     // Create test file
     {
-        const file = try fs.cwd().createFile(filename, .{});
-        defer file.close();
+        const file = try std.Io.Dir.cwd().createFile(io, filename, .{});
+        defer file.close(io);
 
         const data = "Hello, Memory-Mapped World!";
-        try file.writeAll(data);
+        try file.writeStreamingAll(io, data);
     }
 
     // Memory-map the file
     {
-        const file = try fs.cwd().openFile(filename, .{});
-        defer file.close();
+        const file = try std.Io.Dir.cwd().openFile(io, filename, .{});
+        defer file.close(io);
 
-        const file_size = (try file.stat()).size;
+        const file_size = (try file.stat(io)).size;
         const mapped = try os.mmap(
             null,
             file_size,
-            os.PROT.READ,
+            .{ .READ = true },
             .{ .TYPE = .SHARED },
             file.handle,
             0,
@@ -46,28 +47,29 @@ test "basic memory-mapped file" {
 // ANCHOR: write_mmap
 // Memory-mapped file for writing
 test "memory-mapped file writing" {
+    const io = std.testing.io;
     const filename = "test_mmap_write.dat";
-    defer fs.cwd().deleteFile(filename) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, filename) catch {};
 
     const data_size = 4096;
 
     // Create file with desired size
     {
-        const file = try fs.cwd().createFile(filename, .{});
-        defer file.close();
+        const file = try std.Io.Dir.cwd().createFile(io, filename, .{});
+        defer file.close(io);
 
-        try file.setEndPos(data_size);
+        try file.setLength(io, data_size);
     }
 
     // Memory-map for writing
     {
-        const file = try fs.cwd().openFile(filename, .{ .mode = .read_write });
-        defer file.close();
+        const file = try std.Io.Dir.cwd().openFile(io, filename, .{ .mode = .read_write });
+        defer file.close(io);
 
         const mapped = try os.mmap(
             null,
             data_size,
-            os.PROT.READ | os.PROT.WRITE,
+            .{ .READ = true, .WRITE = true },
             .{ .TYPE = .SHARED },
             file.handle,
             0,
@@ -83,11 +85,11 @@ test "memory-mapped file writing" {
 
     // Verify the write
     {
-        const file = try fs.cwd().openFile(filename, .{});
-        defer file.close();
+        const file = try std.Io.Dir.cwd().openFile(io, filename, .{});
+        defer file.close(io);
 
         var buffer: [100]u8 = undefined;
-        const bytes_read = try file.read(&buffer);
+        const bytes_read = try file.readStreaming(io, &.{&buffer});
         try testing.expectEqualStrings("Written via mmap", buffer[0..16]);
         try testing.expect(bytes_read >= 16);
     }
@@ -101,38 +103,39 @@ fn searchInMappedFile(mapped: []const u8, needle: []const u8) ?usize {
 }
 
 test "searching in memory-mapped file" {
+    const io = std.testing.io;
     const filename = "test_mmap_search.dat";
-    defer fs.cwd().deleteFile(filename) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, filename) catch {};
 
     // Create file with test data
     {
-        const file = try fs.cwd().createFile(filename, .{});
-        defer file.close();
+        const file = try std.Io.Dir.cwd().createFile(io, filename, .{});
+        defer file.close(io);
 
         var buffer: [4096]u8 = undefined;
         var i: usize = 0;
         while (i < 1000) : (i += 1) {
             const line = try std.fmt.bufPrint(&buffer, "Line {d}: Some test data here\n", .{i});
-            try file.writeAll(line);
+            try file.writeStreamingAll(io, line);
         }
-        try file.writeAll("FINDME: This is the target line\n");
+        try file.writeStreamingAll(io, "FINDME: This is the target line\n");
         i = 0;
         while (i < 1000) : (i += 1) {
             const line = try std.fmt.bufPrint(&buffer, "Line {d}: More test data\n", .{i + 1000});
-            try file.writeAll(line);
+            try file.writeStreamingAll(io, line);
         }
     }
 
     // Memory-map and search
     {
-        const file = try fs.cwd().openFile(filename, .{});
-        defer file.close();
+        const file = try std.Io.Dir.cwd().openFile(io, filename, .{});
+        defer file.close(io);
 
-        const file_size = (try file.stat()).size;
+        const file_size = (try file.stat(io)).size;
         const mapped = try os.mmap(
             null,
             file_size,
-            os.PROT.READ,
+            .{ .READ = true },
             .{ .TYPE = .SHARED },
             file.handle,
             0,
@@ -166,15 +169,16 @@ fn processRecords(data: []align(@alignOf(BinaryRecord)) const u8) !u64 {
 }
 
 test "binary file processing with mmap" {
+    const io = std.testing.io;
     const filename = "test_mmap_binary.dat";
-    defer fs.cwd().deleteFile(filename) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, filename) catch {};
 
     const record_count = 100;
 
     // Create binary file
     {
-        const file = try fs.cwd().createFile(filename, .{});
-        defer file.close();
+        const file = try std.Io.Dir.cwd().createFile(io, filename, .{});
+        defer file.close(io);
 
         var i: u32 = 0;
         while (i < record_count) : (i += 1) {
@@ -184,20 +188,20 @@ test "binary file processing with mmap" {
                 .flags = i % 2,
             };
             const bytes = std.mem.asBytes(&record);
-            try file.writeAll(bytes);
+            try file.writeStreamingAll(io, bytes);
         }
     }
 
     // Memory-map and process
     {
-        const file = try fs.cwd().openFile(filename, .{});
-        defer file.close();
+        const file = try std.Io.Dir.cwd().openFile(io, filename, .{});
+        defer file.close(io);
 
-        const file_size = (try file.stat()).size;
+        const file_size = (try file.stat(io)).size;
         const mapped = try os.mmap(
             null,
             file_size,
-            os.PROT.READ,
+            .{ .READ = true },
             .{ .TYPE = .SHARED },
             file.handle,
             0,
@@ -216,14 +220,14 @@ test "binary file processing with mmap" {
 // ANCHOR: safe_mmap_wrapper
 // Safe memory-mapped file wrapper
 const MappedFile = struct {
-    file: fs.File,
+    file: std.Io.File,
     data: []align(std.heap.page_size_min) const u8,
 
-    pub fn init(path: []const u8) !MappedFile {
-        const file = try fs.cwd().openFile(path, .{});
-        errdefer file.close();
+    pub fn init(io: std.Io, path: []const u8) !MappedFile {
+        const file = try std.Io.Dir.cwd().openFile(io, path, .{});
+        errdefer file.close(io);
 
-        const file_size = (try file.stat()).size;
+        const file_size = (try file.stat(io)).size;
         if (file_size == 0) {
             return error.EmptyFile;
         }
@@ -231,7 +235,7 @@ const MappedFile = struct {
         const mapped = try os.mmap(
             null,
             file_size,
-            os.PROT.READ,
+            .{ .READ = true },
             .{ .TYPE = .SHARED },
             file.handle,
             0,
@@ -243,9 +247,9 @@ const MappedFile = struct {
         };
     }
 
-    pub fn deinit(self: *MappedFile) void {
+    pub fn deinit(self: *MappedFile, io: std.Io) void {
         os.munmap(self.data);
-        self.file.close();
+        self.file.close(io);
     }
 
     pub fn slice(self: MappedFile) []const u8 {
@@ -254,19 +258,20 @@ const MappedFile = struct {
 };
 
 test "safe mapped file wrapper" {
+    const io = std.testing.io;
     const filename = "test_mmap_wrapper.dat";
-    defer fs.cwd().deleteFile(filename) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, filename) catch {};
 
     // Create test file
     {
-        const file = try fs.cwd().createFile(filename, .{});
-        defer file.close();
-        try file.writeAll("Test data for wrapper");
+        const file = try std.Io.Dir.cwd().createFile(io, filename, .{});
+        defer file.close(io);
+        try file.writeStreamingAll(io, "Test data for wrapper");
     }
 
     // Use wrapper
-    var mapped = try MappedFile.init(filename);
-    defer mapped.deinit();
+    var mapped = try MappedFile.init(io, filename);
+    defer mapped.deinit(io);
 
     try testing.expectEqualStrings("Test data for wrapper", mapped.slice());
 }
@@ -275,30 +280,34 @@ test "safe mapped file wrapper" {
 // ANCHOR: performance_comparison
 // Performance comparison: mmap vs read
 test "mmap vs read performance" {
+    const io = std.testing.io;
     const filename = "test_mmap_perf.dat";
-    defer fs.cwd().deleteFile(filename) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, filename) catch {};
 
     // Create large file (1 MB)
     const file_size = 1024 * 1024;
     {
-        const file = try fs.cwd().createFile(filename, .{});
-        defer file.close();
+        const file = try std.Io.Dir.cwd().createFile(io, filename, .{});
+        defer file.close(io);
 
         var i: usize = 0;
         while (i < file_size) : (i += 1) {
             const byte = [_]u8{@as(u8, @intCast(i % 256))};
-            try file.writeAll(&byte);
+            try file.writeStreamingAll(io, &byte);
         }
     }
 
     // Test regular read
-    var read_timer = try std.time.Timer.start();
+    const read_timer = std.Io.Clock.awake.now(io);
     {
-        const file = try fs.cwd().openFile(filename, .{});
-        defer file.close();
+        const file = try std.Io.Dir.cwd().openFile(io, filename, .{});
+        defer file.close(io);
 
         var buffer: [file_size]u8 = undefined;
-        _ = try file.readAll(&buffer);
+        _ = try (read_bytes: {
+            var raw_reader = file.readerStreaming(io, &.{});
+            break :read_bytes raw_reader.interface.readSliceShort(&buffer);
+        });
 
         var sum: u64 = 0;
         for (buffer) |byte| {
@@ -306,18 +315,18 @@ test "mmap vs read performance" {
         }
         try testing.expect(sum > 0);
     }
-    const read_ns = read_timer.read();
+    const read_ns = @as(u64, @intCast(read_timer.durationTo(std.Io.Clock.awake.now(io)).toNanoseconds()));
 
     // Test mmap
-    var mmap_timer = try std.time.Timer.start();
+    const mmap_timer = std.Io.Clock.awake.now(io);
     {
-        const file = try fs.cwd().openFile(filename, .{});
-        defer file.close();
+        const file = try std.Io.Dir.cwd().openFile(io, filename, .{});
+        defer file.close(io);
 
         const mapped = try os.mmap(
             null,
             file_size,
-            os.PROT.READ,
+            .{ .READ = true },
             .{ .TYPE = .SHARED },
             file.handle,
             0,
@@ -330,7 +339,7 @@ test "mmap vs read performance" {
         }
         try testing.expect(sum > 0);
     }
-    const mmap_ns = mmap_timer.read();
+    const mmap_ns = @as(u64, @intCast(mmap_timer.durationTo(std.Io.Clock.awake.now(io)).toNanoseconds()));
 
     std.debug.print("\nRead: {d}ns, Mmap: {d}ns, Speedup: {d:.2}x\n", .{
         read_ns,

@@ -21,7 +21,8 @@ pub const DependencyInfo = struct {
     }
 
     pub fn isValid(self: DependencyInfo) bool {
-        return self.name.len > 0 and self.hash.len == 68; // SHA256 hash length with prefix
+        // Metadata completeness only. Zig's package manager verifies package hashes.
+        return self.name.len > 0 and self.url.len > 0 and self.hash.len > 0;
     }
 };
 
@@ -30,7 +31,7 @@ test "dependency info" {
         "mylib",
         "1.0.0",
         "https://example.com/mylib.tar.gz",
-        "12200000000000000000000000000000000000000000000000000000000000000000",
+        "opaque-package-hash-from-zig-fetch",
     );
     try testing.expect(dep.isValid());
     try testing.expect(std.mem.eql(u8, dep.name, "mylib"));
@@ -174,43 +175,31 @@ pub const DependencyOptions = struct {
 };
 
 test "dependency options" {
-    const options = DependencyOptions.init(.ReleaseFast);
-    try testing.expectEqual(std.builtin.OptimizeMode.ReleaseFast, options.optimize);
+    const options = DependencyOptions.init(.fast);
+    try testing.expectEqual(std.builtin.OptimizeMode.fast, options.optimize);
     try testing.expect(!options.hasFeatures());
     try testing.expect(!options.hasTarget());
 }
 // ANCHOR_END: dependency_options
 
 // ANCHOR: hash_verification
-// Hash verification for dependencies
+// Treat package hashes as opaque values produced and verified by Zig.
 pub const DependencyHash = struct {
-    algorithm: []const u8,
     value: []const u8,
 
-    pub fn init(algorithm: []const u8, value: []const u8) DependencyHash {
-        return .{
-            .algorithm = algorithm,
-            .value = value,
-        };
+    pub fn init(value: []const u8) DependencyHash {
+        return .{ .value = value };
     }
 
-    pub fn isSHA256(self: DependencyHash) bool {
-        return std.mem.eql(u8, self.algorithm, "sha256");
-    }
-
-    pub fn isValid(self: DependencyHash) bool {
-        if (self.isSHA256()) {
-            // SHA256 hash with "1220" prefix is 68 characters
-            return self.value.len == 68;
-        }
-        return false;
+    pub fn matches(self: DependencyHash, expected: []const u8) bool {
+        return std.mem.eql(u8, self.value, expected);
     }
 };
 
 test "hash verification" {
-    const hash = DependencyHash.init("sha256", "12200000000000000000000000000000000000000000000000000000000000000000");
-    try testing.expect(hash.isSHA256());
-    try testing.expect(hash.isValid());
+    const hash = DependencyHash.init("opaque-package-hash-from-zig-fetch");
+    try testing.expect(hash.matches("opaque-package-hash-from-zig-fetch"));
+    try testing.expect(!hash.matches("another-package-hash"));
 }
 // ANCHOR_END: hash_verification
 

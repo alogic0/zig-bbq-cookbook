@@ -160,10 +160,10 @@ The allocator interface requires four functions:
 
 ```zig
 pub const VTable = struct {
-    alloc: fn(*anyopaque, usize, Alignment, usize) ?[*]u8,
-    resize: fn(*anyopaque, []u8, Alignment, usize, usize) bool,
-    free: fn(*anyopaque, []u8, Alignment, usize) void,
-    remap: fn(*anyopaque, []u8, Alignment, usize, usize) ?[*]u8,
+    alloc: fn (*anyopaque, usize, Alignment, usize) ?[*]u8,
+    resize: fn (*anyopaque, []u8, Alignment, usize, usize) bool,
+    free: fn (*anyopaque, []u8, Alignment, usize) void,
+    remap: fn (*anyopaque, []u8, Alignment, usize, usize) ?[*]u8,
 };
 ```
 
@@ -242,14 +242,14 @@ These allocators are not thread-safe. For multi-threaded WASM:
 Example with mutex:
 
 ```zig
-const Mutex = std.Thread.Mutex;
+const Mutex = std.Io.Mutex;
 
 var allocator_mutex = Mutex{};
 var global_alloc = BumpAllocator.init(&heap);
 
-export fn threadSafeAlloc(size: usize) ?[*]u8 {
-    allocator_mutex.lock();
-    defer allocator_mutex.unlock();
+export fn threadSafeAlloc(io: std.Io, size: usize) ?[*]u8 {
+    allocator_mutex.lockUncancelable(io);
+    defer allocator_mutex.unlock(io);
 
     return global_alloc.allocator().alloc(u8, size) catch null;
 }

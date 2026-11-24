@@ -6,7 +6,8 @@ pub fn build(b: *std.Build) void {
     const optimize = b.standardOptimizeOption(.{});
 
     // Create library
-    const lib = b.addStaticLibrary(.{
+    const lib = b.addLibrary(.{
+        .linkage = .static,
         .name = "mylib",
         .root_module = b.createModule(.{
             .root_source_file = b.path("src/lib.zig"),
@@ -38,7 +39,7 @@ pub fn build(b: *std.Build) void {
     });
 
     // Link integration tests with the library
-    integration_tests.root_module.linkLibrary(lib);
+    integration_tests.root_module.addImport("mylib", lib.root_module);
     const run_integration_tests = b.addRunArtifact(integration_tests);
 
     // Default test step (runs all tests)
@@ -56,13 +57,13 @@ pub fn build(b: *std.Build) void {
 
     // Filtered tests
     const fast_tests = b.addTest(.{
+        .filters = &.{"fast"},
         .root_module = b.createModule(.{
             .root_source_file = b.path("src/lib.zig"),
             .target = target,
             .optimize = optimize,
         }),
     });
-    fast_tests.filters = &[_][]const u8{"fast"};
 
     const run_fast_tests = b.addRunArtifact(fast_tests);
     const fast_test_step = b.step("test-fast", "Run fast tests only");
@@ -73,7 +74,7 @@ pub fn build(b: *std.Build) void {
         .root_module = b.createModule(.{
             .root_source_file = b.path("test/benchmark.zig"),
             .target = target,
-            .optimize = .ReleaseFast,
+            .optimize = .fast,
         }),
     });
 

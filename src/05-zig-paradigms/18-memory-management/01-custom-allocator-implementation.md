@@ -38,7 +38,7 @@ Custom allocators give you precise control over memory management, enabling spec
 
 ### The Allocator Interface
 
-In Zig 0.15.2, the `std.mem.Allocator` interface requires a VTable with four functions:
+In Zig 0.17.0, the `std.mem.Allocator` interface requires a VTable with four functions:
 
 **alloc**: Allocate memory of a given size and alignment. Returns a pointer or null on failure.
 
@@ -56,7 +56,7 @@ Each function receives:
 
 ### Alignment Handling
 
-Zig 0.15.2 introduced `std.mem.Alignment` as a type-safe replacement for raw `u8` values:
+In Zig 0.17.0, allocator vtable functions receive alignment as `std.mem.Alignment`:
 
 ```zig
 fn alloc(ctx: *anyopaque, len: usize, ptr_align: std.mem.Alignment, ret_addr: usize) ?[*]u8
@@ -65,17 +65,21 @@ fn alloc(ctx: *anyopaque, len: usize, ptr_align: std.mem.Alignment, ret_addr: us
 Convert alignment to bytes using `.toByteUnits()`:
 
 ```zig
-const align_offset = std.mem.alignForward(usize, self.offset, ptr_align.toByteUnits());
+const address = @intFromPtr(self.buffer.ptr) + self.offset;
+const padding = (0 -% address) & (ptr_align.toByteUnits() - 1);
+if (padding > self.buffer.len - self.offset) return null;
+const align_offset = self.offset + padding;
+if (len > self.buffer.len - align_offset) return null;
 ```
 
-This ensures proper alignment for all types while preventing alignment-related bugs.
+Align the actual address, not only the offset: a `[]u8` can begin at an unaligned byte. Check padding and requested length against the remaining capacity before advancing the offset.
 
 ### Bump Allocator Pattern
 
 The bump allocator is the simplest allocation strategy:
 
 1. Maintain an offset into a fixed buffer
-2. On allocation, align the offset and increment it
+2. On allocation, align the actual address and advance the offset
 3. Return pointer to the aligned region
 4. Never actually free memory (reset clears all at once)
 
@@ -113,14 +117,14 @@ const allocator = fail_alloc.allocator();
 
 const slice1 = try allocator.alloc(u8, 10); // Success
 const slice2 = try allocator.alloc(u8, 20); // Success
-const slice3 = allocator.alloc(u8, 30);     // Returns error.OutOfMemory
+const slice3 = allocator.alloc(u8, 30); // Returns error.OutOfMemory
 ```
 
 This verifies your code correctly handles allocation failures, a critical requirement for robust Zig programs.
 
 ### The remap Function
 
-The `remap` function is required in Zig 0.15.2's allocator interface. It attempts to reallocate memory to a new size, potentially moving it to a different location.
+The `remap` function is required in Zig 0.17.0's allocator interface. It attempts to reallocate memory to a new size, potentially moving it to a different location.
 
 For simple allocators that don't support reallocation:
 
@@ -184,8 +188,8 @@ Custom allocators work with all standard library containers:
 var bump = BumpAllocator.init(&buffer);
 const allocator = bump.allocator();
 
-var list = std.ArrayList(u32).init(allocator);
-defer list.deinit();
+var list = std.ArrayList(u32).empty;
+defer list.deinit(allocator);
 
 var map = std.AutoHashMap(u32, []const u8).init(allocator);
 defer map.deinit();

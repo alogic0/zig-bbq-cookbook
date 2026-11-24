@@ -152,11 +152,11 @@ This creates higher-order functions that transform container types while maintai
 
 ### Building Types with @Type
 
-For advanced cases, use `@Type()` to construct types from metadata:
+For advanced cases, use `@Struct()` to construct types from metadata:
 
 1. Create field arrays with proper types and names
 2. Build enum or struct definitions
-3. Pass to `@Type()` to generate the actual type
+3. Pass to `@Struct()` to generate the actual type
 
 The `TaggedUnion` example shows this process: generating both an enum tag and union fields from a type list.
 

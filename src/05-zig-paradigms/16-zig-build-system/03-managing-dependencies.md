@@ -2,136 +2,60 @@
 
 ## Problem
 
-You need to use external libraries in your project and want to manage dependencies properly with Zig's package manager.
+You need another Zig package and want its modules, target, and build options to be reproducible.
 
 ## Solution
 
-Zig uses `build.zig.zon` files to declare dependencies. Create a manifest file in your project root:
+Declare the dependency in `build.zig.zon`, then obtain its module in `build.zig`. This recipe includes a small local dependency so the example builds without a placeholder download URL:
 
 ```zig
 {{#include ../../../code/05-zig-paradigms/16-zig-build-system/recipe_16_3/build.zig.zon:dependencies_manifest}}
 ```
 
-Then reference the dependency in your `build.zig`:
-
 ```zig
 {{#include ../../../code/05-zig-paradigms/16-zig-build-system/recipe_16_3/build.zig:using_dependencies}}
 ```
 
+Run it from the repository root:
+
+```bash
+zig build --build-file code/05-zig-paradigms/16-zig-build-system/recipe_16_3/build.zig
+```
+
+The package under `deps/my-dependency` exposes the module named `my-dependency`. The application imports that name with `@import("my-dependency")`.
+
 ## Discussion
 
-Zig's dependency management system is built directly into the build system. Dependencies are declared in `build.zig.zon` files using a structured format.
+### Local and Downloaded Packages
 
-### Dependency Information
+A `.path` dependency is resolved relative to the package containing the manifest. Include that directory in the package's `.paths` if you distribute the parent package.
 
-Each dependency needs basic metadata:
+A downloaded dependency uses `.url` and `.hash`. Pin a specific release or commit. Obtain the package hash with `zig fetch` and preserve exactly what the compiler prints; modern package hashes are opaque identifiers, not fixed-length `1220` strings.
 
-```zig
-{{#include ../../../code/05-zig-paradigms/16-zig-build-system/recipe_16_3.zig:dependency_info}}
+```bash
+# Substitute a real, reviewed package archive:
+zig fetch --save https://example.org/package.tar.gz
 ```
 
-The hash field is critical - it's a SHA256 hash with a "1220" prefix (multihash format) that ensures dependency integrity. If the downloaded package doesn't match the hash, the build will fail.
+The URL above illustrates the command syntax; it is not a dependency used by this recipe. `--save` updates the current manifest. Updating a dependency means selecting its new URL/revision and hash, then reviewing and testing that change. Clearing the cache does not update a pinned dependency.
 
-### Version Constraints
+### Package Identity and Compiler Version
 
-You can specify version requirements:
+Zig 0.17 manifests use an enum-literal package name, a package fingerprint, a package version, and a minimum Zig version. Keep a package's fingerprint stable when updating it. Follow the compiler's diagnostic when creating a new package identity.
 
-```zig
-{{#include ../../../code/05-zig-paradigms/16-zig-build-system/recipe_16_3.zig:version_constraint}}
-```
+`.minimum_zig_version` describes the required compiler. A dependency's release is selected by its URL/hash or local path; the build system does not interpret an arbitrary minimum/maximum dependency-version struct as a package constraint.
 
-Version constraints help ensure compatibility. You can specify a minimum version, or both minimum and maximum for more control.
+### Modules and Options
 
-### Module Imports
+`b.dependency(name, options)` configures the dependency. `dep.module(name)` retrieves a module it exported with `b.addModule`. Pass the target and optimization options the dependency supports, then add the module to the consuming module's import table.
 
-Dependencies expose modules that you import into your code:
-
-```zig
-{{#include ../../../code/05-zig-paradigms/16-zig-build-system/recipe_16_3.zig:module_import}}
-```
-
-The module name in your code can differ from the dependency name in `build.zig.zon`, giving you flexibility in how you organize imports.
+The import name used by application code can differ from the dependency key in the manifest. Both are explicit choices in `build.zig`.
 
 ### Dependency Graphs
 
-Projects often have complex dependency relationships:
+Packages list their direct dependencies. Zig resolves their dependencies recursively. Avoid circular relationships and keep manifests limited to packages actually used by the project.
 
-```zig
-{{#include ../../../code/05-zig-paradigms/16-zig-build-system/recipe_16_3.zig:dependency_graph}}
-```
-
-Understanding the dependency graph helps avoid circular dependencies and minimize build times.
-
-### Local Dependencies
-
-For development or monorepo setups, use path-based dependencies:
-
-```zig
-{{#include ../../../code/05-zig-paradigms/16-zig-build-system/recipe_16_3.zig:local_dependency}}
-```
-
-Local dependencies are useful during development or when working with unpublished packages. They can be relative or absolute paths.
-
-### Dependency Options
-
-Pass build options to dependencies:
-
-```zig
-{{#include ../../../code/05-zig-paradigms/16-zig-build-system/recipe_16_3.zig:dependency_options}}
-```
-
-This allows dependencies to be built with the same optimization level and target as your main project, or with different settings if needed.
-
-### Hash Verification
-
-Zig verifies package integrity using cryptographic hashes:
-
-```zig
-{{#include ../../../code/05-zig-paradigms/16-zig-build-system/recipe_16_3.zig:hash_verification}}
-```
-
-The hash format uses multihash encoding:
-- "12" = SHA256 algorithm
-- "20" = 32 bytes (hex-encoded as 64 characters)
-- Total: 68 characters including prefix
-
-If you need to get the hash for a new dependency, Zig will tell you the correct hash when you first try to fetch it with the wrong hash.
-
-### Transitive Dependencies
-
-Dependencies can have their own dependencies:
-
-```zig
-{{#include ../../../code/05-zig-paradigms/16-zig-build-system/recipe_16_3.zig:transitive_dependencies}}
-```
-
-Zig handles transitive dependencies automatically. Your `build.zig.zon` only needs to list direct dependencies; their dependencies are resolved recursively.
-
-## Best Practices
-
-**Pin Exact Versions**: Use specific version tags or commit hashes instead of branches like `main` to ensure reproducible builds.
-
-**Verify Hashes**: Always check that the hash in your `build.zig.zon` matches what you expect. Zig will error if hashes don't match, protecting against tampering.
-
-**Use Local Paths During Development**: When actively developing a dependency, use a local path instead of fetching from a URL. Switch to URL-based dependencies before publishing.
-
-**Minimize Dependencies**: Each dependency adds build time and maintenance burden. Only add dependencies when they provide clear value.
-
-**Document Dependency Purposes**: Add comments in `build.zig.zon` explaining why each dependency is needed.
-
-## Common Commands
-
-```bash
-# Zig will fetch dependencies automatically during build
-zig build
-
-# To update dependencies, remove the cache and rebuild
-rm -rf ~/.cache/zig
-zig build
-
-# Get hash for a new dependency (intentionally use wrong hash first)
-# Zig will show the correct hash in the error message
-```
+The companion `recipe_16_3.zig` contains small data-model exercises about metadata, options, and dependency graphs. Those structs are illustrative application types; the standalone `build.zig` and manifest above demonstrate the compiler's actual package API.
 
 ## See Also
 
@@ -140,4 +64,4 @@ zig build
 - Recipe 16.4: Custom build steps
 - Recipe 16.6: Build options and configurations
 
-Full compilable example: `code/05-zig-paradigms/16-zig-build-system/recipe_16_3.zig`
+Full compilable examples: `code/05-zig-paradigms/16-zig-build-system/recipe_16_3.zig` and the adjacent `recipe_16_3/` project.

@@ -102,7 +102,7 @@ fn PreallocatedPool(comptime T: type, comptime capacity: usize) type {
         pub fn init() Self {
             const self = Self{
                 .objects = undefined,
-                .available = [_]bool{true} ** capacity,
+                .available = @as([capacity]bool, @splat(true)),
                 .count = 0,
             };
             return self;
@@ -172,7 +172,7 @@ fn ThreadSafePool(comptime T: type) type {
 
         allocator: Allocator,
         free_list: ?*Node,
-        mutex: std.Thread.Mutex,
+        mutex: std.Io.Mutex,
         capacity: usize,
         used: usize,
 
@@ -180,15 +180,15 @@ fn ThreadSafePool(comptime T: type) type {
             return .{
                 .allocator = allocator,
                 .free_list = null,
-                .mutex = .{},
+                .mutex = .init,
                 .capacity = 0,
                 .used = 0,
             };
         }
 
-        pub fn deinit(self: *Self) void {
-            self.mutex.lock();
-            defer self.mutex.unlock();
+        pub fn deinit(self: *Self, io: std.Io) void {
+            self.mutex.lockUncancelable(io);
+            defer self.mutex.unlock(io);
 
             while (self.free_list) |node| {
                 self.free_list = node.next;
@@ -196,9 +196,9 @@ fn ThreadSafePool(comptime T: type) type {
             }
         }
 
-        pub fn acquire(self: *Self) !*T {
-            self.mutex.lock();
-            defer self.mutex.unlock();
+        pub fn acquire(self: *Self, io: std.Io) !*T {
+            self.mutex.lockUncancelable(io);
+            defer self.mutex.unlock(io);
 
             if (self.free_list) |node| {
                 self.free_list = node.next;
@@ -216,9 +216,9 @@ fn ThreadSafePool(comptime T: type) type {
             return &node.data;
         }
 
-        pub fn release(self: *Self, item: *T) void {
-            self.mutex.lock();
-            defer self.mutex.unlock();
+        pub fn release(self: *Self, io: std.Io, item: *T) void {
+            self.mutex.lockUncancelable(io);
+            defer self.mutex.unlock(io);
 
             const node: *Node = @alignCast(@fieldParentPtr("data", item));
             node.next = self.free_list;
@@ -230,21 +230,21 @@ fn ThreadSafePool(comptime T: type) type {
 
 test "thread-safe pool" {
     var pool = ThreadSafePool(u32).init(testing.allocator);
-    defer pool.deinit();
+    defer pool.deinit(std.testing.io);
 
-    const obj1 = try pool.acquire();
+    const obj1 = try pool.acquire(std.testing.io);
     obj1.* = 100;
 
-    const obj2 = try pool.acquire();
+    const obj2 = try pool.acquire(std.testing.io);
     obj2.* = 200;
 
-    pool.release(obj1);
-    pool.release(obj2);
+    pool.release(std.testing.io, obj1);
+    pool.release(std.testing.io, obj2);
 
-    const obj3 = try pool.acquire();
+    const obj3 = try pool.acquire(std.testing.io);
     try testing.expect(obj3.* == 200 or obj3.* == 100);
 
-    pool.release(obj3);
+    pool.release(std.testing.io, obj3);
 }
 // ANCHOR_END: thread_safe_pool
 
@@ -378,10 +378,11 @@ test "pool allocator" {
 // ANCHOR: performance_comparison
 // Performance comparison: pool vs allocator
 test "pool vs allocator performance" {
+    const io = std.testing.io;
     const iterations = 1000;
 
     // Test regular allocator
-    var alloc_timer = try std.time.Timer.start();
+    const alloc_timer = std.Io.Clock.awake.now(io);
     {
         var i: usize = 0;
         while (i < iterations) : (i += 1) {
@@ -390,10 +391,10 @@ test "pool vs allocator performance" {
             testing.allocator.destroy(obj);
         }
     }
-    const alloc_ns = alloc_timer.read();
+    const alloc_ns = @as(u64, @intCast(alloc_timer.durationTo(std.Io.Clock.awake.now(io)).toNanoseconds()));
 
     // Test pool
-    var pool_timer = try std.time.Timer.start();
+    const pool_timer = std.Io.Clock.awake.now(io);
     {
         var pool = Pool(u64).init(testing.allocator);
         defer pool.deinit();
@@ -405,7 +406,7 @@ test "pool vs allocator performance" {
             pool.release(obj);
         }
     }
-    const pool_ns = pool_timer.read();
+    const pool_ns = @as(u64, @intCast(pool_timer.durationTo(std.Io.Clock.awake.now(io)).toNanoseconds()));
 
     std.debug.print("\nAllocator: {d}ns, Pool: {d}ns, Speedup: {d:.2}x\n", .{
         alloc_ns,

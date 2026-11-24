@@ -124,7 +124,7 @@ WASM only supports `i32`, `i64`, `f32`, and `f64`. Zig handles conversions autom
 Strings require passing a pointer and length:
 
 ```zig
-extern "env" fn consoleLogStr(ptr: [*]const u8, len: usize) void;
+extern fn consoleLogStr(ptr: [*]const u8, len: usize) void;
 ```
 
 JavaScript reads from linear memory:
@@ -191,7 +191,7 @@ comptime {
 }
 
 fn stub_jsRandom() callconv(.c) f64 {
-    return 0.5; // Deterministic for testing
+    return 0.5;
 }
 ```
 
@@ -263,20 +263,17 @@ extern "env" fn jsLog(ptr: [*]const u8, len: usize) void;
 
 **DOM manipulation:**
 ```zig
-extern "env" fn jsSetElementText(id_ptr: [*]const u8, id_len: usize,
-                                  text_ptr: [*]const u8, text_len: usize) void;
+extern "env" fn jsSetElementText(id_ptr: [*]const u8, id_len: usize, text_ptr: [*]const u8, text_len: usize) void;
 ```
 
 **Fetch/XHR:**
 ```zig
-extern "env" fn jsFetchUrl(url_ptr: [*]const u8, url_len: usize,
-                            callback_id: i32) void;
+extern "env" fn jsFetchUrl(url_ptr: [*]const u8, url_len: usize, callback_id: i32) void;
 ```
 
 **Local storage:**
 ```zig
-extern "env" fn jsLocalStorageSet(key_ptr: [*]const u8, key_len: usize,
-                                   value_ptr: [*]const u8, value_len: usize) void;
+extern "env" fn jsLocalStorageSet(key_ptr: [*]const u8, key_len: usize, value_ptr: [*]const u8, value_len: usize) void;
 ```
 
 ## See Also

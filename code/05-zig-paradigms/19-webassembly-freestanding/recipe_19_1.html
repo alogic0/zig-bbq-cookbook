@@ -44,7 +44,7 @@
     <p>This page demonstrates calling Zig functions compiled to WebAssembly.</p>
 
     <h2>Build Instructions</h2>
-    <pre>zig build-lib -O ReleaseSmall -target wasm32-freestanding -dynamic -rdynamic recipe_19_1.zig</pre>
+    <pre>zig build-exe -O small -target wasm32-freestanding -fno-entry -rdynamic recipe_19_1.zig</pre>
 
     <h2>Test Functions</h2>
 

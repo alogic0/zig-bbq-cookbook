@@ -59,7 +59,7 @@
     <p>Demonstrating advanced patterns for exporting Zig functions to JavaScript.</p>
 
     <h2>Build Instructions</h2>
-    <pre>zig build-lib -O ReleaseSmall -target wasm32-freestanding -dynamic -rdynamic recipe_19_2.zig</pre>
+    <pre>zig build-exe -O small -target wasm32-freestanding -fno-entry -rdynamic recipe_19_2.zig</pre>
 
     <div class="demo-section">
         <h3>Counter (Global State)</h3>

@@ -16,7 +16,7 @@ Build and run your project:
 
 ```bash
 zig build                    # Build with default settings (Debug)
-zig build -Doptimize=ReleaseFast  # Build optimized
+zig build -Doptimize=fast  # Build optimized
 zig build run                # Build and run
 zig build run -- arg1 arg2   # Pass arguments
 ```
@@ -37,17 +37,17 @@ The `standardOptimizeOption` method provides four build modes:
 - Slow runtime performance
 - Useful for development
 
-**ReleaseSafe**
+**Safe**
 - Optimized code
 - Safety checks enabled
 - Good balance for production
 
-**ReleaseFast**
+**Fast**
 - Maximum performance
 - Safety checks disabled
 - Use when performance is critical
 
-**ReleaseSmall**
+**Small**
 - Optimized for binary size
 - Safety checks disabled
 - Useful for embedded systems
@@ -73,7 +73,7 @@ The `addExecutable` method creates an executable artifact:
 
 ```zig
 const exe = b.addExecutable(.{
-    .name = "myapp",              // Output name
+    .name = "myapp", // Output name
     .root_module = b.createModule(.{
         .root_source_file = b.path("src/main.zig"),
         .target = target,
@@ -101,9 +101,7 @@ const run_cmd = b.addRunArtifact(exe);
 run_cmd.step.dependOn(b.getInstallStep());
 
 // Allow command-line arguments
-if (b.args) |args| {
-    run_cmd.addArgs(args);
-}
+run_cmd.addPassthruArgs();
 
 const run_step = b.step("run", "Run the application");
 run_step.dependOn(&run_cmd.step);
@@ -122,27 +120,27 @@ zig build
 # - Best for: Development
 ```
 
-**ReleaseSafe Mode:**
+**Safe Mode:**
 ```bash
-zig build -Doptimize=ReleaseSafe
+zig build -Doptimize=safe
 # - Safety checks: ON
 # - Optimizations: ON
 # - Assertions: OFF
 # - Best for: Production with safety
 ```
 
-**ReleaseFast Mode:**
+**Fast Mode:**
 ```bash
-zig build -Doptimize=ReleaseFast
+zig build -Doptimize=fast
 # - Safety checks: OFF
 # - Optimizations: MAXIMUM
 # - Assertions: OFF
 # - Best for: Performance-critical production
 ```
 
-**ReleaseSmall Mode:**
+**Small Mode:**
 ```bash
-zig build -Doptimize=ReleaseSmall
+zig build -Doptimize=small
 # - Safety checks: OFF
 # - Optimizations: SIZE
 # - Assertions: OFF

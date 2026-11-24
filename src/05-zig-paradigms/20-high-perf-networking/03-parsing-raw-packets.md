@@ -141,7 +141,7 @@ pub fn version(self: *const IPv4Header) u4 {
 
 ### MAC Address Handling
 
-Packed structs can't contain arrays in Zig 0.15, so MAC addresses use individual fields. Helper methods provide array access:
+Packed structs can't contain arrays in Zig 0.17, so MAC addresses use individual fields. Helper methods provide array access:
 
 ```zig
 pub fn getDestMAC(self: *const EthernetFrame) [6]u8 {

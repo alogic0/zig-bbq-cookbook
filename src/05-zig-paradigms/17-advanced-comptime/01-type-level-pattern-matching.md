@@ -103,7 +103,7 @@ The `@typeInfo()` builtin returns a `std.builtin.Type` union that describes the 
 
 **Recursive Type Analysis**: Many type properties require recursion, like calculating nesting depth or unwrapping nested containers. These functions call themselves with child types until reaching a base case.
 
-**Type Construction**: Use `@Type()` to build new types based on patterns you've matched. This is how `toggleSignedness()` creates unsigned versions of signed integers.
+**Type Construction**: Use `@Int()` to build new types based on patterns you've matched. This is how `toggleSignedness()` creates unsigned versions of signed integers.
 
 **Field Iteration**: When inspecting struct fields, use `inline for` to iterate at compile time. The compiler unrolls the loop and each iteration can access comptime-only information like field types.
 

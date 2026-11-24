@@ -1,0 +1,7 @@
+.{
+    .fingerprint = 0x94d74363ddcf0b87,
+    .name = .cookbook_local_dependency,
+    .version = "0.1.0",
+    .minimum_zig_version = "0.17.0",
+    .paths = .{ "build.zig", "build.zig.zon", "root.zig" },
+}

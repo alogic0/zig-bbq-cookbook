@@ -27,7 +27,8 @@ zig build run-app2           # Run second application
 Static libraries are linked at compile time:
 
 ```zig
-const lib = b.addStaticLibrary(.{
+const lib = b.addLibrary(.{
+    .linkage = .static,
     .name = "mylib",
     .root_module = b.createModule(.{
         .root_source_file = b.path("src/lib.zig"),
@@ -45,7 +46,8 @@ Output: `zig-out/lib/libmylib.a` (Linux/macOS) or `mylib.lib` (Windows)
 Shared libraries are loaded at runtime:
 
 ```zig
-const shared_lib = b.addSharedLibrary(.{
+const shared_lib = b.addLibrary(.{
+    .linkage = .dynamic,
     .name = "shared",
     .root_module = b.createModule(.{
         .root_source_file = b.path("src/shared.zig"),
@@ -72,7 +74,7 @@ const exe = b.addExecutable(.{
         .optimize = optimize,
     }),
 });
-exe.root_module.linkLibrary(lib);  // Link against library
+exe.root_module.linkLibrary(lib); // Link against library
 b.installArtifact(exe);
 ```
 

@@ -4,7 +4,7 @@ Master Zig's explicit memory management philosophy.
 
 ## Topics
 
-- Using `GeneralPurposeAllocator` (detecting leaks in debug builds)
+- Using `DebugAllocator` to detect leaks and allocation misuse
 - Using `ArenaAllocator` for request-scoped lifecycles
 - Implementing fixed-buffer allocators (stack or pre-allocated memory)
 - Creating standard library containers with custom allocators

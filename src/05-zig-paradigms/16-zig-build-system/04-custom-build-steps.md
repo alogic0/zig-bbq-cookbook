@@ -131,7 +131,7 @@ Add configurable options to your build:
 Build options let users customize the build process:
 ```bash
 zig build -Denable-logging=true
-zig build -Dstrip=true -Doptimize=ReleaseFast
+zig build -Dstrip=true -Doptimize=fast
 ```
 
 Options can be:
@@ -144,7 +144,7 @@ Options can be:
 
 **Order Steps Logically**: Use `dependOn()` to create clear dependency chains. Code generation before compilation, testing after building, etc.
 
-**Capture Output When Needed**: Use `captureStdOut()` and `captureStdErr()` to work with command output. This is essential for code generation steps.
+**Capture Output When Needed**: Use `captureStdOut(.{})` and `captureStdErr(.{})` to work with command output. This is essential for code generation steps.
 
 **Make Steps Optional**: Don't make every custom step a dependency of the default build. Let users opt-in with `zig build fmt` or `zig build docs`.
 

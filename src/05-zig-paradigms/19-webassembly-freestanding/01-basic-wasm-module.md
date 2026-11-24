@@ -37,7 +37,7 @@ More complex exported functions work the same way:
 Build the WebAssembly module:
 
 ```bash
-zig build-lib -O ReleaseSmall -target wasm32-freestanding -dynamic -rdynamic recipe_19_1.zig
+zig build-exe -O small -target wasm32-freestanding -fno-entry -rdynamic recipe_19_1.zig
 ```
 
 This produces `recipe_19_1.wasm`, which you can load in JavaScript:
@@ -74,7 +74,7 @@ The `wasm32-freestanding` target runs without an operating system. This means:
 
 1. **Custom panic handler required**: The standard library's panic implementation relies on OS features not available in freestanding environments. Your panic handler must be marked `noreturn` and handle all errors.
 
-2. **No standard I/O**: You cannot use `std.debug.print` or `std.io` functions that rely on file descriptors.
+2. **No standard I/O**: You cannot use `std.debug.print` or `std.Io` functions that rely on file descriptors.
 
 3. **No filesystem**: File operations are not available unless provided by the WASM runtime.
 
@@ -83,10 +83,10 @@ The `wasm32-freestanding` target runs without an operating system. This means:
 ### Build Flags Explained
 
 ```bash
-zig build-lib -O ReleaseSmall -target wasm32-freestanding -dynamic -rdynamic recipe_19_1.zig
+zig build-exe -O small -target wasm32-freestanding -fno-entry -rdynamic recipe_19_1.zig
 ```
 
-- `-O ReleaseSmall`: Optimizes for small binary size, critical for web distribution
+- `-O small`: Optimizes for small binary size, critical for web distribution
 - `-target wasm32-freestanding`: Targets WebAssembly without OS support
 - `-dynamic`: Builds a dynamic library (WASM module)
 - `-rdynamic`: Ensures exported symbols remain visible in the binary

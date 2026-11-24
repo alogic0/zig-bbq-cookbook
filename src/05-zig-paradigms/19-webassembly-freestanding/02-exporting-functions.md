@@ -120,9 +120,9 @@ For the `Point` struct:
 
 ```zig
 const Point = struct {
-    x: f64,  // 8 bytes
-    y: f64,  // 8 bytes
-};  // Total: 16 bytes
+    x: f64,
+    y: f64,
+}; // Total: 16 bytes
 ```
 
 If a `Point` is at address `0x100`:

@@ -177,6 +177,7 @@ const allocator = validating.allocator();
 
 // Now we have: testing.allocator -> tracking -> validating -> your code
 // Leak detection, allocation tracking, AND canary detection!
+
 ```
 
 Each layer adds its own checks and tracking.
@@ -222,7 +223,7 @@ Debug allocators have performance costs:
 **Validation**: 1.1-1.5x slowdown (canary checks)
 **Profiling**: 1.5-3x slowdown (hash map updates)
 
-**Only use in debug builds**. Wrap with `if (builtin.mode == .Debug)` for zero production cost.
+**Only use in debug builds**. Wrap with `if (builtin.mode == .debug)` for zero production cost.
 
 ### Best Practices
 
@@ -276,7 +277,7 @@ const Tagged = struct {
 - Memory leaks
 - Stack corruption
 
-**Zig's Built-in Safety**: `-Doptimize=Debug` enables:
+**Zig's Built-in Safety**: `-Doptimize=debug` enables:
 - Undefined behavior checks
 - Integer overflow detection
 - Bounds checking

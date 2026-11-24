@@ -21,59 +21,18 @@ const embedded_config = @embedFile("assets/config.txt");
 
 fn parseConfig(comptime content: []const u8) type {
     @setEvalBranchQuota(10000);
-
-    var line_count: usize = 0;
-    var pos: usize = 0;
-
-    // Count lines
-    while (pos < content.len) : (pos += 1) {
-        if (content[pos] == '\n') {
-            line_count += 1;
+    // Reserve enough slots for a final line without a newline, too.
+    const capacity = std.mem.count(u8, content, "\n") + 1;
+    var names: [capacity][:0]const u8 = undefined;
+    var count: usize = 0;
+    var lines = std.mem.splitScalar(u8, content, '\n');
+    while (lines.next()) |line| {
+        if (std.mem.indexOfScalar(u8, line, '=')) |eq| {
+            names[count] = line[0..eq] ++ "";
+            count += 1;
         }
     }
-
-    // Parse key-value pairs
-    var fields: [line_count]std.builtin.Type.StructField = undefined;
-    var field_idx: usize = 0;
-    var line_start: usize = 0;
-
-    pos = 0;
-    while (pos < content.len) : (pos += 1) {
-        if (content[pos] == '\n' or pos == content.len - 1) {
-            const line_end = if (content[pos] == '\n') pos else pos + 1;
-            const line = content[line_start..line_end];
-
-            // Find '=' separator
-            for (line, 0..) |char, i| {
-                if (char == '=') {
-                    const key = line[0..i];
-
-                    // Create field with null-terminated name
-                    const key_z = key ++ "";
-                    fields[field_idx] = .{
-                        .name = key_z[0..key.len :0],
-                        .type = []const u8,
-                        .default_value_ptr = null,
-                        .is_comptime = false,
-                        .alignment = @alignOf([]const u8),
-                    };
-                    field_idx += 1;
-                    break;
-                }
-            }
-
-            line_start = pos + 1;
-        }
-    }
-
-    return @Type(.{
-        .@"struct" = .{
-            .layout = .auto,
-            .fields = fields[0..field_idx],
-            .decls = &[_]std.builtin.Type.Declaration{},
-            .is_tuple = false,
-        },
-    });
+    return @Struct(.auto, null, names[0..count], &@as([count]type, @splat([]const u8)), &@splat(.{}));
 }
 
 test "parse config at compile time" {
@@ -82,7 +41,7 @@ test "parse config at compile time" {
     // Verify the type has the expected fields
     const type_info = @typeInfo(ConfigType);
     try testing.expect(type_info == .@"struct");
-    try testing.expect(type_info.@"struct".fields.len == 3);
+    try testing.expect(type_info.@"struct".field_names.len == 3);
 }
 // ANCHOR_END: parse_at_comptime
 
@@ -326,7 +285,7 @@ test "compile-time compression" {
 /// Embed build-time metadata
 const build_info = struct {
     const timestamp = "2025-01-20T12:00:00Z"; // Would come from build system
-    const compiler = "zig 0.15.2";
+    const compiler = "zig 0.17.0";
     const target = "x86_64-linux";
 
     pub fn summary() []const u8 {

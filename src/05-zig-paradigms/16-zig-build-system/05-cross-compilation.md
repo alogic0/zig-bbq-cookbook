@@ -95,7 +95,7 @@ Build for multiple targets and optimization levels:
 Build matrices are common in CI/CD pipelines. You might want to test all combinations of:
 - Targets (Linux, Windows, macOS)
 - Architectures (x86_64, aarch64)
-- Optimization levels (Debug, ReleaseFast, ReleaseSmall)
+- Optimization levels (Debug, Fast, Small)
 
 ### Native Platform Detection
 
@@ -132,7 +132,7 @@ zig build -Dtarget=aarch64-linux-gnu
 zig build -Dtarget=wasm32-wasi
 
 # With optimization
-zig build -Dtarget=x86_64-windows-gnu -Doptimize=ReleaseFast
+zig build -Dtarget=x86_64-windows-gnu -Doptimize=fast
 
 # Using custom steps from our build.zig
 zig build linux-x64
@@ -172,7 +172,7 @@ The output is JSON with complete information about:
 
 **CPU Feature Baseline**: Be conservative with CPU features. If targeting broad compatibility, don't enable advanced features like AVX512 that aren't universally available.
 
-**Strip Debug Symbols**: For release builds, strip debug symbols to reduce binary size: `-Doptimize=ReleaseFast` already does this.
+**Strip Debug Symbols**: For release builds, strip debug symbols to reduce binary size: `-Doptimize=fast` already does this.
 
 **WebAssembly Specifics**: When targeting WASM, use `wasm32-wasi` for command-line tools or `wasm32-freestanding` for embedded/browser use.
 
@@ -180,12 +180,12 @@ The output is JSON with complete information about:
 
 **Linux Server (portable)**:
 ```bash
-zig build -Dtarget=x86_64-linux-musl -Doptimize=ReleaseFast
+zig build -Dtarget=x86_64-linux-musl -Doptimize=fast
 ```
 
 **Windows Desktop**:
 ```bash
-zig build -Dtarget=x86_64-windows-gnu -Doptimize=ReleaseFast
+zig build -Dtarget=x86_64-windows-gnu -Doptimize=fast
 ```
 
 **macOS Universal (Intel + ARM)**:
@@ -198,12 +198,12 @@ lipo -create -output myapp zig-out/bin/myapp-x86_64 zig-out/bin/myapp-aarch64
 
 **Embedded Linux (Raspberry Pi)**:
 ```bash
-zig build -Dtarget=aarch64-linux-gnu -Doptimize=ReleaseSmall
+zig build -Dtarget=aarch64-linux-gnu -Doptimize=small
 ```
 
 **Static Binary (any Linux)**:
 ```bash
-zig build -Dtarget=x86_64-linux-musl -Doptimize=ReleaseFast
+zig build -Dtarget=x86_64-linux-musl -Doptimize=fast
 ```
 
 ## Troubleshooting
@@ -212,7 +212,7 @@ zig build -Dtarget=x86_64-linux-musl -Doptimize=ReleaseFast
 
 **Different behavior on cross-compiled binary**: Check endianness, pointer size, and platform-specific system calls. Use `@compileError` to catch unsupported features.
 
-**Large binary sizes**: Use `-Doptimize=ReleaseSmall` and consider stripping symbols. WebAssembly binaries especially benefit from this.
+**Large binary sizes**: Use `-Doptimize=small` and consider stripping symbols. WebAssembly binaries especially benefit from this.
 
 ## See Also
 

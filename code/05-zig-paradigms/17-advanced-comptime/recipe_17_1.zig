@@ -160,7 +160,7 @@ fn processLarge(comptime T: type, value: T) void {
 test "size-based dispatch" {
     processValue(u8, 42);
     processValue(u64, 1000);
-    processValue([100]u8, [_]u8{0} ** 100);
+    processValue([100]u8, @as([100]u8, @splat(0)));
 }
 // ANCHOR_END: size_based_dispatch
 
@@ -178,20 +178,9 @@ fn isSigned(comptime T: type) bool {
 /// Get the corresponding signed or unsigned version of an integer type
 fn toggleSignedness(comptime T: type) type {
     const info = @typeInfo(T);
-
     return switch (info) {
-        .int => |int_info| {
-            const new_signedness: std.builtin.Signedness =
-                if (int_info.signedness == .signed) .unsigned else .signed;
-
-            return @Type(.{
-                .int = .{
-                    .signedness = new_signedness,
-                    .bits = int_info.bits
-                }
-            });
-        },
-        else => @compileError("toggleSignedness() only works with integer types"),
+        .int => |int| @Int(if (int.signedness == .signed) .unsigned else .signed, int.bits),
+        else => @compileError("toggleSignedness requires an integer type"),
     };
 }
 
@@ -209,36 +198,12 @@ test "signedness matching" {
 // ANCHOR: struct_field_matching
 /// Check if a struct has a specific field
 fn hasField(comptime T: type, comptime field_name: []const u8) bool {
-    const info = @typeInfo(T);
-
-    return switch (info) {
-        .@"struct" => |struct_info| {
-            inline for (struct_info.fields) |field| {
-                if (std.mem.eql(u8, field.name, field_name)) {
-                    return true;
-                }
-            }
-            return false;
-        },
-        else => false,
-    };
+    return @typeInfo(T) == .@"struct" and @hasField(T, field_name);
 }
 
 /// Get the type of a specific field if it exists
 fn fieldType(comptime T: type, comptime field_name: []const u8) ?type {
-    const info = @typeInfo(T);
-
-    return switch (info) {
-        .@"struct" => |struct_info| {
-            inline for (struct_info.fields) |field| {
-                if (std.mem.eql(u8, field.name, field_name)) {
-                    return field.type;
-                }
-            }
-            return null;
-        },
-        else => null,
-    };
+    return if (hasField(T, field_name)) @FieldType(T, field_name) else null;
 }
 
 const TestStruct = struct {
@@ -307,8 +272,8 @@ fn serialize(comptime T: type, value: T, writer: anytype) !void {
 
 test "polymorphic serializer" {
     var buffer: [1024]u8 = undefined;
-    var fbs = std.io.fixedBufferStream(&buffer);
-    const writer = fbs.writer();
+    var fbs = std.Io.Writer.fixed(&buffer);
+    const writer = &fbs;
 
     try serialize(i32, 42, writer);
     try writer.writeAll(" ");
@@ -331,7 +296,7 @@ test "polymorphic serializer" {
 
     try serialize(?i32, 99, writer);
 
-    const output = fbs.getWritten();
+    const output = fbs.buffered();
     try testing.expect(std.mem.indexOf(u8, output, "42") != null);
     try testing.expect(std.mem.indexOf(u8, output, "3.14") != null);
     try testing.expect(std.mem.indexOf(u8, output, "true") != null);

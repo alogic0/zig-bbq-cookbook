@@ -112,7 +112,7 @@ pub const InstallArtifact = struct {
     destination: []const u8,
     artifact_type: enum { Executable, Library, Header },
 
-    pub fn init(name: []const u8, destination: []const u8, artifact_type: @TypeOf(artifact_type)) InstallArtifact {
+    pub fn init(name: []const u8, destination: []const u8, artifact_type: @FieldType(InstallArtifact, "artifact_type")) InstallArtifact {
         return .{
             .name = name,
             .destination = destination,

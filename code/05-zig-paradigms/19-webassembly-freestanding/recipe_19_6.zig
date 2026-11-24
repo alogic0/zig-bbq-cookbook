@@ -3,8 +3,8 @@ const testing = std.testing;
 
 // ANCHOR: extern_panic_callback
 // Import JavaScript panic reporting function
-extern "env" fn jsPanic(msg_ptr: [*]const u8, msg_len: usize) void;
-extern "env" fn jsLogPanic(msg_ptr: [*]const u8, msg_len: usize) void;
+extern fn jsPanic(msg_ptr: [*]const u8, msg_len: usize) void;
+extern fn jsLogPanic(msg_ptr: [*]const u8, msg_len: usize) void;
 // ANCHOR_END: extern_panic_callback
 
 // Test stubs
@@ -68,8 +68,8 @@ pub fn enhancedPanic(msg: []const u8, error_return_trace: ?*std.builtin.StackTra
 
     // Build context message
     var buffer: [512]u8 = undefined;
-    var fbs = std.io.fixedBufferStream(&buffer);
-    const writer = fbs.writer();
+    var fbs = std.Io.Writer.fixed(&buffer);
+    const writer = &fbs;
 
     writer.print("PANIC: {s}", .{msg}) catch {};
 
@@ -77,7 +77,7 @@ pub fn enhancedPanic(msg: []const u8, error_return_trace: ?*std.builtin.StackTra
         writer.print(" (address: 0x{x})", .{addr}) catch {};
     }
 
-    const context = fbs.getWritten();
+    const context = fbs.buffered();
     jsLogPanic(context.ptr, context.len);
 
     while (true) {}

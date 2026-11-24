@@ -130,9 +130,9 @@ Choose pre-allocated for real-time systems and embedded platforms. Use dynamic f
 Thread-safe pools add mutex protection:
 
 ```zig
-pub fn acquire(self: *Self) !*T {
-    self.mutex.lock();
-    defer self.mutex.unlock();
+pub fn acquire(self: *Self, io: std.Io) !*T {
+    self.mutex.lockUncancelable(io);
+    defer self.mutex.unlock(io);
     // ... pool logic
 }
 ```
@@ -336,7 +336,7 @@ Game loops can reset pools each frame for maximum performance.
 **Double-Release**: Releasing the same object twice corrupts the free list. Add debug checks:
 
 ```zig
-if (builtin.mode == .Debug) {
+if (builtin.mode == .debug) {
     // Check if object is already in free list
 }
 ```

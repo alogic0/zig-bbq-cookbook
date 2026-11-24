@@ -117,11 +117,11 @@ Domain-specific languages become practical when you can parse and validate them 
 
 ### Type Generation
 
-Combine string processing with `@Type()` to create types programmatically. The `makeEnum` example shows how to:
+Combine string processing with `@Enum()` to create types programmatically. The `makeEnum` example shows how to:
 
 1. Process string lists at compile time
 2. Build type metadata (field names, values)
-3. Construct a complete type with `@Type()`
+3. Construct a complete type with `@Enum()`
 4. Use the generated type like any hand-written code
 
 This is powerful for code generation from external specifications, configuration files, or data schemas.

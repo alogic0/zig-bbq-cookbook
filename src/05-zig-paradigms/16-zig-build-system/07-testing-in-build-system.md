@@ -214,11 +214,12 @@ const std = @import("std");
 const testing = std.testing;
 
 test "benchmark: sorting performance" {
-    var data = [_]i32{5, 2, 8, 1, 9};
+    const io = std.testing.io;
+    var data = [_]i32{ 5, 2, 8, 1, 9 };
 
-    const start = std.time.nanoTimestamp();
+    const start = std.Io.Clock.awake.now(io).toNanoseconds();
     std.sort.heap(i32, &data, {}, comptime std.sort.asc(i32));
-    const end = std.time.nanoTimestamp();
+    const end = std.Io.Clock.awake.now(io).toNanoseconds();
 
     const duration = end - start;
     std.debug.print("Sort took {d}ns\n", .{duration});
@@ -238,7 +239,7 @@ test "assertions" {
     // Equality
     try testing.expectEqual(@as(i32, 42), 42);
     try testing.expectEqualStrings("hello", "hello");
-    try testing.expectEqualSlices(u8, &[_]u8{1, 2, 3}, &[_]u8{1, 2, 3});
+    try testing.expectEqualSlices(u8, &[_]u8{ 1, 2, 3 }, &[_]u8{ 1, 2, 3 });
 
     // Errors
     try testing.expectError(error.OutOfMemory, failingFunction());
@@ -304,13 +305,13 @@ zig build test -- --test-filter "failing_test"
 
 **Debug Mode**:
 ```bash
-zig build test -Doptimize=Debug
+zig build test -Doptimize=debug
 ```
 
 **GDB/LLDB**:
 ```bash
 # Build tests
-zig build test -Doptimize=Debug
+zig build test -Doptimize=debug
 
 # Run with debugger
 lldb ./zig-cache/o/*/test

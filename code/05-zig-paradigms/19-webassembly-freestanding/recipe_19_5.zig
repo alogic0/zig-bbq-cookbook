@@ -38,12 +38,12 @@ const BumpAllocator = struct {
         _ = ret_addr;
         const self: *BumpAllocator = @ptrCast(@alignCast(ctx));
 
-        const align_offset = std.mem.alignForward(usize, self.offset, ptr_align.toByteUnits());
+        const address = @intFromPtr(self.buffer.ptr) + self.offset;
+        const padding = (0 -% address) & (ptr_align.toByteUnits() - 1);
+        if (padding > self.buffer.len - self.offset) return null;
+        const align_offset = self.offset + padding;
+        if (len > self.buffer.len - align_offset) return null;
         const new_offset = align_offset + len;
-
-        if (new_offset > self.buffer.len) {
-            return null; // Out of memory
-        }
 
         const result = self.buffer[align_offset..new_offset];
         self.offset = new_offset;
@@ -182,7 +182,7 @@ const PoolAllocator = struct {
     pub fn init() PoolAllocator {
         return .{
             .pool = undefined,
-            .free_list = [_]bool{true} ** POOL_SIZE,
+            .free_list = @as([POOL_SIZE]bool, @splat(true)),
             .initialized = true,
         };
     }

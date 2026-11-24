@@ -326,8 +326,8 @@
 ## Chapter 20: High-Performance & Low-Level Networking
 
 - [Overview](05-zig-paradigms/20-high-perf-networking/index.md)
-- [20.1: Non-Blocking TCP Servers with Poll](05-zig-paradigms/20-high-perf-networking/01-nonblocking-tcp-servers.md)
-- [20.2: Zero-Copy Networking Using sendfile](05-zig-paradigms/20-high-perf-networking/02-zero-copy-sendfile.md)
+- [20.1: Concurrent TCP Servers with std.Io](05-zig-paradigms/20-high-perf-networking/01-nonblocking-tcp-servers.md)
+- [20.2: File Transfers with sendFileAll](05-zig-paradigms/20-high-perf-networking/02-zero-copy-sendfile.md)
 - [20.3: Parsing Raw Packets with Packed Structs](05-zig-paradigms/20-high-perf-networking/03-parsing-raw-packets.md)
 - [20.4: Implementing a Basic HTTP/1.1 Parser](05-zig-paradigms/20-high-perf-networking/04-http-parser.md)
 - [20.5: Using UDP Multicast](05-zig-paradigms/20-high-perf-networking/05-udp-multicast.md)

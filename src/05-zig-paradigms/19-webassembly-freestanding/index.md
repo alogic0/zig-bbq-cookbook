@@ -17,7 +17,7 @@ This chapter covers building WebAssembly modules with Zig, bridging between Zig 
 
 The `wasm32-freestanding` target means your code runs without an operating system. This has important implications:
 
-- No standard I/O (no `std.io.getStdOut()`)
+- No standard I/O (no `std.Io.File.stdout()`)
 - No filesystem access
 - No system allocator
 - You must implement your own panic handler
@@ -38,7 +38,7 @@ This chapter assumes you're comfortable with:
 All recipes in this chapter use the `wasm32-freestanding` target and can be built with:
 
 ```bash
-zig build-lib -O ReleaseSmall -target wasm32-freestanding -dynamic -rdynamic src/main.zig
+zig build-exe -O small -target wasm32-freestanding -fno-entry -rdynamic src/main.zig
 ```
 
-The `-rdynamic` flag ensures exported symbols remain visible to JavaScript, and `-O ReleaseSmall` optimizes for small binary size, critical for web distribution.
+The `-rdynamic` flag ensures exported symbols remain visible to JavaScript, and `-O small` optimizes for small binary size, critical for web distribution.

@@ -123,8 +123,9 @@ The result is O(1) allocation (just incrementing an offset) and O(1) deallocatio
 **`reset()`**: Frees memory internally but retains the allocated blocks for reuse.
 
 ```zig
-_ = arena.reset(.retain_capacity);  // Keep blocks, reuse memory
-_ = arena.reset(.free_all);         // Free blocks back to backing allocator
+_ = arena.reset(.retain_capacity); // Keep blocks, reuse memory
+_ = arena.reset(.free_all); // Free blocks back to backing allocator
+
 ```
 
 Use `retain_capacity` when processing many similar-sized batches to avoid repeated heap allocations.
@@ -134,17 +135,21 @@ Use `retain_capacity` when processing many similar-sized batches to avoid repeat
 The request/response pattern is the classic arena use case:
 
 ```zig
-fn handleRequest(backing_allocator: Allocator, request_data: []const u8) ![]const u8 {
-    var arena = std.heap.ArenaAllocator.init(backing_allocator);
-    defer arena.deinit();
-    const allocator = arena.allocator();
+fn handleRequest(allocator: Allocator, request: Request) !Response {
+    var response = Response.init(allocator, 200);
 
-    // Parse request, build response, all using arena
-    const request = try parseRequest(allocator, request_data);
-    const response = try processRequest(allocator, request);
-    return try formatResponse(allocator, response);
+    // Process request and build response
+    try response.addHeader("Content-Type", "application/json");
+    try response.addHeader("X-Request-ID", try std.fmt.allocPrint(allocator, "{d}", .{request.id}));
 
-    // All memory freed automatically on return
+    const body = try std.fmt.allocPrint(
+        allocator,
+        "{{\"path\": \"{s}\", \"headers\": {d}}}",
+        .{ request.path, request.headers.count() },
+    );
+    try response.setBody(allocator, body);
+
+    return response;
 }
 ```
 
@@ -207,6 +212,7 @@ Benchmarks typically show 5-10x speedup over general-purpose allocators for allo
 const data = try arena.allocator().alloc(u8, 100);
 _ = arena.reset(.retain_capacity);
 // data is now invalid! Accessing it is undefined behavior
+
 ```
 
 **Mixed Lifetimes**: Don't put long-lived data in the same arena as short-lived data.
@@ -240,6 +246,7 @@ var arena = std.heap.ArenaAllocator.init(fba.allocator());
 defer arena.deinit();
 
 // All allocations come from stack buffer (if they fit)
+
 ```
 
 This is perfect for:

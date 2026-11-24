@@ -1,5 +1,5 @@
 // Recipe 20.4: Implementing a basic HTTP/1.1 parser from scratch
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 const std = @import("std");
 const testing = std.testing;
 const mem = std.mem;
@@ -176,7 +176,7 @@ const ResponseBuilder = struct {
         // Blank line + body
         total_size += 2 + self.body.len;
 
-        var result = std.ArrayList(u8){};
+        var result = std.ArrayList(u8).empty;
         errdefer result.deinit(self.allocator);
 
         // Reserve capacity

@@ -1,12 +1,11 @@
 const std = @import("std");
 const testing = std.testing;
+const library = @import("mylib");
 
 test "integration: basic workflow" {
-    // Simulate integration test
-    try testing.expect(true);
+    try testing.expectEqual(14, library.multiply(library.add(3, 4), 2));
 }
 
 test "integration: complex workflow" {
-    // Simulate more complex integration test
-    try testing.expect(true);
+    try testing.expectEqual(-12, library.add(library.multiply(-4, 5), 8));
 }

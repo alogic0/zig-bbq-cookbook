@@ -1,13 +1,13 @@
 // ANCHOR: dependencies_manifest
 .{
-    .name = "myproject",
+    .fingerprint = 0x4ae5f7769bcdbc75,
+    .name = .myproject,
     .version = "0.1.0",
-    .minimum_zig_version = "0.15.0",
+    .minimum_zig_version = "0.17.0",
 
     .dependencies = .{
         .@"my-dependency" = .{
-            .url = "https://github.com/example/my-dependency/archive/main.tar.gz",
-            .hash = "12200000000000000000000000000000000000000000000000000000000000000000",
+            .path = "deps/my-dependency",
         },
     },
 
@@ -15,6 +15,7 @@
         "build.zig",
         "build.zig.zon",
         "src",
+        "deps",
     },
 }
 // ANCHOR_END: dependencies_manifest

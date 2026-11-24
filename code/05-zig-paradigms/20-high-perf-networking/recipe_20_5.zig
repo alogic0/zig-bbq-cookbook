@@ -1,142 +1,104 @@
-// Recipe 20.5: Using UDP multicast
-// Target Zig Version: 0.15.2
+// Recipe 20.5: IPv4 multicast with Zig 0.17.0 (Linux)
 const std = @import("std");
 const testing = std.testing;
-const posix = std.posix;
-const net = std.net;
-const mem = std.mem;
+const net = std.Io.net;
+
+fn setOption(socket: net.Socket, name: u32, bytes: []const u8) !void {
+    if (@import("builtin").os.tag != .linux) return error.UnsupportedPlatform;
+    if (std.c.setsockopt(socket.handle, std.posix.IPPROTO.IP, name, bytes.ptr, @intCast(bytes.len)) < 0)
+        return error.SocketOptionFailed;
+}
+
+fn multicastAddress(group: []const u8, port: u16) !net.IpAddress {
+    const address = try net.IpAddress.parseIp4(group, port);
+    if (address.ip4.bytes[0] < 224 or address.ip4.bytes[0] > 239) return error.NotMulticast;
+    return address;
+}
 
 // ANCHOR: multicast_sender
-const MulticastSender = struct {
-    socket: posix.socket_t,
-    multicast_addr: net.Address,
+pub const MulticastSender = struct {
+    socket: net.Socket,
+    destination: net.IpAddress,
 
-    pub fn init(group: []const u8, port: u16) !MulticastSender {
-        const addr = try net.Address.parseIp(group, port);
-
-        const socket = try posix.socket(
-            posix.AF.INET,
-            posix.SOCK.DGRAM,
-            posix.IPPROTO.UDP,
-        );
-        errdefer posix.close(socket);
-
-        return .{
-            .socket = socket,
-            .multicast_addr = addr,
-        };
+    pub fn init(io: std.Io, group: []const u8, port: u16) !MulticastSender {
+        if (@import("builtin").os.tag != .linux) return error.UnsupportedPlatform;
+        const destination = try multicastAddress(group, port);
+        const local: net.IpAddress = .{ .ip4 = .unspecified(0) };
+        return .{ .socket = try local.bind(io, .{ .mode = .dgram, .protocol = .udp }), .destination = destination };
     }
-
-    pub fn deinit(self: *MulticastSender) void {
-        posix.close(self.socket);
+    pub fn deinit(self: *MulticastSender, io: std.Io) void {
+        self.socket.close(io);
     }
-
-    pub fn send(self: *MulticastSender, data: []const u8) !void {
-        _ = try posix.sendto(
-            self.socket,
-            data,
-            0,
-            &self.multicast_addr.any,
-            self.multicast_addr.getOsSockLen(),
-        );
+    pub fn setInterface(self: *MulticastSender, address: [4]u8) !void {
+        try setOption(self.socket, std.posix.IP.MULTICAST_IF, &address);
+    }
+    pub fn send(self: *MulticastSender, io: std.Io, bytes: []const u8) !void {
+        try self.socket.send(io, &self.destination, bytes);
     }
 };
 // ANCHOR_END: multicast_sender
 
 // ANCHOR: multicast_receiver
-const MulticastReceiver = struct {
-    socket: posix.socket_t,
-    local_addr: net.Address,
+pub const MulticastReceiver = struct {
+    socket: net.Socket,
 
-    pub fn init(port: u16) !MulticastReceiver {
-        const any_addr = try net.Address.parseIp("0.0.0.0", port);
-
-        const socket = try posix.socket(
-            posix.AF.INET,
-            posix.SOCK.DGRAM,
-            posix.IPPROTO.UDP,
-        );
-        errdefer posix.close(socket);
-
-        try posix.setsockopt(
-            socket,
-            posix.SOL.SOCKET,
-            posix.SO.REUSEADDR,
-            &mem.toBytes(@as(c_int, 1)),
-        );
-
-        try posix.bind(socket, &any_addr.any, any_addr.getOsSockLen());
-
-        // Note: Actual multicast group joining is platform-specific
-        // and would require using C structures not directly available in Zig std.posix
-
-        return .{
-            .socket = socket,
-            .local_addr = any_addr,
+    /// Binding alone does not subscribe to a multicast group. IP_ADD_MEMBERSHIP
+    /// selects both the group and the local interface receiving its packets.
+    pub fn init(io: std.Io, group: []const u8, port: u16, interface: [4]u8) !MulticastReceiver {
+        if (@import("builtin").os.tag != .linux) return error.UnsupportedPlatform;
+        const destination = try multicastAddress(group, port);
+        const local: net.IpAddress = .{ .ip4 = .unspecified(port) };
+        const socket = try local.bind(io, .{ .mode = .dgram, .protocol = .udp });
+        errdefer socket.close(io);
+        // Linux ip_mreq: two IPv4 addresses, both in network byte order.
+        const membership = extern struct { group: [4]u8, interface: [4]u8 }{
+            .group = destination.ip4.bytes,
+            .interface = interface,
         };
+        try setOption(socket, std.posix.IP.ADD_MEMBERSHIP, std.mem.asBytes(&membership));
+        return .{ .socket = socket };
     }
-
-    pub fn deinit(self: *MulticastReceiver) void {
-        posix.close(self.socket);
+    pub fn deinit(self: *MulticastReceiver, io: std.Io) void {
+        self.socket.close(io);
     }
-
-    pub fn receive(self: *MulticastReceiver, buffer: []u8) !usize {
-        return try posix.recv(self.socket, buffer, 0);
+    pub fn receive(self: *MulticastReceiver, io: std.Io, buffer: []u8, timeout: std.Io.Timeout) ![]u8 {
+        const message = try self.socket.receiveTimeout(io, buffer, timeout);
+        if (message.flags.trunc) return error.TruncatedDatagram;
+        return message.data;
     }
 };
 // ANCHOR_END: multicast_receiver
 
 // ANCHOR: multicast_config
-const MulticastConfig = struct {
+pub const MulticastConfig = struct {
     ttl: u8 = 1,
     loop: bool = true,
 
-    pub fn apply(self: *const MulticastConfig, socket: posix.socket_t) !void {
-        // Set TTL
-        try posix.setsockopt(
-            socket,
-            posix.IPPROTO.IP,
-            posix.IP.MULTICAST_TTL,
-            &mem.toBytes(@as(c_int, self.ttl)),
-        );
-
-        // Set loopback
-        const loop_val: c_int = if (self.loop) 1 else 0;
-        try posix.setsockopt(
-            socket,
-            posix.IPPROTO.IP,
-            posix.IP.MULTICAST_LOOP,
-            &mem.toBytes(loop_val),
-        );
+    pub fn apply(self: MulticastConfig, socket: net.Socket) !void {
+        try setOption(socket, std.posix.IP.MULTICAST_TTL, &.{self.ttl});
+        try setOption(socket, std.posix.IP.MULTICAST_LOOP, &.{@intFromBool(self.loop)});
     }
 };
 // ANCHOR_END: multicast_config
 
-// Tests
-test "multicast sender creation" {
-    if (@import("builtin").os.tag == .wasi) return error.SkipZigTest;
-
-    var sender = try MulticastSender.init("239.0.0.1", 5000);
-    defer sender.deinit();
-
-    try testing.expect(sender.socket >= 0);
+test "multicast validates the group address" {
+    try testing.expectError(error.NotMulticast, multicastAddress("127.0.0.1", 1234));
+    const address = try multicastAddress("239.255.0.1", 1234);
+    try testing.expectEqual(1234, address.getPort());
 }
 
-test "multicast receiver creation" {
-    if (@import("builtin").os.tag == .wasi) return error.SkipZigTest;
-
-    var receiver = try MulticastReceiver.init(5001);
-    defer receiver.deinit();
-
-    try testing.expect(receiver.socket >= 0);
-}
-
-test "multicast config" {
-    const config = MulticastConfig{
-        .ttl = 2,
-        .loop = false,
-    };
-
-    try testing.expectEqual(@as(u8, 2), config.ttl);
-    try testing.expectEqual(false, config.loop);
+test "multicast joins and receives on loopback with a deadline" {
+    if (@import("builtin").os.tag != .linux) return error.SkipZigTest;
+    const io = testing.io;
+    const loopback: [4]u8 = .{ 127, 0, 0, 1 };
+    var receiver = try MulticastReceiver.init(io, "239.255.0.1", 0, loopback);
+    defer receiver.deinit(io);
+    var sender = try MulticastSender.init(io, "239.255.0.1", receiver.socket.address.getPort());
+    defer sender.deinit(io);
+    try sender.setInterface(loopback);
+    try (MulticastConfig{}).apply(sender.socket);
+    try sender.send(io, "multicast on loopback");
+    var buffer: [128]u8 = undefined;
+    const data = try receiver.receive(io, &buffer, .{ .duration = .{ .raw = .fromSeconds(2), .clock = .awake } });
+    try testing.expectEqualStrings("multicast on loopback", data);
 }

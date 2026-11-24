@@ -177,7 +177,7 @@ pub const EnvironmentConfig = struct {
         return .{
             .env = env,
             .debug_mode = env.isDevelopment(),
-            .optimize_level = if (env.isProduction()) "ReleaseFast" else "Debug",
+            .optimize_level = if (env.isProduction()) "fast" else "debug",
         };
     }
 
@@ -194,7 +194,7 @@ test "environment config" {
     const prod = EnvironmentConfig.init(.production);
     try testing.expect(!prod.debug_mode);
     try testing.expect(!prod.shouldLog());
-    try testing.expect(std.mem.eql(u8, prod.optimize_level, "ReleaseFast"));
+    try testing.expect(std.mem.eql(u8, prod.optimize_level, "fast"));
 }
 // ANCHOR_END: environment_config
 
@@ -236,13 +236,13 @@ pub const OptimizationProfile = struct {
         return .{
             .name = name,
             .mode = mode,
-            .strip_debug = !std.mem.eql(u8, mode, "Debug"),
-            .lto = std.mem.eql(u8, mode, "ReleaseFast"),
+            .strip_debug = !std.mem.eql(u8, mode, "debug"),
+            .lto = std.mem.eql(u8, mode, "fast"),
         };
     }
 
     pub fn isDebug(self: OptimizationProfile) bool {
-        return std.mem.eql(u8, self.mode, "Debug");
+        return std.mem.eql(u8, self.mode, "debug");
     }
 
     pub fn isRelease(self: OptimizationProfile) bool {
@@ -251,11 +251,11 @@ pub const OptimizationProfile = struct {
 };
 
 test "optimization profiles" {
-    const debug = OptimizationProfile.init("debug", "Debug");
+    const debug = OptimizationProfile.init("debug", "debug");
     try testing.expect(debug.isDebug());
     try testing.expect(!debug.strip_debug);
 
-    const release = OptimizationProfile.init("release", "ReleaseFast");
+    const release = OptimizationProfile.init("release", "fast");
     try testing.expect(release.isRelease());
     try testing.expect(release.strip_debug);
     try testing.expect(release.lto);

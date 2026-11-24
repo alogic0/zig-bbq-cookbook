@@ -35,12 +35,13 @@ const BumpAllocator = struct {
         _ = ret_addr;
         const self: *BumpAllocator = @ptrCast(@alignCast(ctx));
 
-        const align_offset = std.mem.alignForward(usize, self.offset, ptr_align.toByteUnits());
+        // Align the actual address, since a []u8 may start at an unaligned byte.
+        const address = @intFromPtr(self.buffer.ptr) + self.offset;
+        const padding = (0 -% address) & (ptr_align.toByteUnits() - 1);
+        if (padding > self.buffer.len - self.offset) return null;
+        const align_offset = self.offset + padding;
+        if (len > self.buffer.len - align_offset) return null;
         const new_offset = align_offset + len;
-
-        if (new_offset > self.buffer.len) {
-            return null;
-        }
 
         const result = self.buffer[align_offset..new_offset];
         self.offset = new_offset;
@@ -90,6 +91,14 @@ test "bump allocator" {
     bump.reset();
     const slice3 = try allocator.alloc(u8, 50);
     try testing.expectEqual(50, slice3.len);
+}
+
+test "bump allocator aligns an unaligned backing slice" {
+    var buffer: [128]u8 align(16) = undefined;
+    var bump = BumpAllocator.init(buffer[1..]);
+    const words = try bump.allocator().alloc(u64, 3);
+    try testing.expectEqual(0, @intFromPtr(words.ptr) % @alignOf(u64));
+    try testing.expectError(error.OutOfMemory, bump.allocator().alloc(u64, 128));
 }
 // ANCHOR_END: basic_allocator
 
