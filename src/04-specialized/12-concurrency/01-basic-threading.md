@@ -33,18 +33,18 @@ When threads need to share mutable state, protect it with a mutex:
 ```zig
 const Counter = struct {
     value: usize,
-    mutex: Thread.Mutex,
+    mutex: std.Io.Mutex,
 
     fn init() Counter {
         return .{
             .value = 0,
-            .mutex = .{},
+            .mutex = .init,
         };
     }
 
-    fn increment(self: *Counter) void {
-        self.mutex.lock();
-        defer self.mutex.unlock();
+    fn increment(self: *Counter, io: std.Io) void {
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
         self.value += 1;
     }
 };
@@ -87,8 +87,8 @@ thread.join();
 Use `Thread.sleep()` to pause execution. Time is specified in nanoseconds:
 
 ```zig
-fn sleepWorker(ms: u64) void {
-    Thread.sleep(ms * time.ns_per_ms);
+fn sleepWorker(io: std.Io, ms: u64) void {
+    io.sleep(.fromNanoseconds(@intCast(ms * time.ns_per_ms)), .awake) catch {};
 }
 ```
 
@@ -102,6 +102,7 @@ const thread = try Thread.spawn(.{}, errorWorker, .{&result});
 thread.join();
 
 fn errorWorker(result: *?WorkerError) void {
+    // Simulate an error condition
     result.* = WorkerError.TaskFailed;
 }
 ```
@@ -113,20 +114,30 @@ Use a simple channel pattern to communicate results:
 ```zig
 const ResultChannel = struct {
     result: ?i32,
-    mutex: Thread.Mutex,
+    mutex: std.Io.Mutex,
     ready: bool,
 
-    fn send(self: *ResultChannel, value: i32) void {
-        self.mutex.lock();
-        defer self.mutex.unlock();
+    fn init() ResultChannel {
+        return .{
+            .result = null,
+            .mutex = .init,
+            .ready = false,
+        };
+    }
+
+    fn send(self: *ResultChannel, io: std.Io, value: i32) void {
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
         self.result = value;
         self.ready = true;
     }
 
-    fn receive(self: *ResultChannel) ?i32 {
-        self.mutex.lock();
-        defer self.mutex.unlock();
-        if (self.ready) return self.result;
+    fn receive(self: *ResultChannel, io: std.Io) ?i32 {
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
+        if (self.ready) {
+            return self.result;
+        }
         return null;
     }
 };
@@ -155,12 +166,19 @@ Here's a complete example of parallel computation:
 
 ```zig
 fn parallelSum(data: []const i32, num_threads: usize) !i64 {
-    const chunk_size = (data.len + num_threads - 1) / num_threads;
-    const threads = try allocator.alloc(Thread, num_threads);
-    defer allocator.free(threads);
+    if (data.len == 0) return 0;
+    if (num_threads == 1) {
+        var sum: i64 = 0;
+        for (data) |value| sum += value;
+        return sum;
+    }
 
-    var partial_sums = try allocator.alloc(i64, num_threads);
-    defer allocator.free(partial_sums);
+    const chunk_size = (data.len + num_threads - 1) / num_threads;
+    const threads = try std.testing.allocator.alloc(Thread, num_threads);
+    defer std.testing.allocator.free(threads);
+
+    var partial_sums = try std.testing.allocator.alloc(i64, num_threads);
+    defer std.testing.allocator.free(partial_sums);
 
     for (threads, 0..) |*thread, i| {
         const start = i * chunk_size;

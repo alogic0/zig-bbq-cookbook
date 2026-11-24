@@ -3,11 +3,7 @@ const testing = std.testing;
 
 // ANCHOR: basic_cimport
 // Import C standard library headers
-const c = @cImport({
-    @cInclude("stdio.h");
-    @cInclude("math.h");
-    @cInclude("string.h");
-});
+const c = @import("c");
 // ANCHOR_END: basic_cimport
 
 // ANCHOR: calling_printf
@@ -51,13 +47,10 @@ test "calling C strlen" {
 // ANCHOR_END: strlen_example
 
 // ANCHOR: cdefine_example
-// Using @cDefine to set preprocessor macros
-const c_with_defines = @cImport({
-    @cDefine("_GNU_SOURCE", "1");
-    @cInclude("stdio.h");
-});
+// The generated header sets preprocessor macros before including C headers.
+const c_with_defines = @import("c");
 
-test "using @cDefine" {
+test "using preprocessor defines from the translated header" {
     // The define affects how headers are processed
     _ = c_with_defines.printf("Testing with defines\n");
 }
@@ -67,14 +60,7 @@ test "using @cDefine" {
 // Conditional imports based on compile-time conditions
 const builtin = @import("builtin");
 
-const c_platform = @cImport({
-    if (builtin.os.tag == .windows) {
-        @cInclude("windows.h");
-    } else {
-        @cInclude("unistd.h");
-    }
-    @cInclude("stdlib.h");
-});
+const c_platform = @import("c");
 
 test "conditional C imports" {
     // Test that platform-specific imports work
@@ -110,10 +96,7 @@ test "using Zig allocator with C functions" {
 
 // ANCHOR: multiple_headers
 // Import multiple related headers
-const c_time = @cImport({
-    @cInclude("time.h");
-    @cInclude("stdlib.h");
-});
+const c_time = @import("c");
 
 test "working with C time functions" {
     const timestamp = c_time.time(null);

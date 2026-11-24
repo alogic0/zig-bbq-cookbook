@@ -19,7 +19,7 @@ pub const TlsVersion = enum(u16) {
 
     pub fn isSecure(self: TlsVersion) bool {
         // TLS 1.2 and 1.3 are considered secure
-        return @intFromEnum(self) >= @intFromEnum(TlsVersion.tls_1_2);
+        return @backingInt(self) >= @backingInt(TlsVersion.tls_1_2);
     }
 };
 // ANCHOR_END: tls_version
@@ -47,7 +47,7 @@ pub const CipherSuite = enum(u16) {
 
     pub fn isRecommended(self: CipherSuite) bool {
         // TLS 1.3 cipher suites are recommended
-        return @intFromEnum(self) >= 0x1301 and @intFromEnum(self) <= 0x1303;
+        return @backingInt(self) >= 0x1301 and @backingInt(self) <= 0x1303;
     }
 };
 // ANCHOR_END: cipher_suite
@@ -61,7 +61,7 @@ pub const Certificate = struct {
     fingerprint: []const u8,
     allocator: std.mem.Allocator,
 
-    pub fn init(allocator: std.mem.Allocator, subject: []const u8, issuer: []const u8) !Certificate {
+    pub fn init(io: std.Io, allocator: std.mem.Allocator, subject: []const u8, issuer: []const u8) !Certificate {
         const subject_copy = try allocator.dupe(u8, subject);
         errdefer allocator.free(subject_copy);
 
@@ -73,8 +73,8 @@ pub const Certificate = struct {
         return .{
             .subject = subject_copy,
             .issuer = issuer_copy,
-            .not_before = std.time.timestamp(),
-            .not_after = std.time.timestamp() + 31536000, // 1 year
+            .not_before = std.Io.Clock.real.now(io).toSeconds(),
+            .not_after = std.Io.Clock.real.now(io).toSeconds() + 31536000, // 1 year
             .fingerprint = fingerprint_copy,
             .allocator = allocator,
         };
@@ -95,17 +95,17 @@ pub const Certificate = struct {
         self.fingerprint = new_fingerprint;
     }
 
-    pub fn isValid(self: *const Certificate) bool {
-        const now = std.time.timestamp();
+    pub fn isValid(self: *const Certificate, io: std.Io) bool {
+        const now = std.Io.Clock.real.now(io).toSeconds();
         return now >= self.not_before and now <= self.not_after;
     }
 
-    pub fn isExpired(self: *const Certificate) bool {
-        return std.time.timestamp() > self.not_after;
+    pub fn isExpired(self: *const Certificate, io: std.Io) bool {
+        return std.Io.Clock.real.now(io).toSeconds() > self.not_after;
     }
 
-    pub fn daysUntilExpiry(self: *const Certificate) i64 {
-        const now = std.time.timestamp();
+    pub fn daysUntilExpiry(self: *const Certificate, io: std.Io) i64 {
+        const now = std.Io.Clock.real.now(io).toSeconds();
         const seconds_remaining = self.not_after - now;
         return @divFloor(seconds_remaining, 86400); // Convert to days
     }
@@ -126,10 +126,10 @@ pub const TlsConfig = struct {
         return .{
             .min_version = .tls_1_2, // Minimum secure version
             .max_version = .tls_1_3,
-            .allowed_ciphers = std.ArrayList(CipherSuite){},
+            .allowed_ciphers = std.ArrayList(CipherSuite).empty,
             .verify_certificates = true,
             .verify_hostname = true,
-            .trusted_certificates = std.ArrayList(Certificate){},
+            .trusted_certificates = std.ArrayList(Certificate).empty,
             .allocator = allocator,
         };
     }
@@ -209,7 +209,7 @@ pub const TlsConnection = struct {
         }
     }
 
-    pub fn handshake(self: *TlsConnection) !void {
+    pub fn handshake(self: *TlsConnection, io: std.Io) !void {
         // Simulate TLS handshake steps
         switch (self.state) {
             .client_hello => {
@@ -227,6 +227,7 @@ pub const TlsConnection = struct {
                 // Simulate receiving server certificate
                 if (self.config.verify_certificates) {
                     const cert = try Certificate.init(
+                        io,
                         self.allocator,
                         "CN=example.com",
                         "CN=Example CA",
@@ -253,11 +254,11 @@ pub const TlsConnection = struct {
         return self.state.isComplete();
     }
 
-    pub fn verifyCertificate(self: *const TlsConnection) !void {
+    pub fn verifyCertificate(self: *const TlsConnection, io: std.Io) !void {
         const cert = self.server_certificate orelse return error.NoCertificate;
 
         // Check validity period
-        if (!cert.isValid()) {
+        if (!cert.isValid(io)) {
             return error.CertificateExpired;
         }
 
@@ -288,8 +289,8 @@ pub const TlsError = error{
 
 // ANCHOR: test_tls_version
 test "TLS version enum" {
-    try testing.expectEqual(@as(u16, 0x0303), @intFromEnum(TlsVersion.tls_1_2));
-    try testing.expectEqual(@as(u16, 0x0304), @intFromEnum(TlsVersion.tls_1_3));
+    try testing.expectEqual(@as(u16, 0x0303), @backingInt(TlsVersion.tls_1_2));
+    try testing.expectEqual(@as(u16, 0x0304), @backingInt(TlsVersion.tls_1_3));
 
     try testing.expectEqualStrings("TLS 1.2", TlsVersion.tls_1_2.toString());
     try testing.expectEqualStrings("TLS 1.3", TlsVersion.tls_1_3.toString());
@@ -319,7 +320,9 @@ test "cipher suite enum" {
 
 // ANCHOR: test_certificate_creation
 test "create certificate" {
+    const io = std.testing.io;
     var cert = try Certificate.init(
+        io,
         testing.allocator,
         "CN=example.com",
         "CN=Example CA",
@@ -335,7 +338,9 @@ test "create certificate" {
 
 // ANCHOR: test_certificate_validity
 test "certificate validity check" {
+    const io = std.testing.io;
     var cert = try Certificate.init(
+        io,
         testing.allocator,
         "CN=example.com",
         "CN=Example CA",
@@ -343,26 +348,28 @@ test "certificate validity check" {
     defer cert.deinit();
 
     // Should be valid (just created)
-    try testing.expect(cert.isValid());
-    try testing.expect(!cert.isExpired());
+    try testing.expect(cert.isValid(io));
+    try testing.expect(!cert.isExpired(io));
 
     // Set to expired
-    cert.not_after = std.time.timestamp() - 1;
-    try testing.expect(!cert.isValid());
-    try testing.expect(cert.isExpired());
+    cert.not_after = std.Io.Clock.real.now(io).toSeconds() - 1;
+    try testing.expect(!cert.isValid(io));
+    try testing.expect(cert.isExpired(io));
 }
 // ANCHOR_END: test_certificate_validity
 
 // ANCHOR: test_certificate_expiry_days
 test "certificate days until expiry" {
+    const io = std.testing.io;
     var cert = try Certificate.init(
+        io,
         testing.allocator,
         "CN=example.com",
         "CN=Example CA",
     );
     defer cert.deinit();
 
-    const days = cert.daysUntilExpiry();
+    const days = cert.daysUntilExpiry(io);
     // Should be approximately 365 days (1 year)
     try testing.expect(days > 360);
     try testing.expect(days < 370);
@@ -371,7 +378,9 @@ test "certificate days until expiry" {
 
 // ANCHOR: test_certificate_fingerprint
 test "set certificate fingerprint" {
+    const io = std.testing.io;
     var cert = try Certificate.init(
+        io,
         testing.allocator,
         "CN=example.com",
         "CN=Example CA",
@@ -417,10 +426,12 @@ test "add cipher suites to config" {
 
 // ANCHOR: test_tls_config_certificates
 test "add trusted certificates to config" {
+    const io = std.testing.io;
     var config = TlsConfig.init(testing.allocator);
     defer config.deinit();
 
     const cert = try Certificate.init(
+        io,
         testing.allocator,
         "CN=Root CA",
         "CN=Root CA",
@@ -460,6 +471,7 @@ test "create TLS connection" {
 
 // ANCHOR: test_tls_handshake
 test "TLS handshake process" {
+    const io = std.testing.io;
     var config = TlsConfig.init(testing.allocator);
     defer config.deinit();
 
@@ -471,25 +483,26 @@ test "TLS handshake process" {
     // Perform handshake steps
     try testing.expect(!conn.isEstablished());
 
-    try conn.handshake(); // client_hello -> server_hello
+    try conn.handshake(io); // client_hello -> server_hello
     try testing.expectEqual(TlsHandshakeState.server_hello, conn.state);
 
-    try conn.handshake(); // server_hello -> certificate_exchange
+    try conn.handshake(io); // server_hello -> certificate_exchange
     try testing.expectEqual(TlsHandshakeState.certificate_exchange, conn.state);
 
-    try conn.handshake(); // certificate_exchange -> key_exchange
+    try conn.handshake(io); // certificate_exchange -> key_exchange
     try testing.expectEqual(TlsHandshakeState.key_exchange, conn.state);
 
-    try conn.handshake(); // key_exchange -> finished
+    try conn.handshake(io); // key_exchange -> finished
     try testing.expectEqual(TlsHandshakeState.finished, conn.state);
 
-    try conn.handshake(); // finished -> established
+    try conn.handshake(io); // finished -> established
     try testing.expect(conn.isEstablished());
 }
 // ANCHOR_END: test_tls_handshake
 
 // ANCHOR: test_tls_version_negotiation
 test "TLS version negotiation" {
+    const io = std.testing.io;
     var config = TlsConfig.init(testing.allocator);
     defer config.deinit();
 
@@ -498,7 +511,7 @@ test "TLS version negotiation" {
     var conn = TlsConnection.init(testing.allocator, &config);
     defer conn.deinit();
 
-    try conn.handshake();
+    try conn.handshake(io);
 
     try testing.expect(conn.negotiated_version != null);
     try testing.expectEqual(TlsVersion.tls_1_3, conn.negotiated_version.?);
@@ -507,6 +520,7 @@ test "TLS version negotiation" {
 
 // ANCHOR: test_tls_cipher_negotiation
 test "TLS cipher suite negotiation" {
+    const io = std.testing.io;
     var config = TlsConfig.init(testing.allocator);
     defer config.deinit();
 
@@ -515,8 +529,8 @@ test "TLS cipher suite negotiation" {
     var conn = TlsConnection.init(testing.allocator, &config);
     defer conn.deinit();
 
-    try conn.handshake(); // client_hello -> server_hello
-    try conn.handshake(); // server_hello -> certificate_exchange
+    try conn.handshake(io); // client_hello -> server_hello
+    try conn.handshake(io); // server_hello -> certificate_exchange
 
     try testing.expect(conn.negotiated_cipher != null);
     try testing.expectEqual(
@@ -528,10 +542,12 @@ test "TLS cipher suite negotiation" {
 
 // ANCHOR: test_certificate_verification
 test "certificate verification" {
+    const io = std.testing.io;
     var config = TlsConfig.init(testing.allocator);
     defer config.deinit();
 
     const trusted_cert = try Certificate.init(
+        io,
         testing.allocator,
         "CN=Root CA",
         "CN=Root CA",
@@ -542,17 +558,18 @@ test "certificate verification" {
     defer conn.deinit();
 
     // Complete handshake
-    try conn.handshake(); // client_hello
-    try conn.handshake(); // server_hello
-    try conn.handshake(); // certificate_exchange
+    try conn.handshake(io); // client_hello
+    try conn.handshake(io); // server_hello
+    try conn.handshake(io); // certificate_exchange
 
     // Verify certificate
-    try conn.verifyCertificate();
+    try conn.verifyCertificate(io);
 }
 // ANCHOR_END: test_certificate_verification
 
 // ANCHOR: test_expired_certificate
 test "expired certificate detection" {
+    const io = std.testing.io;
     var config = TlsConfig.init(testing.allocator);
     defer config.deinit();
 
@@ -560,16 +577,16 @@ test "expired certificate detection" {
     defer conn.deinit();
 
     // Complete handshake to get certificate
-    try conn.handshake();
-    try conn.handshake();
-    try conn.handshake();
+    try conn.handshake(io);
+    try conn.handshake(io);
+    try conn.handshake(io);
 
     // Expire the certificate
     if (conn.server_certificate) |*cert| {
-        cert.not_after = std.time.timestamp() - 1;
+        cert.not_after = std.Io.Clock.real.now(io).toSeconds() - 1;
     }
 
     // Verification should fail
-    try testing.expectError(error.CertificateExpired, conn.verifyCertificate());
+    try testing.expectError(error.CertificateExpired, conn.verifyCertificate(io));
 }
 // ANCHOR_END: test_expired_certificate

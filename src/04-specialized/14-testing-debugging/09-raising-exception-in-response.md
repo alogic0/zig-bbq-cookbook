@@ -147,14 +147,26 @@ lowLevelOp() catch |err| {
 
 ```zig
 // Wrong - error transformed at every layer
-fn layer1() !void { return error.Failed; }
-fn layer2() !void { layer1() catch return error.L2Failed; }
-fn layer3() !void { layer2() catch return error.L3Failed; }
+fn layer1() !void {
+    return error.Failed;
+}
+fn layer2() !void {
+    layer1() catch return error.L2Failed;
+}
+fn layer3() !void {
+    layer2() catch return error.L3Failed;
+}
 
 // Right - only transform at API boundaries
-fn layer1() !void { return error.Failed; }
-fn layer2() !void { try layer1(); }  // Propagate unchanged
-fn apiFunction() !void { layer2() catch return error.ApiFailed; }
+fn layer1() !void {
+    return error.Failed;
+}
+fn layer2() !void {
+    try layer1();
+} // Propagate unchanged
+fn apiFunction() !void {
+    layer2() catch return error.ApiFailed;
+}
 ```
 
 **Incorrect error categorization**: Ensure error transformations are accurate:
@@ -162,7 +174,7 @@ fn apiFunction() !void { layer2() catch return error.ApiFailed; }
 ```zig
 // Wrong - timeout is retryable, not permanent
 operation() catch |err| switch (err) {
-    error.Timeout => error.PermanentFailure,  // Should be retryable
+    error.Timeout => error.PermanentFailure, // Should be retryable
     else => err,
 };
 
@@ -199,7 +211,7 @@ const result = operation() catch |err| {
 
     return switch (category) {
         .transient => {
-            std.time.sleep(1000);
+            try io.sleep(.fromNanoseconds(@intCast(1000)), .awake);
             return operation(); // Retry
         },
         .permanent => {

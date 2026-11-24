@@ -45,7 +45,7 @@ pub const ExitCode = enum(u8) {
     invalid_exit_code = 128,
 
     pub fn toInt(self: ExitCode) u8 {
-        return @intFromEnum(self);
+        return @backingInt(self);
     }
 };
 
@@ -96,14 +96,14 @@ fn fatal(comptime fmt: []const u8, args: anytype) noreturn {
 test "fatal error pattern" {
     // Just verify we can format the same way fatal does
     var buf: [256]u8 = undefined;
-    var fbs = std.io.fixedBufferStream(&buf);
-    const writer = fbs.writer();
+    var fbs = std.Io.Writer.fixed(&buf);
+    const writer = &fbs;
 
     try writer.print("Fatal: ", .{});
     try writer.print("{s}", .{"configuration file missing"});
     try writer.print("\n", .{});
 
-    try testing.expect(std.mem.startsWith(u8, fbs.getWritten(), "Fatal:"));
+    try testing.expect(std.mem.startsWith(u8, fbs.buffered(), "Fatal:"));
 }
 // ANCHOR_END: fatal_error
 
@@ -208,11 +208,7 @@ pub const ErrorBuilder = struct {
 };
 
 test "error builder pattern" {
-    var builder = ErrorBuilder.init(
-        testing.allocator,
-        .io,
-        "cannot read file"
-    );
+    var builder = ErrorBuilder.init(testing.allocator, .io, "cannot read file");
 
     _ = builder.withHint("check file permissions");
 
@@ -247,7 +243,7 @@ pub const ErrorAccumulator = struct {
 
     pub fn init(allocator: std.mem.Allocator) ErrorAccumulator {
         return .{
-            .errors = std.ArrayList([]const u8){},
+            .errors = std.ArrayList([]const u8).empty,
             .allocator = allocator,
         };
     }

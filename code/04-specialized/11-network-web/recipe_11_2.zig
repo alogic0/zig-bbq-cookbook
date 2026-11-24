@@ -1,5 +1,5 @@
 // Recipe 11.2: Working with JSON APIs
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // Educational demonstration of JSON API patterns in Zig.
 // Shows JSON parsing, serialization, and API interaction patterns.
@@ -259,7 +259,7 @@ test "api response structure" {
         testing.allocator,
         success_response,
         .{},
-        );
+    );
     defer parsed.deinit();
 
     const response = parsed.value;
@@ -307,7 +307,7 @@ pub const JsonBuilder = struct {
     pub fn init(allocator: std.mem.Allocator) JsonBuilder {
         return .{
             .allocator = allocator,
-            .buffer = std.ArrayList(u8){},
+            .buffer = std.ArrayList(u8).empty,
         };
     }
 
@@ -330,14 +330,13 @@ pub const JsonBuilder = struct {
     }
 
     pub fn field(self: *JsonBuilder, name: []const u8, value: anytype) !*JsonBuilder {
-        const writer = self.buffer.writer(self.allocator);
-        try writer.print("\"{s}\":", .{name});
+        try self.buffer.print(self.allocator, "\"{s}\":", .{name});
 
         // Serialize the value to a temporary string
         const value_json = try std.json.Stringify.valueAlloc(self.allocator, value, .{});
         defer self.allocator.free(value_json);
 
-        try writer.writeAll(value_json);
+        try self.buffer.appendSlice(self.allocator, value_json);
         try self.buffer.append(self.allocator, ',');
         return self;
     }

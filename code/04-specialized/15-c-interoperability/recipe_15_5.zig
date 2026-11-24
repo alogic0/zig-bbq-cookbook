@@ -3,12 +3,7 @@ const testing = std.testing;
 
 //ANCHOR: c_library_import
 // Import C standard library functions
-const c = @cImport({
-    @cInclude("stdlib.h");
-    @cInclude("string.h");
-    @cInclude("math.h");
-    @cInclude("stdio.h");
-});
+const c = @import("c");
 // ANCHOR_END: c_library_import
 
 // ANCHOR: basic_wrapper

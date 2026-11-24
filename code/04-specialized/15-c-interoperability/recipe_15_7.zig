@@ -2,10 +2,7 @@ const std = @import("std");
 const testing = std.testing;
 const builtin = @import("builtin");
 
-const c = @cImport({
-    @cInclude("stdio.h");
-    @cInclude("stdarg.h");
-});
+const c = @import("c");
 
 // ANCHOR: calling_printf
 // Calling C variadic functions (printf)

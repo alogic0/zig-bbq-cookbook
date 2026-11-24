@@ -86,99 +86,28 @@ Log timing information to identify slow tests:
 
 Performance logs help optimize slow tests and identify regressions.
 
-### Best Practices
+### Flushing and Ownership
 
-1. **Close files before reading**: Call `deinit()` before reading log files to ensure all data is flushed
-2. **Use temporary directories**: Leverage `std.testing.tmpDir` for automatic cleanup
-3. **Structure your logs**: Use JSON or other structured formats for easier parsing
-4. **Include timestamps**: Help correlate log entries with test execution
-5. **Log errors separately**: Make errors easy to find and analyze
-6. **Clean up test files**: Always delete log files after tests complete
-7. **Buffer when appropriate**: Use buffering for high-frequency logging
+The basic `TestLogger` uses `file.writeStreamingAll(io, bytes)`, so it has no separate user-space output buffer. Its completed writes can be read through another handle while the file remains open.
 
-### File Logging Patterns
+A buffered writer has a different contract: call `try writer.flush()` before reading the output or closing its file. `file.close(io)` does not flush a separate writer's buffer. `file.sync(io)` requests storage durability after the bytes have reached the operating system; it does not replace a writer flush.
 
-**Pattern 1: Logger with Auto-flush**
-```zig
-const Logger = struct {
-    file: std.fs.File,
+`BufferedTestLogger` above accumulates text in an `ArrayList` and writes it with `writeToFile(io, path)`. That operation propagates write errors; `deinit()` only releases the in-memory buffer. Keep the write step explicit so failures can be reported.
 
-    fn deinit(self: *Logger) void {
-        self.file.sync() catch {}; // Ensure data is written
-        self.file.close();
-    }
-};
-```
+### Temporary Files and Cleanup
 
-**Pattern 2: Test Suite Logger**
-```zig
-fn runTestSuite(log_path: []const u8) !void {
-    var logger = try Logger.init(log_path);
-    defer logger.deinit();
-
-    // Run tests, logging results
-    logger.logStart();
-    defer logger.logEnd();
-}
-```
-
-**Pattern 3: Hierarchical Logs**
-```zig
-// tests/
-//   ├── suite1.log
-//   ├── suite2.log
-//   └── summary.log
-
-// Each test suite writes to its own file
-// Summary aggregates all results
-```
-
-### Common Gotchas
-
-**Not flushing before reading**: Files must be closed or synced before reading:
+Use `std.testing.tmpDir(.{})` and `defer tmp.cleanup()` for isolated test logs. Close files before cleaning up the directory. If you need to read through the same file handle, create it with read access:
 
 ```zig
-// Wrong - file not yet flushed
-logger.log("test");
-const content = try std.fs.cwd().readFileAlloc(...);
-
-// Right - close first
-logger.log("test");
-logger.deinit(); // Flushes and closes
-const content = try std.fs.cwd().readFileAlloc(...);
+const file = try tmp.dir.createFile(io, "log.txt", .{ .read = true });
+defer file.close(io);
 ```
 
-**Forgetting cleanup**: Always delete test log files:
+A separate `openFile` or `readFileAlloc` call does not require the writer's handle to have read access. Bound allocated reads with a limit and free the returned bytes with the allocator used to read them.
 
-```zig
-test "example" {
-    var logger = try Logger.init("test.log");
-    defer logger.deinit();
-    defer std.fs.cwd().deleteFile("test.log") catch {}; // Don't forget!
-}
-```
+### Integration with CI
 
-**Wrong file permissions**: Open files with `.read = true` if you need to read back:
-
-```zig
-// For read-write access
-const file = try dir.createFile("log.txt", .{ .read = true });
-```
-
-### Integration with CI/CD
-
-File logs integrate well with continuous integration:
-
-```zig
-// CI-friendly logging
-const ci_mode = std.process.getEnvVarOwned(allocator, "CI") catch null;
-const logger = if (ci_mode != null)
-    try StructuredLogger.init("ci-results.json")
-else
-    try ConsoleLogger.init();
-```
-
-This allows different logging strategies for local development versus CI environments.
+Store structured logs as CI artifacts when they are useful for diagnosing failures. Use `init.environ_map.get("CI")` in an application entry point to select a logging policy. Choose a consistent record format so local tooling can parse the results, and distinguish elapsed timing (`std.Io.Clock.awake`) from wall-clock timestamps (`std.Io.Clock.real`).
 
 ## See Also
 

@@ -14,7 +14,7 @@ Start with a simple argument parser for basic needs:
 
 ## Discussion
 
-Command-line parsing is essential for making scripts and tools user-friendly. Zig provides low-level access to arguments through `std.process.argsAlloc()`.
+Command-line parsing is essential for making scripts and tools user-friendly. Zig provides low-level access to arguments through `std.process.Args` from `init.minimal.args`.
 
 ### Option Parser
 
@@ -131,7 +131,7 @@ for (files) |file| {
 **Simple help:**
 ```zig
 fn printHelp(program_name: []const u8) !void {
-    const stderr = std.fs.File{ .handle = 2 };
+    const stderr = std.Io.File{ .handle = 2 };
     try stderr.writeAll("Usage: ");
     try stderr.writeAll(program_name);
     try stderr.writeAll(" [OPTIONS] FILES...\n\n");
@@ -145,7 +145,7 @@ fn printHelp(program_name: []const u8) !void {
 **Detailed help:**
 ```zig
 fn printDetailedHelp() !void {
-    const stderr = std.fs.File{ .handle = 2 };
+    const stderr = std.Io.File{ .handle = 2 };
     try stderr.writeAll(
         \\Usage: mycommand [OPTIONS] <input> <output>
         \\
@@ -176,12 +176,13 @@ fn printDetailedHelp() !void {
 Full CLI application:
 
 ```zig
-pub fn main() !void {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
+pub fn main(init: std.process.Init) !void {
+    const io = init.io;
+    var gpa = std.heap.DebugAllocator(.{}){};
     defer _ = gpa.deinit();
     const allocator = gpa.allocator();
 
-    var args = try SimpleArgs.parse(allocator);
+    var args = try SimpleArgs.parse(allocator, init.minimal.args);
     defer args.deinit();
 
     // Define CLI
@@ -217,9 +218,9 @@ pub fn main() !void {
     );
 
     // Parse arguments
-    var parsed = cli.parse(args.args) catch |err| {
+    var parsed = cli.parse(io, args.args) catch |err| {
         if (err == error.HelpRequested) {
-            return;  // Help already printed
+            return; // Help already printed
         }
         return err;
     };
@@ -232,7 +233,7 @@ pub fn main() !void {
 
     // Validate format
     const valid_formats = [_][]const u8{ "text", "json", "xml" };
-    try ArgValidator.validateChoice(format, &valid_formats);
+    try ArgValidator.validateChoice(io, format, &valid_formats);
 
     // Process files
     if (parsed.positionals.len == 0) {
@@ -274,12 +275,13 @@ fn cleanCommand(args: [][]const u8) !void {
     _ = args;
 }
 
-pub fn main() !void {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
+pub fn main(init: std.process.Init) !void {
+    const io = init.io;
+    var gpa = std.heap.DebugAllocator(.{}){};
     defer _ = gpa.deinit();
     const allocator = gpa.allocator();
 
-    var args = try SimpleArgs.parse(allocator);
+    var args = try SimpleArgs.parse(allocator, init.minimal.args);
     defer args.deinit();
 
     const commands = [_]SubcommandParser.Command{
@@ -302,7 +304,7 @@ pub fn main() !void {
 
     const parser = SubcommandParser.init(allocator, args.programName(), &commands);
 
-    try parser.execute(args.args);
+    try parser.execute(io, args.args);
 }
 ```
 
@@ -322,22 +324,22 @@ pub fn main() !void {
 ### Error Handling
 
 **Missing required:**
-```zig
+```text
 Error: required option --output not provided
 ```
 
 **Invalid choice:**
-```zig
+```text
 Error: invalid choice 'yaml'. Valid choices: text, json, xml
 ```
 
 **Invalid integer:**
-```zig
+```text
 Error: 'abc' is not a valid integer
 ```
 
 **Out of range:**
-```zig
+```text
 Error: value 200 out of range [0, 100]
 ```
 
@@ -351,16 +353,16 @@ var config = try loadConfig(allocator, "config.txt");
 defer config.deinit();
 
 // Parse CLI args
-var parsed = try cli.parse(args.args);
+var parsed = try cli.parse(io, args.args);
 defer parsed.deinit();
 
 // CLI overrides config
 const output = parsed.get("--output") orelse
-               config.get("output") orelse
-               "default.txt";
+    config.get("output") orelse
+    "default.txt";
 
 const verbose = parsed.get("--verbose") != null or
-                std.mem.eql(u8, config.get("verbose") orelse "false", "true");
+    std.mem.eql(u8, config.get("verbose") orelse "false", "true");
 ```
 
 ### Testing CLI
@@ -396,7 +398,7 @@ test "cli parsing" {
 
 **Command injection:**
 - Never pass user args directly to shell
-- Use `std.process.Child` with arg array
+- Use `std.process.spawn(io, .{ .argv = argv })`
 - Validate file paths
 
 **Path traversal:**

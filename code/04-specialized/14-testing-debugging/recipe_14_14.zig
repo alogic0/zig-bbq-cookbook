@@ -175,7 +175,7 @@ const ObjectPool = struct {
         const objects = try allocator.alloc(?Object, capacity);
         @memset(objects, null);
 
-        var free_list = std.ArrayList(usize){};
+        var free_list = std.ArrayList(usize).empty;
         try free_list.ensureTotalCapacity(allocator, capacity);
         for (0..capacity) |i| {
             try free_list.append(allocator, capacity - 1 - i);
@@ -296,7 +296,7 @@ test "avoid bounds checks" {
 
 // ANCHOR: string_building
 fn buildStringNaive(allocator: std.mem.Allocator) ![]u8 {
-    var result = std.ArrayList(u8){};
+    var result = std.ArrayList(u8).empty;
     for (0..100) |i| {
         const str = try std.fmt.allocPrint(allocator, "{d} ", .{i});
         defer allocator.free(str);
@@ -306,11 +306,11 @@ fn buildStringNaive(allocator: std.mem.Allocator) ![]u8 {
 }
 
 fn buildStringEfficient(allocator: std.mem.Allocator) ![]u8 {
-    var result = std.ArrayList(u8){};
+    var result = std.ArrayList(u8).empty;
     try result.ensureTotalCapacity(allocator, 400); // Pre-allocate
 
     for (0..100) |i| {
-        try result.writer(allocator).print("{d} ", .{i});
+        try result.print(allocator, "{d} ", .{i});
     }
     return result.toOwnedSlice(allocator);
 }

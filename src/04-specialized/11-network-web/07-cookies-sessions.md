@@ -27,7 +27,113 @@ pub const Cookie = struct {
     http_only: bool,
     secure: bool,
     same_site: SameSite,
-    // ...
+    allocator: std.mem.Allocator,
+
+    pub const SameSite = enum {
+        none,
+        lax,
+        strict,
+
+        pub fn toString(self: SameSite) []const u8 {
+            return switch (self) {
+                .none => "None",
+                .lax => "Lax",
+                .strict => "Strict",
+            };
+        }
+    };
+
+    pub fn init(allocator: std.mem.Allocator, name: []const u8, value: []const u8) !Cookie {
+        return .{
+            .name = try allocator.dupe(u8, name),
+            .value = try allocator.dupe(u8, value),
+            .domain = null,
+            .path = null,
+            .expires = null,
+            .max_age = null,
+            .http_only = false,
+            .secure = false,
+            .same_site = .lax,
+            .allocator = allocator,
+        };
+    }
+
+    pub fn deinit(self: *Cookie) void {
+        self.allocator.free(self.name);
+        self.allocator.free(self.value);
+        if (self.domain) |domain| self.allocator.free(domain);
+        if (self.path) |path| self.allocator.free(path);
+    }
+
+    pub fn setDomain(self: *Cookie, domain: []const u8) !void {
+        if (self.domain) |old_domain| {
+            self.allocator.free(old_domain);
+        }
+        self.domain = try self.allocator.dupe(u8, domain);
+    }
+
+    pub fn setPath(self: *Cookie, path: []const u8) !void {
+        if (self.path) |old_path| {
+            self.allocator.free(old_path);
+        }
+        self.path = try self.allocator.dupe(u8, path);
+    }
+
+    pub fn toSetCookieHeader(self: *const Cookie) ![]const u8 {
+        var buffer = std.ArrayList(u8).empty;
+        defer buffer.deinit(self.allocator);
+
+        // Name=Value
+        try buffer.appendSlice(self.allocator, self.name);
+        try buffer.append(self.allocator, '=');
+        try buffer.appendSlice(self.allocator, self.value);
+
+        // Domain
+        if (self.domain) |domain| {
+            try buffer.appendSlice(self.allocator, "; Domain=");
+            try buffer.appendSlice(self.allocator, domain);
+        }
+
+        // Path
+        if (self.path) |path| {
+            try buffer.appendSlice(self.allocator, "; Path=");
+            try buffer.appendSlice(self.allocator, path);
+        }
+
+        // Expires
+        if (self.expires) |expires| {
+            try buffer.appendSlice(self.allocator, "; Expires=");
+            var time_buf: [32]u8 = undefined;
+            const time_str = try std.fmt.bufPrint(&time_buf, "{d}", .{expires});
+            try buffer.appendSlice(self.allocator, time_str);
+        }
+
+        // Max-Age
+        if (self.max_age) |max_age| {
+            try buffer.appendSlice(self.allocator, "; Max-Age=");
+            var age_buf: [32]u8 = undefined;
+            const age_str = try std.fmt.bufPrint(&age_buf, "{d}", .{max_age});
+            try buffer.appendSlice(self.allocator, age_str);
+        }
+
+        // HttpOnly
+        if (self.http_only) {
+            try buffer.appendSlice(self.allocator, "; HttpOnly");
+        }
+
+        // Secure
+        if (self.secure) {
+            try buffer.appendSlice(self.allocator, "; Secure");
+        }
+
+        // SameSite
+        if (self.same_site != .lax) {
+            try buffer.appendSlice(self.allocator, "; SameSite=");
+            try buffer.appendSlice(self.allocator, self.same_site.toString());
+        }
+
+        return buffer.toOwnedSlice(self.allocator);
+    }
 };
 ```
 
@@ -84,6 +190,7 @@ defer {
 const session = cookies.get("session"); // "abc123"
 const user_id = cookies.get("user_id"); // "456"
 const theme = cookies.get("theme"); // "dark"
+
 ```
 
 The parser returns a `StringHashMap` with owned copies of cookie names and values.
@@ -97,17 +204,17 @@ var store = SessionStore.init(testing.allocator);
 defer store.deinit();
 
 // Create new session with secure random ID
-const session_id = try store.create();
+const session_id = try store.create(io);
 
 // Store session data
-if (store.get(session_id)) |session| {
+if (store.get(io, session_id)) |session| {
     try session.data.set("user", "alice");
     try session.data.set("role", "admin");
     try session.data.set("login_time", "2024-01-15");
 }
 
 // Retrieve session data
-if (store.get(session_id)) |session| {
+if (store.get(io, session_id)) |session| {
     const user = session.data.get("user"); // "alice"
     const role = session.data.get("role"); // "admin"
 }
@@ -143,17 +250,17 @@ session_data.remove("cart_items");
 Sessions track creation time and last access:
 
 ```zig
-var session = try Session.init(testing.allocator, "session_id");
+var session = try Session.init(io, testing.allocator, "session_id");
 defer session.deinit();
 
 // Session automatically records creation time
 const created = session.created_at;
 
 // Update last accessed time
-session.touch();
+session.touch(io);
 
 // Check if expired (1 hour timeout)
-if (session.isExpired(3600)) {
+if (session.isExpired(io, 3600)) {
     // Session has expired
 }
 ```
@@ -170,10 +277,10 @@ defer store.deinit();
 store.default_timeout = 7200; // 2 hours
 
 // Create session
-const session_id = try store.create();
+const session_id = try store.create(io);
 
 // Get session (returns null if not found or expired)
-if (store.get(session_id)) |session| {
+if (store.get(io, session_id)) |session| {
     // Session exists and is valid
     // Automatically updates last_accessed
 }
@@ -182,7 +289,7 @@ if (store.get(session_id)) |session| {
 store.destroy(session_id);
 
 // Cleanup expired sessions
-try store.cleanup();
+try store.cleanup(io);
 ```
 
 ### Complete Cookie and Session Flow
@@ -195,10 +302,10 @@ var store = SessionStore.init(allocator);
 defer store.deinit();
 
 // Create new session
-const session_id = try store.create();
+const session_id = try store.create(io);
 
 // Store user data
-if (store.get(session_id)) |session| {
+if (store.get(io, session_id)) |session| {
     try session.data.set("user_id", "123");
     try session.data.set("username", "alice");
 }
@@ -230,7 +337,7 @@ defer {
 }
 
 if (cookies.get("session_id")) |sid| {
-    if (store.get(sid)) |session| {
+    if (store.get(io, sid)) |session| {
         // Session valid - user is authenticated
         const user_id = session.data.get("user_id");
     }
@@ -242,6 +349,7 @@ store.destroy(session_id);
 var logout_cookie = try Cookie.init(allocator, "session_id", "");
 defer logout_cookie.deinit();
 logout_cookie.max_age = 0; // Expire immediately
+
 ```
 
 ## Discussion
@@ -277,8 +385,9 @@ Prevents CSRF attacks by controlling when cookies are sent:
 
 ```zig
 cookie.same_site = .strict; // Best protection
-cookie.same_site = .lax;    // Good balance
-cookie.same_site = .none;   // Requires Secure=true
+cookie.same_site = .lax; // Good balance
+cookie.same_site = .none; // Requires Secure=true
+
 ```
 
 - **Strict**: Cookie never sent on cross-site requests
@@ -290,18 +399,11 @@ cookie.same_site = .none;   // Requires Secure=true
 The implementation uses cryptographically secure random IDs:
 
 ```zig
-pub fn create(self: *SessionStore) ![]const u8 {
-    // Generate cryptographically secure session ID
+pub fn makeSessionId(io: std.Io, allocator: std.mem.Allocator) ![]u8 {
     var random_bytes: [16]u8 = undefined;
-    std.crypto.random.bytes(&random_bytes);
-
-    // Encode as hex string (32 chars)
-    var id_buf: [32]u8 = undefined;
+    try io.randomSecure(&random_bytes);
     const id = std.fmt.bytesToHex(random_bytes, .lower);
-    @memcpy(&id_buf, &id);
-
-    const owned_id = try self.allocator.dupe(u8, &id_buf);
-    // ...
+    return allocator.dupe(u8, &id);
 }
 ```
 
@@ -315,14 +417,119 @@ All cookie and session structures use explicit allocator passing:
 pub const Cookie = struct {
     name: []const u8,
     value: []const u8,
-    // ... optional attributes
+    domain: ?[]const u8,
+    path: ?[]const u8,
+    expires: ?i64, // Unix timestamp
+    max_age: ?i64, // Seconds
+    http_only: bool,
+    secure: bool,
+    same_site: SameSite,
     allocator: std.mem.Allocator,
+
+    pub const SameSite = enum {
+        none,
+        lax,
+        strict,
+
+        pub fn toString(self: SameSite) []const u8 {
+            return switch (self) {
+                .none => "None",
+                .lax => "Lax",
+                .strict => "Strict",
+            };
+        }
+    };
+
+    pub fn init(allocator: std.mem.Allocator, name: []const u8, value: []const u8) !Cookie {
+        return .{
+            .name = try allocator.dupe(u8, name),
+            .value = try allocator.dupe(u8, value),
+            .domain = null,
+            .path = null,
+            .expires = null,
+            .max_age = null,
+            .http_only = false,
+            .secure = false,
+            .same_site = .lax,
+            .allocator = allocator,
+        };
+    }
 
     pub fn deinit(self: *Cookie) void {
         self.allocator.free(self.name);
         self.allocator.free(self.value);
         if (self.domain) |domain| self.allocator.free(domain);
         if (self.path) |path| self.allocator.free(path);
+    }
+
+    pub fn setDomain(self: *Cookie, domain: []const u8) !void {
+        if (self.domain) |old_domain| {
+            self.allocator.free(old_domain);
+        }
+        self.domain = try self.allocator.dupe(u8, domain);
+    }
+
+    pub fn setPath(self: *Cookie, path: []const u8) !void {
+        if (self.path) |old_path| {
+            self.allocator.free(old_path);
+        }
+        self.path = try self.allocator.dupe(u8, path);
+    }
+
+    pub fn toSetCookieHeader(self: *const Cookie) ![]const u8 {
+        var buffer = std.ArrayList(u8).empty;
+        defer buffer.deinit(self.allocator);
+
+        // Name=Value
+        try buffer.appendSlice(self.allocator, self.name);
+        try buffer.append(self.allocator, '=');
+        try buffer.appendSlice(self.allocator, self.value);
+
+        // Domain
+        if (self.domain) |domain| {
+            try buffer.appendSlice(self.allocator, "; Domain=");
+            try buffer.appendSlice(self.allocator, domain);
+        }
+
+        // Path
+        if (self.path) |path| {
+            try buffer.appendSlice(self.allocator, "; Path=");
+            try buffer.appendSlice(self.allocator, path);
+        }
+
+        // Expires
+        if (self.expires) |expires| {
+            try buffer.appendSlice(self.allocator, "; Expires=");
+            var time_buf: [32]u8 = undefined;
+            const time_str = try std.fmt.bufPrint(&time_buf, "{d}", .{expires});
+            try buffer.appendSlice(self.allocator, time_str);
+        }
+
+        // Max-Age
+        if (self.max_age) |max_age| {
+            try buffer.appendSlice(self.allocator, "; Max-Age=");
+            var age_buf: [32]u8 = undefined;
+            const age_str = try std.fmt.bufPrint(&age_buf, "{d}", .{max_age});
+            try buffer.appendSlice(self.allocator, age_str);
+        }
+
+        // HttpOnly
+        if (self.http_only) {
+            try buffer.appendSlice(self.allocator, "; HttpOnly");
+        }
+
+        // Secure
+        if (self.secure) {
+            try buffer.appendSlice(self.allocator, "; Secure");
+        }
+
+        // SameSite
+        if (self.same_site != .lax) {
+            try buffer.appendSlice(self.allocator, "; SameSite=");
+            try buffer.appendSlice(self.allocator, self.same_site.toString());
+        }
+
+        return buffer.toOwnedSlice(self.allocator);
     }
 };
 ```
@@ -365,8 +572,8 @@ This prevents memory leaks from duplicate keys.
 Sessions track last access time and support expiration:
 
 ```zig
-pub fn isExpired(self: *const Session, timeout_seconds: i64) bool {
-    const now = std.time.timestamp();
+pub fn isExpired(self: *const Session, io: std.Io, timeout_seconds: i64) bool {
+    const now = std.Io.Clock.real.now(io).toSeconds();
     return (now - self.last_accessed) >= timeout_seconds;
 }
 ```
@@ -378,12 +585,12 @@ The `>=` operator ensures:
 When getting a session, it automatically updates last access:
 
 ```zig
-pub fn get(self: *SessionStore, session_id: []const u8) ?*Session {
+pub fn get(self: *SessionStore, io: std.Io, session_id: []const u8) ?*Session {
     if (self.sessions.getPtr(session_id)) |session| {
-        if (session.isExpired(self.default_timeout)) {
+        if (session.isExpired(io, self.default_timeout)) {
             return null;
         }
-        session.touch(); // Update last_accessed
+        session.touch(io); // Update last_accessed
         return session;
     }
     return null;
@@ -399,7 +606,7 @@ var store = SessionStore.init(allocator);
 defer store.deinit();
 
 // Periodically call cleanup (e.g., every hour)
-try store.cleanup();
+try store.cleanup(io);
 ```
 
 The cleanup method:
@@ -475,6 +682,7 @@ cookie.max_age = 86400; // 1 day
 try cookie.setDomain("example.com");
 try cookie.setPath("/");
 // Result: "theme=dark; Domain=example.com; Path=/; Max-Age=86400; HttpOnly; Secure"
+
 ```
 
 The order of attributes doesn't matter - browsers parse all of them.
@@ -485,46 +693,47 @@ The order of attributes doesn't matter - browsers parse all of them.
 
 1. **Always use Secure and HttpOnly for session cookies:**
    ```zig
-   cookie.secure = true;
-   cookie.http_only = true;
-   ```
+cookie.secure = true;
+cookie.http_only = true;
+```
 
 2. **Use SameSite=Strict for sensitive cookies:**
    ```zig
-   cookie.same_site = .strict;
-   ```
+cookie.same_site = .strict;
+```
 
 3. **Set reasonable expiration times:**
    ```zig
-   cookie.max_age = 3600; // 1 hour for sensitive sessions
-   cookie.max_age = 2592000; // 30 days for "remember me"
-   ```
+cookie.max_age = 3600; // 1 hour for sensitive sessions
+cookie.max_age = 2592000; // 30 days for "remember me"
+
+```
 
 4. **Regenerate session ID on privilege escalation:**
    ```zig
-   // On login, create new session
-   const new_session_id = try store.create();
-   store.destroy(old_session_id);
-   ```
+// On login, create new session
+const new_session_id = try store.create(io);
+store.destroy(old_session_id);
+```
 
 5. **Validate session data:**
    ```zig
-   if (store.get(session_id)) |session| {
-       const user_id = session.data.get("user_id") orelse return error.InvalidSession;
-       // Verify user_id is valid
-   }
-   ```
+if (store.get(io, session_id)) |session| {
+    const user_id = session.data.get("user_id") orelse return error.InvalidSession;
+    // Verify user_id is valid
+}
+```
 
 6. **Implement CSRF tokens for state-changing requests:**
    ```zig
-   // Generate CSRF token per session
-   if (store.get(session_id)) |session| {
-       var token_bytes: [16]u8 = undefined;
-       std.crypto.random.bytes(&token_bytes);
-       const token = std.fmt.bytesToHex(token_bytes, .lower);
-       try session.data.set("csrf_token", &token);
-   }
-   ```
+// Generate CSRF token per session
+if (store.get(io, session_id)) |session| {
+    var token_bytes: [16]u8 = undefined;
+    try io.randomSecure(&token_bytes);
+    const token = std.fmt.bytesToHex(token_bytes, .lower);
+    try session.data.set("csrf_token", &token);
+}
+```
 
 ### Limitations of This Implementation
 
@@ -582,13 +791,13 @@ Consider this scenario with 3 concurrent HTTP requests:
 
 ```zig
 // Thread 1: Reading session
-const session = store.get(session_id);
+const session = store.get(io, session_id);
 
 // Thread 2: Simultaneously creating session (RACE CONDITION!)
-const new_id = store.create();
+const new_id = store.create(io);
 
 // Thread 3: Simultaneously cleaning up (MEMORY CORRUPTION!)
-store.cleanup();
+store.cleanup(io);
 ```
 
 All three threads access `store.sessions` (a `StringHashMap`) concurrently. HashMaps in Zig are **NOT thread-safe**. Concurrent access will:
@@ -599,7 +808,7 @@ All three threads access `store.sessions` (a `StringHashMap`) concurrently. Hash
 
 #### Solution: Add Mutex Synchronization
 
-For production multi-threaded servers, protect the `SessionStore` with `std.Thread.Mutex`:
+For production multi-threaded servers, protect the `SessionStore` with `std.Io.Mutex`:
 
 ```zig
 {{#include ../../../code/04-specialized/11-network-web/recipe_11_7_threadsafe.zig:threadsafe_session_store}}
@@ -609,17 +818,17 @@ For production multi-threaded servers, protect the `SessionStore` with `std.Thre
 
 1. **Add mutex field:**
    ```zig
-   mutex: std.Thread.Mutex,
-   ```
+mutex: std.Io.Mutex,
+```
 
 2. **Lock before ALL HashMap operations:**
    ```zig
-   pub fn create(self: *ThreadSafeSessionStore) ![]const u8 {
-       self.mutex.lock();
-       defer self.mutex.unlock();
-       // ... HashMap operations are now atomic
-   }
-   ```
+pub fn create(self: *ThreadSafeSessionStore, io: std.Io) ![]const u8 {
+    self.mutex.lockUncancelable(io);
+    defer self.mutex.unlock(io);
+    // ... HashMap operations are now atomic
+}
+```
 
 3. **Use `defer` for automatic unlock:**
    - Ensures unlock even on error returns
@@ -658,15 +867,15 @@ For extremely high-traffic servers (>10k req/s), consider:
 
 1. **Sharded Session Stores** (multiple stores with separate locks):
    ```zig
-   pub const ShardedSessionStore = struct {
-       shards: [16]ThreadSafeSessionStore,
+pub const ShardedSessionStore = struct {
+    shards: [16]ThreadSafeSessionStore,
 
-       fn getShard(self: *ShardedSessionStore, session_id: []const u8) *ThreadSafeSessionStore {
-           const hash = std.hash.Wyhash.hash(0, session_id);
-           return &self.shards[hash % self.shards.len];
-       }
-   };
-   ```
+    fn getShard(self: *ShardedSessionStore, session_id: []const u8) *ThreadSafeSessionStore {
+        const hash = std.hash.Wyhash.hash(0, session_id);
+        return &self.shards[hash % self.shards.len];
+    }
+};
+```
 
 2. **Lock-free data structures** (advanced, see Recipe 12.3: Atomic operations)
 
@@ -716,7 +925,7 @@ The implementation avoids deadlocks by:
 **Error Handling:**
 ```zig
 // Validate session before use
-if (store.get(session_id)) |session| {
+if (store.get(io, session_id)) |session| {
     // Check user is still authorized
     const user_id = session.data.get("user_id") orelse {
         store.destroy(session_id);

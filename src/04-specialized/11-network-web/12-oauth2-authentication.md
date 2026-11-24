@@ -28,7 +28,7 @@ pub const OAuth2Token = struct {
     issued_at: i64,
     allocator: std.mem.Allocator,
 
-    pub fn init(allocator: std.mem.Allocator, access_token: []const u8, token_type: []const u8) !OAuth2Token {
+    pub fn init(io: std.Io, allocator: std.mem.Allocator, access_token: []const u8, token_type: []const u8) !OAuth2Token {
         const owned_access_token = try allocator.dupe(u8, access_token);
         errdefer allocator.free(owned_access_token);
 
@@ -41,14 +41,41 @@ pub const OAuth2Token = struct {
             .expires_in = null,
             .refresh_token = null,
             .scope = null,
-            .issued_at = std.time.timestamp(),
+            .issued_at = std.Io.Clock.real.now(io).toSeconds(),
             .allocator = allocator,
         };
     }
 
-    pub fn isExpired(self: *const OAuth2Token) bool {
+    pub fn deinit(self: *OAuth2Token) void {
+        self.allocator.free(self.access_token);
+        self.allocator.free(self.token_type);
+
+        if (self.refresh_token) |rt| {
+            self.allocator.free(rt);
+        }
+
+        if (self.scope) |s| {
+            self.allocator.free(s);
+        }
+    }
+
+    pub fn setRefreshToken(self: *OAuth2Token, refresh_token: []const u8) !void {
+        if (self.refresh_token) |old_rt| {
+            self.allocator.free(old_rt);
+        }
+        self.refresh_token = try self.allocator.dupe(u8, refresh_token);
+    }
+
+    pub fn setScope(self: *OAuth2Token, scope: []const u8) !void {
+        if (self.scope) |old_scope| {
+            self.allocator.free(old_scope);
+        }
+        self.scope = try self.allocator.dupe(u8, scope);
+    }
+
+    pub fn isExpired(self: *const OAuth2Token, io: std.Io) bool {
         if (self.expires_in) |expires| {
-            const now = std.time.timestamp();
+            const now = std.Io.Clock.real.now(io).toSeconds();
             const elapsed = now - self.issued_at;
             return elapsed >= expires;
         }
@@ -56,7 +83,7 @@ pub const OAuth2Token = struct {
     }
 
     pub fn getAuthorizationHeader(self: *const OAuth2Token) ![]const u8 {
-        var buffer = std.ArrayList(u8){};
+        var buffer = std.ArrayList(u8).empty;
         defer buffer.deinit(self.allocator);
 
         try buffer.appendSlice(self.allocator, self.token_type);
@@ -82,6 +109,32 @@ pub const OAuth2Config = struct {
     scope: ?[]const u8,
     allocator: std.mem.Allocator,
 
+    pub fn init(
+        allocator: std.mem.Allocator,
+        client_id: []const u8,
+        authorization_endpoint: []const u8,
+        token_endpoint: []const u8,
+    ) !OAuth2Config {
+        const owned_client_id = try allocator.dupe(u8, client_id);
+        errdefer allocator.free(owned_client_id);
+
+        const owned_auth_endpoint = try allocator.dupe(u8, authorization_endpoint);
+        errdefer allocator.free(owned_auth_endpoint);
+
+        const owned_token_endpoint = try allocator.dupe(u8, token_endpoint);
+        errdefer allocator.free(owned_token_endpoint);
+
+        return .{
+            .client_id = owned_client_id,
+            .client_secret = null,
+            .authorization_endpoint = owned_auth_endpoint,
+            .token_endpoint = owned_token_endpoint,
+            .redirect_uri = null,
+            .scope = null,
+            .allocator = allocator,
+        };
+    }
+
     pub fn deinit(self: *OAuth2Config) void {
         self.allocator.free(self.client_id);
         self.allocator.free(self.authorization_endpoint);
@@ -93,7 +146,13 @@ pub const OAuth2Config = struct {
             self.allocator.free(cs);
         }
 
-        // Free other optional fields...
+        if (self.redirect_uri) |ru| {
+            self.allocator.free(ru);
+        }
+
+        if (self.scope) |s| {
+            self.allocator.free(s);
+        }
     }
 
     pub fn setClientSecret(self: *OAuth2Config, client_secret: []const u8) !void {
@@ -103,6 +162,20 @@ pub const OAuth2Config = struct {
             self.allocator.free(old_cs);
         }
         self.client_secret = try self.allocator.dupe(u8, client_secret);
+    }
+
+    pub fn setRedirectUri(self: *OAuth2Config, redirect_uri: []const u8) !void {
+        if (self.redirect_uri) |old_ru| {
+            self.allocator.free(old_ru);
+        }
+        self.redirect_uri = try self.allocator.dupe(u8, redirect_uri);
+    }
+
+    pub fn setScope(self: *OAuth2Config, scope: []const u8) !void {
+        if (self.scope) |old_scope| {
+            self.allocator.free(old_scope);
+        }
+        self.scope = try self.allocator.dupe(u8, scope);
     }
 };
 ```
@@ -117,11 +190,21 @@ pub const PKCE = struct {
     code_challenge: []const u8,
     allocator: std.mem.Allocator,
 
-    pub fn init(allocator: std.mem.Allocator) !PKCE {
-        // Generate 128-character code verifier (64 random bytes, hex-encoded)
-        // RFC 7636 requires 43-128 characters
+    pub fn init(io: std.Io, allocator: std.mem.Allocator) !PKCE {
+        // Generate cryptographically random code_verifier per RFC 7636 Section 4.1
+        //
+        // RFC 7636 Requirements:
+        // - Length: 43-128 characters (we generate 128 characters)
+        // - Character set: Unreserved characters [A-Z]/[a-z]/[0-9]/"-"/"."/"_"/"~"
+        // - Entropy: Minimum 256 bits recommended (we use 512 bits = 64 random bytes)
+        //
+        // Implementation:
+        // - io.randomSecure provides cryptographically secure random bytes
+        // - Hex encoding (lowercase) produces characters [a-f][0-9], which are valid
+        //   unreserved characters per RFC 3986 and satisfy RFC 7636 requirements
+        // - 64 random bytes -> 128 hex characters = 512 bits of entropy (exceeds minimum)
         var verifier_buf: [64]u8 = undefined;
-        std.crypto.random.bytes(&verifier_buf);
+        try io.randomSecure(&verifier_buf);
 
         var encoded_buf: [128]u8 = undefined;
         const verifier = std.fmt.bytesToHex(verifier_buf, .lower);
@@ -130,11 +213,32 @@ pub const PKCE = struct {
         const owned_verifier = try allocator.dupe(u8, encoded_buf[0..verifier.len]);
         errdefer allocator.free(owned_verifier);
 
-        // Generate code challenge (SHA256 hash of verifier, base64url encoded per RFC 7636)
+        // Generate code_challenge using S256 method per RFC 7636 Section 4.2
+        //
+        // RFC 7636 S256 Method:
+        // - Formula: code_challenge = BASE64URL(SHA256(ASCII(code_verifier)))
+        // - S256 is the RECOMMENDED method (more secure than "plain" method)
+        // - The "plain" method sends code_verifier directly, vulnerable to interception
+        //
+        // Security: SHA256 is a one-way function, so code_challenge cannot be reversed
+        // to obtain code_verifier. Only the client with the original verifier can prove
+        // possession during the token exchange.
         var hash: [32]u8 = undefined;
         std.crypto.hash.sha2.Sha256.hash(owned_verifier, &hash, .{});
 
-        // Base64url encode the hash (no padding) per RFC 7636
+        // Apply BASE64URL encoding per RFC 7636 Section 4.2
+        //
+        // RFC 7636 Base64url Requirements:
+        // - MUST use URL-safe alphabet: [A-Z]/[a-z]/[0-9]/-/_ (no +/)
+        // - MUST NOT include padding ('=' characters)
+        // - Standard base64 uses +/ which require URL encoding, causing issues
+        //
+        // Implementation Compliance:
+        // - std.base64.url_safe_no_pad.Encoder uses the correct URL-safe alphabet
+        // - Replaces + with - and / with _ (per RFC 4648 Section 5)
+        // - no_pad ensures no trailing '=' characters are added
+        // - This encoding can be safely included in URL query parameters without
+        //   additional escaping, which is critical for OAuth authorization URLs
         const encoder = std.base64.url_safe_no_pad.Encoder;
         var challenge_buf: [64]u8 = undefined;
         const challenge = encoder.encode(&challenge_buf, &hash);
@@ -145,6 +249,11 @@ pub const PKCE = struct {
             .code_challenge = owned_challenge,
             .allocator = allocator,
         };
+    }
+
+    pub fn deinit(self: *PKCE) void {
+        self.allocator.free(self.code_verifier);
+        self.allocator.free(self.code_challenge);
     }
 };
 ```
@@ -158,12 +267,19 @@ pub const OAuth2Client = struct {
     config: OAuth2Config,
     allocator: std.mem.Allocator,
 
-    pub fn buildAuthorizationUrl(
-        self: *const OAuth2Client,
-        state: ?[]const u8,
-        pkce: ?*const PKCE,
-    ) ![]const u8 {
-        var buffer = std.ArrayList(u8){};
+    pub fn init(allocator: std.mem.Allocator, config: OAuth2Config) OAuth2Client {
+        return .{
+            .config = config,
+            .allocator = allocator,
+        };
+    }
+
+    pub fn deinit(self: *OAuth2Client) void {
+        self.config.deinit();
+    }
+
+    pub fn buildAuthorizationUrl(self: *const OAuth2Client, state: ?[]const u8, pkce: ?*const PKCE) ![]const u8 {
+        var buffer = std.ArrayList(u8).empty;
         defer buffer.deinit(self.allocator);
 
         try buffer.appendSlice(self.allocator, self.config.authorization_endpoint);
@@ -189,17 +305,46 @@ pub const OAuth2Client = struct {
         if (pkce) |p| {
             try buffer.appendSlice(self.allocator, "&code_challenge=");
             try buffer.appendSlice(self.allocator, p.code_challenge);
+            // S256 indicates SHA256 transform method per RFC 7636 Section 4.3
+            // This tells the authorization server how to verify the challenge:
+            // it must compute BASE64URL(SHA256(code_verifier)) and compare with code_challenge
             try buffer.appendSlice(self.allocator, "&code_challenge_method=S256");
         }
 
         return buffer.toOwnedSlice(self.allocator);
     }
 
-    fn appendUrlEncoded(
+    pub fn exchangeAuthorizationCode(
         self: *const OAuth2Client,
-        buffer: *std.ArrayList(u8),
-        str: []const u8,
-    ) !void {
+        io: std.Io,
+        code: []const u8,
+        pkce: ?*const PKCE,
+    ) !OAuth2Token {
+        _ = code;
+        _ = pkce;
+        // Simulate token exchange
+        var token = try OAuth2Token.init(io, self.allocator, "access_token_12345", "Bearer");
+        token.expires_in = 3600;
+        try token.setRefreshToken("refresh_token_67890");
+        return token;
+    }
+
+    pub fn refreshToken(self: *const OAuth2Client, io: std.Io, refresh_token: []const u8) !OAuth2Token {
+        _ = refresh_token;
+        // Simulate token refresh
+        var token = try OAuth2Token.init(io, self.allocator, "new_access_token_99999", "Bearer");
+        token.expires_in = 3600;
+        return token;
+    }
+
+    pub fn getClientCredentialsToken(self: *const OAuth2Client, io: std.Io) !OAuth2Token {
+        // Simulate client credentials flow
+        var token = try OAuth2Token.init(io, self.allocator, "client_cred_token_11111", "Bearer");
+        token.expires_in = 7200;
+        return token;
+    }
+
+    fn appendUrlEncoded(self: *const OAuth2Client, buffer: *std.ArrayList(u8), str: []const u8) !void {
         for (str) |c| {
             switch (c) {
                 'A'...'Z', 'a'...'z', '0'...'9', '-', '_', '.', '~' => {
@@ -247,7 +392,7 @@ defer config.deinit();
 try config.setRedirectUri("https://myapp.com/callback");
 try config.setScope("read write");
 
-var pkce = try PKCE.init(allocator);
+var pkce = try PKCE.init(io, allocator);
 defer pkce.deinit();
 
 var client = OAuth2Client.init(allocator, config);
@@ -259,13 +404,14 @@ defer allocator.free(auth_url);
 // Redirect user to auth_url...
 
 // Step 2: After callback, exchange code for token
-var token = try client.exchangeAuthorizationCode("received_code", &pkce);
+var token = try client.exchangeAuthorizationCode(io, "received_code", &pkce);
 defer token.deinit();
 
 // Step 3: Use token for API requests
 const auth_header = try token.getAuthorizationHeader();
 defer allocator.free(auth_header);
 // Authorization: Bearer access_token_12345
+
 ```
 
 ### PKCE Security
@@ -302,7 +448,7 @@ This implementation fully complies with RFC 7636 (PKCE for OAuth 2.0) to ensure 
 - **Character Set:** Unreserved characters `[A-Z]/[a-z]/[0-9]/"-"/"."/"_"/"~"`
 - **Entropy:** Minimum 256 bits recommended (we provide 512 bits)
 
-Our implementation uses `std.crypto.random.bytes()` for cryptographically secure randomness, then hex-encodes the result. Hex encoding produces only `[a-f][0-9]` characters, which are valid unreserved characters and satisfy RFC 7636 requirements.
+Our implementation uses `io.randomSecure()` for cryptographically secure randomness, then hex-encodes the result. Hex encoding produces only `[a-f][0-9]` characters, which are valid unreserved characters and satisfy RFC 7636 requirements.
 
 **S256 Challenge Method (Section 4.2):**
 ```
@@ -364,7 +510,8 @@ The `state` parameter must be URL-encoded to prevent CSRF bypass:
 try self.appendUrlEncoded(&buffer, state);
 
 // Insecure - vulnerable to injection:
-try buffer.appendSlice(self.allocator, state);  // DON'T DO THIS
+try buffer.appendSlice(self.allocator, state); // DON'T DO THIS
+
 ```
 
 ### Sensitive Data Handling
@@ -396,9 +543,9 @@ if (self.client_secret) |cs| {
 Tokens track their expiration and can be validated:
 
 ```zig
-pub fn isExpired(self: *const OAuth2Token) bool {
+pub fn isExpired(self: *const OAuth2Token, io: std.Io) bool {
     if (self.expires_in) |expires| {
-        const now = std.time.timestamp();
+        const now = std.Io.Clock.real.now(io).toSeconds();
         const elapsed = now - self.issued_at;
         return elapsed >= expires;
     }
@@ -437,74 +584,44 @@ pub fn isExpired(self: *const OAuth2Token) bool {
 
 ### Real Implementation
 
-This recipe simulates token exchange. A production implementation would:
+The recipe simulates token exchange. A real token request sends a form-encoded POST body to the HTTPS token endpoint. Encode every field value, including the authorization code, client ID, redirect URI, and PKCE verifier, before joining the fields with `&`.
 
-**Make HTTP POST request:**
+This helper sends an already encoded body using Zig 0.17.0's HTTP API:
+
 ```zig
-pub fn exchangeAuthorizationCode(
-    self: *const OAuth2Client,
-    code: []const u8,
-    pkce: ?*const PKCE,
-) !OAuth2Token {
-    var client = std.http.Client{ .allocator = self.allocator };
+pub fn postTokenRequest(io: std.Io, allocator: std.mem.Allocator, endpoint: []const u8, encoded_form: []const u8, response: *std.Io.Writer) !std.http.Status {
+    var client: std.http.Client = .{ .allocator = allocator, .io = io };
     defer client.deinit();
-
-    // Build request body
-    var body = std.ArrayList(u8){};
-    defer body.deinit(self.allocator);
-
-    try body.appendSlice(self.allocator, "grant_type=authorization_code");
-    try body.appendSlice(self.allocator, "&code=");
-    try body.appendSlice(self.allocator, code);
-    try body.appendSlice(self.allocator, "&client_id=");
-    try body.appendSlice(self.allocator, self.config.client_id);
-
-    if (self.config.redirect_uri) |uri| {
-        try body.appendSlice(self.allocator, "&redirect_uri=");
-        try self.appendUrlEncoded(&body, uri);
-    }
-
-    if (pkce) |p| {
-        try body.appendSlice(self.allocator, "&code_verifier=");
-        try body.appendSlice(self.allocator, p.code_verifier);
-    }
-
-    // Make POST request to token endpoint
-    var req = try client.request(.POST, try std.Uri.parse(self.config.token_endpoint), .{
-        .extra_headers = &.{
-            .{ .name = "Content-Type", .value = "application/x-www-form-urlencoded" },
-        },
-    });
-    defer req.deinit();
-
-    req.transfer_encoding = .{ .content_length = body.items.len };
-    try req.send();
-    try req.writeAll(body.items);
-    try req.finish();
-
-    // Parse JSON response into OAuth2Token
-    // ...
+    return (try client.fetch(.{
+        .location = .{ .url = endpoint },
+        .method = .POST,
+        .payload = encoded_form,
+        .extra_headers = &.{.{ .name = "content-type", .value = "application/x-www-form-urlencoded" }},
+        .response_writer = response,
+        .redirect_behavior = .not_allowed,
+    })).status;
 }
 ```
 
-**Parse JSON response:**
-```zig
+Use a bounded response writer and check the HTTP status before parsing JSON with `std.json.parseFromSlice`. Provider error responses need separate handling from successful token responses. Do not log token bodies or client secrets. The local POST test in [Recipe 11.1](01-http-requests.md#native-http-requests) exercises transport only; completing a provider's authorization flow requires integration testing with that provider.
+
+A successful response may contain:
+
+```json
 {
-  "access_token": "eyJhbGciOiJSUzI1NiIsInR5cCI6IkpXVCJ9...",
+  "access_token": "example-token",
   "token_type": "Bearer",
   "expires_in": 3600,
-  "refresh_token": "tGzv3JOkF0XG5Qx2TlKWIA",
+  "refresh_token": "example-refresh-token",
   "scope": "read write"
 }
 ```
-
-Use `std.json.parseFromSlice()` to parse into a token struct.
 
 ### Security Best Practices
 
 **1. Always use PKCE for public clients:**
 ```zig
-var pkce = try PKCE.init(allocator);
+var pkce = try PKCE.init(io, allocator);
 defer pkce.deinit();
 
 const url = try client.buildAuthorizationUrl(state, &pkce);
@@ -513,14 +630,14 @@ const url = try client.buildAuthorizationUrl(state, &pkce);
 **2. Generate cryptographically random state:**
 ```zig
 var state_buf: [32]u8 = undefined;
-std.crypto.random.bytes(&state_buf);
+try io.randomSecure(&state_buf);
 const state = std.fmt.bytesToHex(state_buf, .lower);
 ```
 
 **3. Validate state on callback:**
 ```zig
 if (!std.mem.eql(u8, received_state, expected_state)) {
-    return error.InvalidState;  // CSRF attack detected
+    return error.InvalidState; // CSRF attack detected
 }
 ```
 

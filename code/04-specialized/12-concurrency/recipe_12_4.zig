@@ -147,13 +147,13 @@ test "parallel sum" {
 // ANCHOR: work_queue
 const WorkQueue = struct {
     items: std.ArrayList(i32),
-    mutex: Thread.Mutex,
+    mutex: std.Io.Mutex,
     allocator: std.mem.Allocator,
 
     fn init(allocator: std.mem.Allocator) WorkQueue {
         return .{
-            .items = std.ArrayList(i32){},
-            .mutex = .{},
+            .items = std.ArrayList(i32).empty,
+            .mutex = .init,
             .allocator = allocator,
         };
     }
@@ -162,33 +162,34 @@ const WorkQueue = struct {
         self.items.deinit(self.allocator);
     }
 
-    fn push(self: *WorkQueue, item: i32) !void {
-        self.mutex.lock();
-        defer self.mutex.unlock();
+    fn push(self: *WorkQueue, io: std.Io, item: i32) !void {
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
         try self.items.append(self.allocator, item);
     }
 
-    fn pop(self: *WorkQueue) ?i32 {
-        self.mutex.lock();
-        defer self.mutex.unlock();
+    fn pop(self: *WorkQueue, io: std.Io) ?i32 {
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
         if (self.items.items.len == 0) return null;
         return self.items.pop();
     }
 };
 
-fn queueWorker(queue: *WorkQueue, result: *std.atomic.Value(i32)) void {
-    while (queue.pop()) |item| {
+fn queueWorker(io: std.Io, queue: *WorkQueue, result: *std.atomic.Value(i32)) void {
+    while (queue.pop(io)) |item| {
         _ = result.fetchAdd(@as(i32, item), .monotonic);
     }
 }
 
 test "work queue with multiple workers" {
+    const io = std.testing.io;
     var queue = WorkQueue.init(testing.allocator);
     defer queue.deinit();
 
     // Add work items
     for (1..11) |i| {
-        try queue.push(@intCast(i));
+        try queue.push(io, @intCast(i));
     }
 
     var result = std.atomic.Value(i32).init(0);
@@ -196,7 +197,7 @@ test "work queue with multiple workers" {
 
     // Spawn workers
     for (&threads) |*thread| {
-        thread.* = try Thread.spawn(.{}, queueWorker, .{ &queue, &result });
+        thread.* = try Thread.spawn(.{}, queueWorker, .{ io, &queue, &result });
     }
 
     // Wait for completion

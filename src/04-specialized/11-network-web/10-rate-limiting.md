@@ -24,15 +24,15 @@ pub const SlidingWindow = struct {
     max_requests: usize,
     requests: std.ArrayList(i64),
     allocator: std.mem.Allocator,
-    mutex: std.Thread.Mutex,
+    mutex: std.Io.Mutex,
 
     pub fn init(allocator: std.mem.Allocator, window_size_ms: i64, max_requests: usize) SlidingWindow {
         return .{
             .window_size_ms = window_size_ms,
             .max_requests = max_requests,
-            .requests = std.ArrayList(i64){},
+            .requests = std.ArrayList(i64).empty,
             .allocator = allocator,
-            .mutex = .{},
+            .mutex = .init,
         };
     }
 
@@ -40,11 +40,11 @@ pub const SlidingWindow = struct {
         self.requests.deinit(self.allocator);
     }
 
-    pub fn tryRequest(self: *SlidingWindow) !bool {
-        self.mutex.lock();
-        defer self.mutex.unlock();
+    pub fn tryRequest(self: *SlidingWindow, io: std.Io) !bool {
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
 
-        const now = std.time.milliTimestamp();
+        const now = std.Io.Clock.real.now(io).toMilliseconds();
         try self.cleanOldRequests(now);
 
         if (self.requests.items.len < self.max_requests) {
@@ -65,6 +65,15 @@ pub const SlidingWindow = struct {
             }
         }
     }
+
+    pub fn requestCount(self: *SlidingWindow, io: std.Io) usize {
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
+
+        const now = std.Io.Clock.real.now(io).toMilliseconds();
+        self.cleanOldRequests(now) catch return self.requests.items.len;
+        return self.requests.items.len;
+    }
 };
 ```
 
@@ -76,35 +85,35 @@ Wrapper around token bucket that provides standard HTTP rate limit headers:
 pub const RateLimiter = struct {
     token_bucket: TokenBucket,
 
-    pub fn init(capacity: usize, refill_rate: f64) RateLimiter {
+    pub fn init(io: std.Io, capacity: usize, refill_rate: f64) RateLimiter {
         return .{
-            .token_bucket = TokenBucket.init(capacity, refill_rate),
+            .token_bucket = TokenBucket.init(io, capacity, refill_rate),
         };
     }
 
-    pub fn checkLimit(self: *RateLimiter, tokens: usize) !bool {
-        return self.token_bucket.tryConsume(tokens);
+    pub fn checkLimit(self: *RateLimiter, io: std.Io, tokens: usize) !bool {
+        return self.token_bucket.tryConsume(io, tokens);
     }
 
-    pub fn waitForTokens(self: *RateLimiter, tokens: usize, timeout_ms: u64) !bool {
-        const start = std.time.milliTimestamp();
+    pub fn waitForTokens(self: *RateLimiter, io: std.Io, tokens: usize, timeout_ms: u64) !bool {
+        const start = std.Io.Clock.real.now(io).toMilliseconds();
         while (true) {
-            if (self.token_bucket.tryConsume(tokens)) {
+            if (self.token_bucket.tryConsume(io, tokens)) {
                 return true;
             }
 
-            const elapsed = @as(u64, @intCast(std.time.milliTimestamp() - start));
+            const elapsed = @as(u64, @intCast(std.Io.Clock.real.now(io).toMilliseconds() - start));
             if (elapsed >= timeout_ms) {
                 return false;
             }
 
-            std.Thread.sleep(10 * std.time.ns_per_ms);
+            io.sleep(.fromNanoseconds(@intCast(10 * std.time.ns_per_ms)), .awake) catch {};
         }
     }
 
-    pub fn getRateLimitHeaders(self: *RateLimiter) RateLimitHeaders {
-        const remaining = self.token_bucket.availableTokens();
-        const reset_time = std.time.timestamp() + 60; // Reset in 1 minute
+    pub fn getRateLimitHeaders(self: *RateLimiter, io: std.Io) RateLimitHeaders {
+        const remaining = self.token_bucket.availableTokens(io);
+        const reset_time = std.Io.Clock.real.now(io).toSeconds() + 60; // Reset in 1 minute
 
         return .{
             .limit = self.token_bucket.capacity,
@@ -182,8 +191,8 @@ pub const Throttler = struct {
         };
     }
 
-    pub fn shouldExecute(self: *Throttler) bool {
-        const now = std.time.milliTimestamp();
+    pub fn shouldExecute(self: *Throttler, io: std.Io) bool {
+        const now = std.Io.Clock.real.now(io).toMilliseconds();
         const last = self.last_execution.load(.monotonic);
         const elapsed = now - last;
 
@@ -202,6 +211,13 @@ pub const Throttler = struct {
 
     pub fn reset(self: *Throttler) void {
         self.last_execution.store(0, .monotonic);
+    }
+
+    pub fn timeSinceLastExecution(self: *Throttler, io: std.Io) i64 {
+        const now = std.Io.Clock.real.now(io).toMilliseconds();
+        const last = self.last_execution.load(.monotonic);
+        if (last == 0) return self.min_interval_ms;
+        return now - last;
     }
 };
 ```
@@ -231,7 +247,7 @@ The token bucket allows controlled bursts while maintaining an average rate:
 - Resource consumption limits
 
 **Thread Safety:**
-Token bucket uses `std.Thread.Mutex` to protect shared state. The `refill()` method calculates tokens based on elapsed time, making it safe even if called from multiple threads.
+Token bucket uses `std.Io.Mutex` to protect shared state. The `refill()` method calculates tokens based on elapsed time, making it safe even if called from multiple threads.
 
 **Overflow Protection:**
 The implementation includes bounds checking to prevent integer truncation:
@@ -372,7 +388,7 @@ These headers inform clients about:
 ### Production Considerations
 
 **Time Source:**
-This implementation uses `std.time.timestamp()` and `std.time.milliTimestamp()` which can be affected by system clock changes. For production:
+This implementation uses `std.Io.Clock.real.now(io)` which can be affected by system clock changes. For production:
 - Use monotonic clocks when available
 - Handle backward time jumps gracefully
 - Consider timer-based refill instead of on-demand

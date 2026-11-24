@@ -118,7 +118,7 @@ const zig_slice = c_str[0..std.mem.len(c_str)];
 **Allocating C string:**
 ```zig
 const c_str = try allocator.dupeZ(u8, zig_slice);
-defer allocator.free(c_str[0..c_str.len + 1]);
+defer allocator.free(c_str[0 .. c_str.len + 1]);
 ```
 
 ## See Also

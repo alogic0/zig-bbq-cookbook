@@ -120,12 +120,14 @@ Always test variadic code on target platforms.
 
 **Wrong: Missing casts**
 ```zig
-printf("%d", 42);  // Error: must cast literal
+printf("%d", 42); // Error: must cast literal
+
 ```
 
 **Right: Explicit casts**
 ```zig
-printf("%d", @as(c_int, 42));  // Correct
+printf("%d", @as(c_int, 42)); // Correct
+
 ```
 
 **Wrong: Forgetting @cVaEnd**
@@ -140,7 +142,7 @@ fn bad(...) callconv(.c) void {
 ```zig
 fn good(...) callconv(.c) void {
     var ap = @cVaStart();
-    defer @cVaEnd(&ap);  // Ensures cleanup
+    defer @cVaEnd(&ap); // Ensures cleanup
 }
 ```
 

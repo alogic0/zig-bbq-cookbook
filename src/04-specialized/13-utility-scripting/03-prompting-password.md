@@ -154,13 +154,14 @@ Password prompting protects against casual observation and terminal history, but
 ### Example Usage
 
 ```zig
-pub fn main() !void {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
+pub fn main(init: std.process.Init) !void {
+    const io = init.io;
+    var gpa = std.heap.DebugAllocator(.{}){};
     defer _ = gpa.deinit();
     const allocator = gpa.allocator();
 
     // Read password
-    const password = try readPasswordUnix(allocator, "Enter password: ");
+    const password = try readPasswordUnix(io, allocator, "Enter password: ");
     defer {
         clearPassword(password);
         allocator.free(password);

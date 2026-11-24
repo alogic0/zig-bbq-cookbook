@@ -23,11 +23,11 @@ pub const SimpleConfig = struct {
         self.map.deinit();
     }
 
-    pub fn loadFromFile(allocator: std.mem.Allocator, path: []const u8) !SimpleConfig {
+    pub fn loadFromFile(io: std.Io, allocator: std.mem.Allocator, path: []const u8) !SimpleConfig {
         var config = SimpleConfig.init(allocator);
         errdefer config.deinit();
 
-        const content = try std.fs.cwd().readFileAlloc(allocator, path, 1024 * 1024);
+        const content = try std.Io.Dir.cwd().readFileAlloc(io, path, allocator, .limited(1024 * 1024));
         defer allocator.free(content);
 
         var lines = std.mem.tokenizeScalar(u8, content, '\n');
@@ -60,6 +60,7 @@ pub const SimpleConfig = struct {
 };
 
 test "simple config parsing" {
+    const io = std.testing.io;
     const config_content =
         \\# This is a comment
         \\name = MyApp
@@ -70,15 +71,15 @@ test "simple config parsing" {
         \\port = 8080
     ;
 
-    const tmp_path = "zig-cache/test_config.txt";
+    const tmp_path = ".zig-cache/test_config.txt";
     {
-        const file = try std.fs.cwd().createFile(tmp_path, .{});
-        defer file.close();
-        try file.writeAll(config_content);
+        const file = try std.Io.Dir.cwd().createFile(io, tmp_path, .{});
+        defer file.close(io);
+        try file.writeStreamingAll(io, config_content);
     }
-    defer std.fs.cwd().deleteFile(tmp_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, tmp_path) catch {};
 
-    var config = try SimpleConfig.loadFromFile(testing.allocator, tmp_path);
+    var config = try SimpleConfig.loadFromFile(io, testing.allocator, tmp_path);
     defer config.deinit();
 
     try testing.expectEqualStrings("MyApp", config.get("name").?);
@@ -115,11 +116,11 @@ pub const IniConfig = struct {
         self.sections.deinit();
     }
 
-    pub fn loadFromFile(allocator: std.mem.Allocator, path: []const u8) !IniConfig {
+    pub fn loadFromFile(io: std.Io, allocator: std.mem.Allocator, path: []const u8) !IniConfig {
         var config = IniConfig.init(allocator);
         errdefer config.deinit();
 
-        const content = try std.fs.cwd().readFileAlloc(allocator, path, 1024 * 1024);
+        const content = try std.Io.Dir.cwd().readFileAlloc(io, path, allocator, .limited(1024 * 1024));
         defer allocator.free(content);
 
         var current_section: ?[]const u8 = null;
@@ -160,6 +161,7 @@ pub const IniConfig = struct {
 };
 
 test "ini config parsing" {
+    const io = std.testing.io;
     const ini_content =
         \\[database]
         \\host = localhost
@@ -170,15 +172,15 @@ test "ini config parsing" {
         \\port = 8080
     ;
 
-    const tmp_path = "zig-cache/test_config.ini";
+    const tmp_path = ".zig-cache/test_config.ini";
     {
-        const file = try std.fs.cwd().createFile(tmp_path, .{});
-        defer file.close();
-        try file.writeAll(ini_content);
+        const file = try std.Io.Dir.cwd().createFile(io, tmp_path, .{});
+        defer file.close(io);
+        try file.writeStreamingAll(io, ini_content);
     }
-    defer std.fs.cwd().deleteFile(tmp_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, tmp_path) catch {};
 
-    var config = try IniConfig.loadFromFile(testing.allocator, tmp_path);
+    var config = try IniConfig.loadFromFile(io, testing.allocator, tmp_path);
     defer config.deinit();
 
     try testing.expectEqualStrings("localhost", config.get("database", "host").?);
@@ -189,8 +191,8 @@ test "ini config parsing" {
 
 // ANCHOR: json_config
 /// JSON configuration (returns parsed result that must be freed)
-pub fn loadJsonConfig(allocator: std.mem.Allocator, comptime T: type, path: []const u8) !std.json.Parsed(T) {
-    const content = try std.fs.cwd().readFileAlloc(allocator, path, 1024 * 1024);
+pub fn loadJsonConfig(io: std.Io, allocator: std.mem.Allocator, comptime T: type, path: []const u8) !std.json.Parsed(T) {
+    const content = try std.Io.Dir.cwd().readFileAlloc(io, path, allocator, .limited(1024 * 1024));
     defer allocator.free(content);
 
     return try std.json.parseFromSlice(T, allocator, content, .{});
@@ -204,6 +206,7 @@ const AppConfig = struct {
 };
 
 test "json config parsing" {
+    const io = std.testing.io;
     const json_content =
         \\{
         \\  "name": "MyApp",
@@ -213,15 +216,15 @@ test "json config parsing" {
         \\}
     ;
 
-    const tmp_path = "zig-cache/test_config.json";
+    const tmp_path = ".zig-cache/test_config.json";
     {
-        const file = try std.fs.cwd().createFile(tmp_path, .{});
-        defer file.close();
-        try file.writeAll(json_content);
+        const file = try std.Io.Dir.cwd().createFile(io, tmp_path, .{});
+        defer file.close(io);
+        try file.writeStreamingAll(io, json_content);
     }
-    defer std.fs.cwd().deleteFile(tmp_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, tmp_path) catch {};
 
-    var parsed = try loadJsonConfig(testing.allocator, AppConfig, tmp_path);
+    var parsed = try loadJsonConfig(io, testing.allocator, AppConfig, tmp_path);
     defer parsed.deinit();
 
     // Values are valid while parsed is alive
@@ -245,7 +248,8 @@ pub const ConfigWithEnv = struct {
         self.base.deinit();
     }
 
-    pub fn get(self: *const ConfigWithEnv, key: []const u8) !?[]const u8 {
+    /// The caller owns any returned string, including a duplicated config fallback.
+    pub fn get(self: *const ConfigWithEnv, environ: std.process.Environ, key: []const u8) !?[]const u8 {
         // Try environment variable first (convert to uppercase)
         var env_key_buf: [256]u8 = undefined;
         const env_key = try std.fmt.bufPrint(&env_key_buf, "APP_{s}", .{key});
@@ -255,12 +259,15 @@ pub const ConfigWithEnv = struct {
             env_key_buf[i] = std.ascii.toUpper(c);
         }
 
-        if (std.process.getEnvVarOwned(self.base.allocator, env_key_buf[0..env_key.len])) |env_value| {
+        if (environ.getAlloc(self.base.allocator, env_key_buf[0..env_key.len])) |env_value| {
             return env_value;
-        } else |_| {}
+        } else |err| switch (err) {
+            error.EnvironmentVariableMissing => {},
+            else => return err,
+        }
 
         // Fall back to config file
-        return self.base.get(key);
+        return if (self.base.get(key)) |value| try self.base.allocator.dupe(u8, value) else null;
     }
 };
 
@@ -274,7 +281,9 @@ test "config with env override" {
 
     // Note: We can't reliably test env vars in tests, but we demonstrate the API
     // The get function may return an owned string from env var, so we need to handle that
-    _ = try config.get("port");
+    const value = (try config.get(.empty, "port")).?;
+    defer testing.allocator.free(value);
+    try testing.expectEqualStrings("3000", value);
     // In real usage, if you know it might be from env, you should free it
 }
 // ANCHOR_END: env_override

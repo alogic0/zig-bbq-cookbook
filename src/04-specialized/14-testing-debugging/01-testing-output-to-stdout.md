@@ -18,7 +18,7 @@ Use `std.ArrayList(u8)` as an in-memory buffer to capture output. Pass the buffe
 
 ## Discussion
 
-Testing output is crucial for CLI tools and scripts. Instead of writing directly to `std.io.getStdOut()`, design your functions to accept any writer through the `anytype` parameter. This makes them testable and more flexible.
+Testing output is crucial for CLI tools and scripts. Instead of writing directly to `std.Io.File.stdout()`, design your functions to accept any writer through the `anytype` parameter. This makes them testable and more flexible.
 
 The pattern works because:
 
@@ -94,12 +94,13 @@ Test complex formatted output like tables:
 
 ### Common Gotchas
 
-**Forgetting the allocator**: In Zig 0.15.2, `ArrayList` is unmanaged and requires passing the allocator to `deinit` and `writer`:
+**Writer ownership**: `std.Io.Writer.Allocating` stores its allocator. Its `writer` field provides the output interface, and `written()` borrows the accumulated bytes. Call `toOwnedSlice()` to transfer ownership, then free the returned slice with the same allocator.
 
 ```zig
-var buffer = std.ArrayList(u8){};
-defer buffer.deinit(testing.allocator);  // Pass allocator here
-const writer = buffer.writer(testing.allocator);  // And here
+var buffer = std.Io.Writer.Allocating.init(testing.allocator);
+defer buffer.deinit();
+try buffer.writer.writeAll("captured output\n");
+try testing.expectEqualStrings("captured output\n", buffer.written());
 ```
 
 **Comparing with wrong string endings**: Remember to include newlines in expected output if your functions print them.

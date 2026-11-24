@@ -128,7 +128,7 @@ pub const StdLogger = struct {
     fn logCallback(context: *anyopaque, level: Logger.LogLevel, message: []const u8) void {
         const self: *StdLogger = @ptrCast(@alignCast(context));
 
-        if (@intFromEnum(level) < @intFromEnum(self.level)) return;
+        if (@backingInt(level) < @backingInt(self.level)) return;
 
         const prefix = switch (level) {
             .debug => "[DEBUG]",
@@ -152,13 +152,15 @@ test "std logger adapter" {
 // ANCHOR: file_logger
 /// File-based logger adapter
 pub const FileLogger = struct {
-    file: std.fs.File,
+    file: std.Io.File,
+    io: std.Io,
     min_level: Logger.LogLevel,
     use_timestamps: bool,
 
-    pub fn init(file: std.fs.File, min_level: Logger.LogLevel, use_timestamps: bool) FileLogger {
+    pub fn init(io: std.Io, file: std.Io.File, min_level: Logger.LogLevel, use_timestamps: bool) FileLogger {
         return .{
             .file = file,
+            .io = io,
             .min_level = min_level,
             .use_timestamps = use_timestamps,
         };
@@ -173,8 +175,9 @@ pub const FileLogger = struct {
 
     fn logCallback(context: *anyopaque, level: Logger.LogLevel, message: []const u8) void {
         const self: *FileLogger = @ptrCast(@alignCast(context));
+        const io = self.io;
 
-        if (@intFromEnum(level) < @intFromEnum(self.min_level)) return;
+        if (@backingInt(level) < @backingInt(self.min_level)) return;
 
         const level_str = switch (level) {
             .debug => "DEBUG",
@@ -185,31 +188,32 @@ pub const FileLogger = struct {
 
         var buf: [2048]u8 = undefined;
         const line = if (self.use_timestamps)
-            std.fmt.bufPrint(&buf, "{d} [{s}] {s}\n", .{ std.time.milliTimestamp(), level_str, message }) catch return
+            std.fmt.bufPrint(&buf, "{d} [{s}] {s}\n", .{ std.Io.Clock.real.now(io).toMilliseconds(), level_str, message }) catch return
         else
             std.fmt.bufPrint(&buf, "[{s}] {s}\n", .{ level_str, message }) catch return;
 
-        self.file.writeAll(line) catch {};
+        self.file.writeStreamingAll(io, line) catch {};
     }
 };
 
 test "file logger adapter" {
-    const log_path = "zig-cache/test_library.log";
-    std.fs.cwd().deleteFile(log_path) catch {};
-    defer std.fs.cwd().deleteFile(log_path) catch {};
+    const io = std.testing.io;
+    const log_path = ".zig-cache/test_library.log";
+    std.Io.Dir.cwd().deleteFile(io, log_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, log_path) catch {};
 
-    const file = try std.fs.cwd().createFile(log_path, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().createFile(io, log_path, .{});
+    defer file.close(io);
 
-    var file_logger = FileLogger.init(file, .debug, false);
+    var file_logger = FileLogger.init(io, file, .debug, false);
     var processor = DataProcessor.init(testing.allocator, file_logger.logger());
 
     try processor.process("test data");
     try processor.validate(100);
 
     // Verify log file contains entries
-    try file.sync();
-    const content = try std.fs.cwd().readFileAlloc(testing.allocator, log_path, 1024);
+    try file.sync(io);
+    const content = try std.Io.Dir.cwd().readFileAlloc(io, log_path, testing.allocator, .limited(1024));
     defer testing.allocator.free(content);
 
     try testing.expect(std.mem.indexOf(u8, content, "[INFO]") != null);
@@ -433,7 +437,7 @@ pub const BufferedLogger = struct {
     pub fn init(allocator: std.mem.Allocator, base: Logger, auto_flush_threshold: usize) BufferedLogger {
         return .{
             .base = base,
-            .buffer = std.ArrayList(LogEntry){},
+            .buffer = std.ArrayList(LogEntry).empty,
             .allocator = allocator,
             .auto_flush_threshold = auto_flush_threshold,
         };

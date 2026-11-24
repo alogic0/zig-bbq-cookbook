@@ -139,34 +139,30 @@ Test on all target platforms.
 ### Example Usage
 
 ```zig
-pub fn main() !void {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
+pub fn main(init: std.process.Init) !void {
+    const io = init.io;
+    var gpa = std.heap.DebugAllocator(.{}){};
     defer _ = gpa.deinit();
     const allocator = gpa.allocator();
 
     // Simple file copy
-    try copyFile("source.txt", "destination.txt");
+    try copyFile(io, "source.txt", "destination.txt");
 
     // Copy directory
-    try copyDirectory(allocator, "src_dir", "dest_dir");
+    try copyDirectory(io, allocator, "src_dir", "dest_dir");
 
     // Move file
-    try moveFile("old_location.txt", "new_location.txt");
+    try moveFile(io, "old_location.txt", "new_location.txt");
 
     // Copy with progress
     var progress = CopyProgress{
         .total_bytes = 0,
         .callback = &progressCallback,
     };
-    try copyFileWithProgress("large_file.bin", "copy.bin", &progress);
+    try copyFileWithProgress(io, "large_file.bin", "copy.bin", &progress);
 
     // Filtered copy
-    try copyDirectoryFiltered(
-        allocator,
-        "source",
-        "destination",
-        &isTextFile
-    );
+    try copyDirectoryFiltered(io, allocator, "source", "destination", &isTextFile);
 }
 ```
 
@@ -174,13 +170,9 @@ pub fn main() !void {
 
 **Backup Files:**
 ```zig
-const backup_name = try std.fmt.allocPrint(
-    allocator,
-    "{s}.backup",
-    .{original_name}
-);
+const backup_name = try std.fmt.allocPrint(allocator, "{s}.backup", .{original_name});
 defer allocator.free(backup_name);
-try copyFile(original_name, backup_name);
+try copyFile(io, original_name, backup_name);
 ```
 
 **Deploy Build Artifacts:**
@@ -189,7 +181,7 @@ const artifacts = [_]FileCopyOp{
     .{ .src = "zig-out/bin/app", .dest = "/usr/local/bin/app" },
     .{ .src = "zig-out/lib/libfoo.so", .dest = "/usr/local/lib/libfoo.so" },
 };
-try batchCopy(allocator, &artifacts);
+try batchCopy(io, allocator, &artifacts);
 ```
 
 **Temporary File Pattern:**
@@ -197,13 +189,13 @@ try batchCopy(allocator, &artifacts);
 // Copy to temp location
 const temp = try std.fmt.allocPrint(allocator, "{s}.tmp", .{dest});
 defer allocator.free(temp);
-try copyFile(src, temp);
+try copyFile(io, src, temp);
 
 // Do work on temp file
 processFile(temp);
 
 // Atomic rename
-try std.fs.cwd().rename(temp, dest);
+try std.Io.Dir.cwd().rename(temp, dest);
 ```
 
 ### Safety Considerations

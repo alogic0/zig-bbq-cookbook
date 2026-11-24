@@ -85,9 +85,11 @@ class User(TypedDict):
 **Zig (typed, compile-time):**
 ```zig
 // Type-safe parsing
-const User = struct {
+pub const User = struct {
     name: []const u8,
     age: u32,
+    email: []const u8,
+    active: bool = true,
 };
 
 const parsed = try std.json.parseFromSlice(User, allocator, json_string, .{});
@@ -321,7 +323,7 @@ pub const JsonBuilder = struct {
     pub fn init(allocator: std.mem.Allocator) JsonBuilder {
         return .{
             .allocator = allocator,
-            .buffer = std.ArrayList(u8){},
+            .buffer = std.ArrayList(u8).empty,
         };
     }
 
@@ -344,13 +346,13 @@ pub const JsonBuilder = struct {
     }
 
     pub fn field(self: *JsonBuilder, name: []const u8, value: anytype) !*JsonBuilder {
-        const writer = self.buffer.writer(self.allocator);
-        try writer.print("\"{s}\":", .{name});
+        try self.buffer.print(self.allocator, "\"{s}\":", .{name});
 
+        // Serialize the value to a temporary string
         const value_json = try std.json.Stringify.valueAlloc(self.allocator, value, .{});
         defer self.allocator.free(value_json);
 
-        try writer.writeAll(value_json);
+        try self.buffer.appendSlice(self.allocator, value_json);
         try self.buffer.append(self.allocator, ',');
         return self;
     }
@@ -521,6 +523,7 @@ if (!response.value.isSuccess()) {
 }
 
 // Process successful response...
+
 ```
 
 **Partial Parsing:**
@@ -546,12 +549,12 @@ defer parsed.deinit();
 const json_users = try parseUserArray(json_string);
 defer json_users.deinit();
 
-var active_users = std.ArrayList(User).init(allocator);
-defer active_users.deinit();
+var active_users = std.ArrayList(User).empty;
+defer active_users.deinit(allocator);
 
 for (json_users.value.users) |user| {
     if (user.active) {
-        try active_users.append(user);
+        try active_users.append(allocator, user);
     }
 }
 ```

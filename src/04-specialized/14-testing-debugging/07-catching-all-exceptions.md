@@ -142,7 +142,7 @@ var attempt: usize = 0;
 while (attempt < MAX_RETRIES) : (attempt += 1) {
     operation() catch |err| {
         if (isFatal(err)) return err;
-        std.time.sleep(backoff_ms * (attempt + 1));
+        try io.sleep(.fromNanoseconds(@intCast(backoff_ms * (attempt + 1))), .awake);
         continue;
     };
     break;

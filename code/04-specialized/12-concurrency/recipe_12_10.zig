@@ -1,142 +1,77 @@
 const std = @import("std");
 const testing = std.testing;
-const Thread = std.Thread;
 
 // ANCHOR: wait_group
-const WaitGroup = Thread.WaitGroup;
-
-fn worker(wg: *WaitGroup, id: usize) void {
-    defer wg.finish();
-
-    std.debug.print("Worker {} starting\n", .{id});
-    Thread.sleep(10 * std.time.ns_per_ms);
-    std.debug.print("Worker {} done\n", .{id});
+// A Group owns its tasks. await joins them; cancel also joins on an error path.
+fn worker(io: std.Io, completed: *std.atomic.Value(usize)) std.Io.Cancelable!void {
+    try io.sleep(.fromMilliseconds(1), .awake);
+    _ = completed.fetchAdd(1, .monotonic);
 }
 
 test "wait group basic usage" {
-    var wg: WaitGroup = .{};
-
-    wg.start();
-    wg.start();
-    wg.start();
-
-    const t1 = try Thread.spawn(.{}, worker, .{ &wg, 1 });
-    const t2 = try Thread.spawn(.{}, worker, .{ &wg, 2 });
-    const t3 = try Thread.spawn(.{}, worker, .{ &wg, 3 });
-
-    wg.wait(); // Wait for all to finish
-
-    t1.join();
-    t2.join();
-    t3.join();
+    const io = testing.io;
+    var completed = std.atomic.Value(usize).init(0);
+    var group: std.Io.Group = .init;
+    defer group.cancel(io);
+    for (0..3) |_| try group.concurrent(io, worker, .{ io, &completed });
+    try group.await(io);
+    try testing.expectEqual(3, completed.load(.monotonic));
 }
 // ANCHOR_END: wait_group
 
 // ANCHOR: parallel_tasks
-fn parallelTask(wg: *WaitGroup, id: usize, result: []i32) void {
-    defer wg.finish();
-
+fn parallelTask(id: usize, results: []i32) void {
     var sum: i32 = 0;
-    var i: i32 = 0;
-    while (i < 100) : (i += 1) {
-        sum += i;
-    }
-
-    result[id] = sum;
+    for (0..100) |i| sum += @intCast(i);
+    // Each task writes to its own element. The array outlives the group.
+    results[id] = sum;
 }
 
 test "wait for parallel tasks" {
-    var wg: WaitGroup = .{};
+    const io = testing.io;
     var results: [5]i32 = undefined;
-
-    var threads: [5]Thread = undefined;
-    for (&threads, 0..) |*thread, i| {
-        wg.start();
-        thread.* = try Thread.spawn(.{}, parallelTask, .{ &wg, i, &results });
-    }
-
-    wg.wait();
-
-    for (threads) |thread| {
-        thread.join();
-    }
-
-    // Sum of 0..99 = 4950
-    for (results) |result| {
-        try testing.expectEqual(@as(i32, 4950), result);
-    }
+    var group: std.Io.Group = .init;
+    defer group.cancel(io);
+    for (0..results.len) |i| try group.concurrent(io, parallelTask, .{ i, &results });
+    try group.await(io);
+    for (results) |result| try testing.expectEqual(4950, result);
 }
 // ANCHOR_END: parallel_tasks
 
 // ANCHOR: dynamic_spawning
-fn dynamicWorker(wg: *WaitGroup, counter: *std.atomic.Value(i32)) void {
-    defer wg.finish();
-
-    _ = counter.fetchAdd(@as(i32, 1), .monotonic);
-    Thread.sleep(5 * std.time.ns_per_ms);
+fn dynamicWorker(counter: *std.atomic.Value(i32)) void {
+    _ = counter.fetchAdd(1, .monotonic);
 }
 
 test "dynamic task spawning" {
-    var wg: WaitGroup = .{};
+    const io = testing.io;
     var counter = std.atomic.Value(i32).init(0);
-
-    var threads: [10]Thread = undefined;
-
-    // Dynamically spawn tasks
-    for (&threads) |*thread| {
-        wg.start();
-        thread.* = try Thread.spawn(.{}, dynamicWorker, .{ &wg, &counter });
-    }
-
-    wg.wait(); // Wait for all
-
-    for (threads) |thread| {
-        thread.join();
-    }
-
-    try testing.expectEqual(@as(i32, 10), counter.load(.monotonic));
+    var group: std.Io.Group = .init;
+    defer group.cancel(io);
+    // Submit tasks while discovering work, then await after submission ends.
+    for (0..10) |_| try group.concurrent(io, dynamicWorker, .{&counter});
+    try group.await(io);
+    try testing.expectEqual(10, counter.load(.monotonic));
 }
 // ANCHOR_END: dynamic_spawning
 
 // ANCHOR: nested_wait_groups
-fn outerWorker(wg: *WaitGroup, id: usize) void {
-    defer wg.finish();
-
-    var inner_wg: WaitGroup = .{};
-
-    // Spawn sub-tasks
-    var threads: [3]Thread = undefined;
-    for (&threads, 0..) |*thread, i| {
-        inner_wg.start();
-        thread.* = Thread.spawn(.{}, innerWorker, .{ &inner_wg, id * 10 + i }) catch unreachable;
-    }
-
-    inner_wg.wait();
-
-    for (threads) |thread| {
-        thread.join();
-    }
-}
-
-fn innerWorker(wg: *WaitGroup, id: usize) void {
-    defer wg.finish();
-    std.debug.print("Inner worker {}\n", .{id});
-    Thread.sleep(5 * std.time.ns_per_ms);
+fn outerWorker(io: std.Io, counter: *std.atomic.Value(i32)) std.Io.Cancelable!void {
+    var inner: std.Io.Group = .init;
+    defer inner.cancel(io);
+    // These independent CPU tasks do not require concurrent progress.
+    // async permits the I/O implementation to execute them during await.
+    for (0..3) |_| inner.async(io, dynamicWorker, .{counter});
+    try inner.await(io);
 }
 
 test "nested wait groups" {
-    var wg: WaitGroup = .{};
-
-    var threads: [2]Thread = undefined;
-    for (&threads, 0..) |*thread, i| {
-        wg.start();
-        thread.* = try Thread.spawn(.{}, outerWorker, .{ &wg, i });
-    }
-
-    wg.wait();
-
-    for (threads) |thread| {
-        thread.join();
-    }
+    const io = testing.io;
+    var counter = std.atomic.Value(i32).init(0);
+    var outer: std.Io.Group = .init;
+    defer outer.cancel(io);
+    for (0..2) |_| try outer.concurrent(io, outerWorker, .{ io, &counter });
+    try outer.await(io);
+    try testing.expectEqual(6, counter.load(.monotonic));
 }
 // ANCHOR_END: nested_wait_groups

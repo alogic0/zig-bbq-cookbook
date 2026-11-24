@@ -2,138 +2,109 @@
 
 ## Problem
 
-You need to call C library functions from your Zig code, such as using standard C library functions like `printf`, `sqrt`, or `strlen`.
+You need to translate C headers and call functions such as `printf`, `sqrt`, or `strlen` from Zig 0.17.
 
 ## Solution
 
-Zig provides `@cImport` to import C headers directly. This builtin function translates C declarations into Zig code at compile time, allowing you to call C functions naturally.
-
-Here's how to import C headers:
+Translate the headers in `build.zig` with `b.addTranslateC`, then expose the translated declarations as a module. The recipe imports that module by name:
 
 ```zig
 {{#include ../../../code/04-specialized/15-c-interoperability/recipe_15_1.zig:basic_cimport}}
 ```
 
-Once imported, you can call C functions directly:
+For a standalone project containing `main.zig`, use this build file:
+
+```zig
+const std = @import("std");
+
+pub fn build(b: *std.Build) void {
+    const target = b.standardTargetOptions(.{});
+    const optimize = b.standardOptimizeOption(.{});
+    const headers = b.addWriteFiles();
+    const translated = b.addTranslateC(.{
+        .root_source_file = headers.add("bindings.h", "#include <stdio.h>\n#include <stdlib.h>\n#include <string.h>\n#include <math.h>\n"),
+        .target = target,
+        .optimize = optimize,
+    });
+    const module = b.createModule(.{
+        .root_source_file = b.path("main.zig"),
+        .target = target,
+        .optimize = optimize,
+        .link_libc = true,
+    });
+    module.addImport("c", translated.createModule());
+    const tests = b.addTest(.{ .root_module = module });
+    b.step("test", "Run C interoperability tests").dependOn(&b.addRunArtifact(tests).step);
+}
+```
+
+The cookbook's root build already translates the complete set of headers needed by this chapter. Run a recipe from the repository root:
+
+```bash
+zig build test -Drecipe=recipe_15_1.zig
+```
+
+## Discussion
+
+### Calling C Functions
 
 ```zig
 {{#include ../../../code/04-specialized/15-c-interoperability/recipe_15_1.zig:calling_printf}}
 ```
 
-## Discussion
-
-### Basic C Import
-
-The `@cImport` function takes a compile-time expression that can include multiple `@cInclude` directives. Each directive imports a C header file, making its functions, types, and constants available to your Zig code.
-
-When you compile code that uses `@cImport`, you need to link with the C library using the `-lc` flag:
-
-```bash
-zig test recipe_15_1.zig -lc
-```
-
-### Using C Math Functions
-
-C standard library functions work seamlessly:
-
 ```zig
 {{#include ../../../code/04-specialized/15-c-interoperability/recipe_15_1.zig:calling_math}}
 ```
 
-### C Type Primitives
+Header translation supplies declarations; linking supplies implementations. Set `.link_libc = true` for libc calls, and use `module.linkSystemLibrary("name", .{})` for additional libraries. A direct `zig test file.zig -lc` does not provide the named `c` module used by these recipes.
 
-Zig provides C-compatible types that guarantee the correct ABI:
+### C Types and Strings
 
 ```zig
 {{#include ../../../code/04-specialized/15-c-interoperability/recipe_15_1.zig:c_types}}
 ```
 
-Available C types include:
-- `c_char`, `c_short`, `c_int`, `c_long`, `c_longlong`
-- `c_ushort`, `c_uint`, `c_ulong`, `c_ulonglong`
-- `c_longdouble`
-
-For C's `void*`, use `?*anyopaque` in Zig.
-
-### Working with C Strings
-
-C functions that take strings work with Zig's string pointers:
+Use types such as `c_int`, `c_uint`, `c_long`, and `c_longdouble` where the C ABI requires them. A C `void *` commonly appears as `?*anyopaque`; translated `[*c]T` pointers can also be null and require explicit checks before dereferencing.
 
 ```zig
 {{#include ../../../code/04-specialized/15-c-interoperability/recipe_15_1.zig:strlen_example}}
 ```
 
-### Using Preprocessor Defines
+C strings need a terminating zero. Zig string literals have one; arbitrary slices may need an owned sentinel-terminated copy.
 
-You can set C preprocessor macros using `@cDefine`:
+### Preprocessor Definitions and Platform Headers
+
+Put `#define` directives before the relevant includes in the input header, or use the translate step's macro options. The cookbook header defines feature-test macros and uses `#ifdef _WIN32` to select platform headers. It is translated for the module's target, so its C type sizes match that target.
 
 ```zig
 {{#include ../../../code/04-specialized/15-c-interoperability/recipe_15_1.zig:cdefine_example}}
 ```
 
-### Conditional Imports
-
-Import different headers based on compile-time conditions:
-
 ```zig
 {{#include ../../../code/04-specialized/15-c-interoperability/recipe_15_1.zig:conditional_import}}
 ```
 
-This is useful for cross-platform code where different operating systems require different headers.
+Related headers can share one translated module. Zig modules then import the same declarations instead of translating a new copy for each source file.
 
-### Accessing C Constants
-
-C preprocessor constants and definitions are available:
+### Constants, Buffers, and Errors
 
 ```zig
 {{#include ../../../code/04-specialized/15-c-interoperability/recipe_15_1.zig:c_constants}}
 ```
 
-### Working with C Buffers
-
-You can pass Zig buffers to C functions that write data:
-
 ```zig
 {{#include ../../../code/04-specialized/15-c-interoperability/recipe_15_1.zig:allocator_with_c}}
 ```
 
-Note that variadic C functions require explicit type casts for literals.
-
-### Multiple Related Headers
-
-Import multiple headers in a single `@cImport` block:
-
-```zig
-{{#include ../../../code/04-specialized/15-c-interoperability/recipe_15_1.zig:multiple_headers}}
-```
-
-### Error Handling
-
-C functions often use return codes or NULL pointers to indicate errors. Handle these explicitly in Zig:
+Check C return codes and null pointers explicitly. Cast variadic arguments to their promoted C types, such as `c_int` or `f64`.
 
 ```zig
 {{#include ../../../code/04-specialized/15-c-interoperability/recipe_15_1.zig:error_handling}}
 ```
 
-### Void Pointers
+### Inspecting Bindings
 
-C's `void*` maps to `?*anyopaque` in Zig:
-
-```zig
-{{#include ../../../code/04-specialized/15-c-interoperability/recipe_15_1.zig:c_void_pointer}}
-```
-
-### Important Considerations
-
-1. **Linking**: Always use `-lc` when compiling code that uses C library functions
-2. **Type Safety**: Use C type primitives (`c_int`, `c_long`, etc.) for ABI compatibility
-3. **Variadic Functions**: Cast integer and float literals explicitly when calling variadic C functions
-4. **Null Safety**: C pointers are nullable; handle NULL cases explicitly
-5. **Translation Caching**: Zig caches C translations for faster subsequent builds
-
-### Alternative: zig translate-c
-
-For more control, you can use the `zig translate-c` CLI tool to generate Zig bindings from C headers, then edit the generated code manually.
+`zig translate-c header.h` can print translated declarations for inspection. The build step is preferable when generated bindings must track the target, include paths, macros, and input-header changes automatically.
 
 ## See Also
 

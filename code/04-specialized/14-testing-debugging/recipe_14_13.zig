@@ -2,13 +2,13 @@ const std = @import("std");
 const testing = std.testing;
 
 // ANCHOR: basic_timing
-fn measureFunction() !void {
-    const start = std.time.nanoTimestamp();
+fn measureFunction(io: std.Io) !void {
+    const start = std.Io.Clock.awake.now(io).toNanoseconds();
 
     // Simulate work
-    std.Thread.sleep(1 * std.time.ns_per_ms);
+    io.sleep(.fromNanoseconds(@intCast(1 * std.time.ns_per_ms)), .awake) catch {};
 
-    const end = std.time.nanoTimestamp();
+    const end = std.Io.Clock.awake.now(io).toNanoseconds();
     const elapsed = end - start;
 
     std.debug.print("Function took {d} nanoseconds ({d:.2} ms)\n", .{
@@ -18,7 +18,8 @@ fn measureFunction() !void {
 }
 
 test "basic timing measurement" {
-    try measureFunction();
+    const io = std.testing.io;
+    try measureFunction(io);
 }
 // ANCHOR_END: basic_timing
 
@@ -27,15 +28,15 @@ const Timer = struct {
     start_time: i128,
     name: []const u8,
 
-    fn start(name: []const u8) Timer {
+    fn start(io: std.Io, name: []const u8) Timer {
         return .{
-            .start_time = std.time.nanoTimestamp(),
+            .start_time = std.Io.Clock.awake.now(io).toNanoseconds(),
             .name = name,
         };
     }
 
-    fn stop(self: *const Timer) i128 {
-        const elapsed = std.time.nanoTimestamp() - self.start_time;
+    fn stop(self: *const Timer, io: std.Io) i128 {
+        const elapsed = std.Io.Clock.awake.now(io).toNanoseconds() - self.start_time;
         std.debug.print("[{s}] Elapsed: {d} ns ({d:.2} ms)\n", .{
             self.name,
             elapsed,
@@ -44,18 +45,19 @@ const Timer = struct {
         return elapsed;
     }
 
-    fn lap(self: *Timer, label: []const u8) i128 {
-        const elapsed = std.time.nanoTimestamp() - self.start_time;
+    fn lap(self: *Timer, io: std.Io, label: []const u8) i128 {
+        const elapsed = std.Io.Clock.awake.now(io).toNanoseconds() - self.start_time;
         std.debug.print("[{s}] {s}: {d} ns\n", .{ self.name, label, elapsed });
-        self.start_time = std.time.nanoTimestamp(); // Reset for next lap
+        self.start_time = std.Io.Clock.awake.now(io).toNanoseconds(); // Reset for next lap
         return elapsed;
     }
 };
 
 test "timer utility" {
-    var timer = Timer.start("MyOperation");
-    std.Thread.sleep(2 * std.time.ns_per_ms);
-    _ = timer.stop();
+    const io = std.testing.io;
+    var timer = Timer.start(io, "MyOperation");
+    io.sleep(.fromNanoseconds(@intCast(2 * std.time.ns_per_ms)), .awake) catch {};
+    _ = timer.stop(io);
 }
 // ANCHOR_END: timer_utility
 
@@ -72,14 +74,14 @@ fn algorithmB(n: usize) usize {
     return (n * (n - 1)) / 2;
 }
 
-fn benchmarkAlgorithms(n: usize) !void {
-    const start_a = std.time.nanoTimestamp();
+fn benchmarkAlgorithms(io: std.Io, n: usize) !void {
+    const start_a = std.Io.Clock.awake.now(io).toNanoseconds();
     const result_a = algorithmA(n);
-    const time_a = std.time.nanoTimestamp() - start_a;
+    const time_a = std.Io.Clock.awake.now(io).toNanoseconds() - start_a;
 
-    const start_b = std.time.nanoTimestamp();
+    const start_b = std.Io.Clock.awake.now(io).toNanoseconds();
     const result_b = algorithmB(n);
-    const time_b = std.time.nanoTimestamp() - start_b;
+    const time_b = std.Io.Clock.awake.now(io).toNanoseconds() - start_b;
 
     std.debug.print("Algorithm A: {d} ns, result: {d}\n", .{ time_a, result_a });
     std.debug.print("Algorithm B: {d} ns, result: {d}\n", .{ time_b, result_b });
@@ -87,29 +89,31 @@ fn benchmarkAlgorithms(n: usize) !void {
 }
 
 test "benchmark algorithm comparison" {
-    try benchmarkAlgorithms(100000);
+    const io = std.testing.io;
+    try benchmarkAlgorithms(io, 100000);
 }
 // ANCHOR_END: benchmark_comparison
 
 // ANCHOR: profiling_sections
-fn complexOperation() !void {
-    var timer = Timer.start("ComplexOp");
+fn complexOperation(io: std.Io) !void {
+    var timer = Timer.start(io, "ComplexOp");
 
     // Section 1
-    std.Thread.sleep(1 * std.time.ns_per_ms);
-    _ = timer.lap("Section 1: Setup");
+    io.sleep(.fromNanoseconds(@intCast(1 * std.time.ns_per_ms)), .awake) catch {};
+    _ = timer.lap(io, "Section 1: Setup");
 
     // Section 2
-    std.Thread.sleep(3 * std.time.ns_per_ms);
-    _ = timer.lap("Section 2: Processing");
+    io.sleep(.fromNanoseconds(@intCast(3 * std.time.ns_per_ms)), .awake) catch {};
+    _ = timer.lap(io, "Section 2: Processing");
 
     // Section 3
-    std.Thread.sleep(1 * std.time.ns_per_ms);
-    _ = timer.lap("Section 3: Cleanup");
+    io.sleep(.fromNanoseconds(@intCast(1 * std.time.ns_per_ms)), .awake) catch {};
+    _ = timer.lap(io, "Section 3: Cleanup");
 }
 
 test "profile code sections" {
-    try complexOperation();
+    const io = std.testing.io;
+    try complexOperation(io);
 }
 // ANCHOR_END: profiling_sections
 
@@ -167,15 +171,15 @@ test "memory profiling" {
 // ANCHOR_END: memory_profiling
 
 // ANCHOR: iteration_benchmark
-fn benchmarkIterations(iterations: usize) !void {
+fn benchmarkIterations(io: std.Io, iterations: usize) !void {
     var sum: usize = 0;
-    const start = std.time.nanoTimestamp();
+    const start = std.Io.Clock.awake.now(io).toNanoseconds();
 
     for (0..iterations) |i| {
         sum +%= i;
     }
 
-    const elapsed = std.time.nanoTimestamp() - start;
+    const elapsed = std.Io.Clock.awake.now(io).toNanoseconds() - start;
     const per_iter = @as(f64, @floatFromInt(elapsed)) / @as(f64, @floatFromInt(iterations));
 
     std.debug.print("Iterations: {d}\n", .{iterations});
@@ -187,23 +191,24 @@ fn benchmarkIterations(iterations: usize) !void {
 }
 
 test "benchmark iterations" {
-    try benchmarkIterations(1_000_000);
+    const io = std.testing.io;
+    try benchmarkIterations(io, 1_000_000);
 }
 // ANCHOR_END: iteration_benchmark
 
 // ANCHOR: warmup_benchmark
-fn runBenchmarkWithWarmup(comptime func: fn () usize, warmup_runs: usize, measured_runs: usize) !void {
+fn runBenchmarkWithWarmup(io: std.Io, comptime func: fn () usize, warmup_runs: usize, measured_runs: usize) !void {
     // Warmup phase
     for (0..warmup_runs) |_| {
         _ = func();
     }
 
     // Measurement phase
-    const start = std.time.nanoTimestamp();
+    const start = std.Io.Clock.awake.now(io).toNanoseconds();
     for (0..measured_runs) |_| {
         _ = func();
     }
-    const elapsed = std.time.nanoTimestamp() - start;
+    const elapsed = std.Io.Clock.awake.now(io).toNanoseconds() - start;
 
     const avg = @as(f64, @floatFromInt(elapsed)) / @as(f64, @floatFromInt(measured_runs));
     std.debug.print("Average per run: {d:.2} ns ({d} runs after {d} warmup)\n", .{
@@ -222,7 +227,8 @@ fn benchmarkedFunction() usize {
 }
 
 test "benchmark with warmup" {
-    try runBenchmarkWithWarmup(benchmarkedFunction, 100, 1000);
+    const io = std.testing.io;
+    try runBenchmarkWithWarmup(io, benchmarkedFunction, 100, 1000);
 }
 // ANCHOR_END: warmup_benchmark
 
@@ -269,14 +275,15 @@ const BenchmarkStats = struct {
 };
 
 test "statistical benchmarking" {
+    const io = std.testing.io;
     const runs = 10;
     var stats = try BenchmarkStats.init(testing.allocator, runs);
     defer stats.deinit();
 
     for (0..runs) |i| {
-        const start = std.time.nanoTimestamp();
+        const start = std.Io.Clock.awake.now(io).toNanoseconds();
         _ = benchmarkedFunction();
-        const elapsed = std.time.nanoTimestamp() - start;
+        const elapsed = std.Io.Clock.awake.now(io).toNanoseconds() - start;
         stats.addSample(i, elapsed);
     }
 
@@ -358,9 +365,9 @@ test "allocation tracking" {
 // ANCHOR_END: allocation_tracking
 
 // ANCHOR: throughput_measurement
-fn measureThroughput(data_size: usize, iterations: usize) !void {
+fn measureThroughput(io: std.Io, data_size: usize, iterations: usize) !void {
     var sum: usize = 0;
-    const start = std.time.nanoTimestamp();
+    const start = std.Io.Clock.awake.now(io).toNanoseconds();
 
     for (0..iterations) |_| {
         for (0..data_size) |i| {
@@ -368,16 +375,17 @@ fn measureThroughput(data_size: usize, iterations: usize) !void {
         }
     }
 
-    const elapsed = std.time.nanoTimestamp() - start;
+    const elapsed = std.Io.Clock.awake.now(io).toNanoseconds() - start;
     const total_bytes = data_size * iterations * @sizeOf(usize);
     const throughput_mbps = @as(f64, @floatFromInt(total_bytes)) /
-                            @as(f64, @floatFromInt(elapsed)) * 1000.0;
+        @as(f64, @floatFromInt(elapsed)) * 1000.0;
 
     std.debug.print("Throughput: {d:.2} MB/s\n", .{throughput_mbps});
     std.debug.print("Total data: {d} bytes in {d} ns\n", .{ total_bytes, elapsed });
 }
 
 test "throughput measurement" {
-    try measureThroughput(10000, 100);
+    const io = std.testing.io;
+    try measureThroughput(io, 10000, 100);
 }
 // ANCHOR_END: throughput_measurement

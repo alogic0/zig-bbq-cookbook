@@ -1,10 +1,7 @@
 const std = @import("std");
 const testing = std.testing;
 
-const c = @cImport({
-    @cInclude("string.h");
-    @cInclude("stdlib.h");
-});
+const c = @import("c");
 
 // ANCHOR: sentinel_pointer
 // Using sentinel-terminated pointers for C strings
@@ -69,7 +66,7 @@ pub const StringConv = struct {
     }
 
     pub fn toC(allocator: std.mem.Allocator, str: []const u8) ![*:0]u8 {
-        return try allocator.dupeZ(u8, str);
+        return try allocator.dupeSentinel(u8, str, 0);
     }
 
     pub fn freeC(allocator: std.mem.Allocator, str: [*:0]u8) void {
@@ -238,7 +235,7 @@ test "string manipulation" {
 pub fn formatCString(allocator: std.mem.Allocator, comptime fmt: []const u8, args: anytype) ![*:0]u8 {
     const result = try std.fmt.allocPrint(allocator, fmt, args);
     defer allocator.free(result);
-    return try allocator.dupeZ(u8, result);
+    return try allocator.dupeSentinel(u8, result, 0);
 }
 
 test "formatting C strings" {

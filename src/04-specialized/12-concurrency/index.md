@@ -7,10 +7,10 @@ Master concurrent programming in Zig.
 - Starting and stopping threads (`std.Thread.spawn`)
 - Thread state determination
 - Inter-thread communication (thread-safe queues with Mutex)
-- Locking critical sections (`std.Thread.Mutex`)
+- Locking critical sections (`std.Io.Mutex`)
 - Deadlock avoidance
 - Thread-specific state (thread-local variables)
-- Thread pools (`std.Thread.Pool`)
+- Thread pools (`std.Io.Group`)
 - Simple parallel programming
 - GIL considerations (not applicable to Zig - explained why!)
 - Actor task definition

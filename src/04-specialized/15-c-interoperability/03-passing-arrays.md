@@ -19,7 +19,7 @@ Use many-item pointers (`[*]T`) combined with a length parameter to pass arrays 
 Zig has several pointer types for C interop:
 
 - `[*]T` - Many-item pointer (preferred for C arrays)
-- `[*c]T` - C pointer (auto-generated from `@cImport`, allows NULL)
+- `[*c]T` - C pointer (auto-generated from `b.addTranslateC`, allows NULL)
 - `*T` - Single-item pointer
 - `[*:0]T` - Sentinel-terminated pointer (for C strings)
 

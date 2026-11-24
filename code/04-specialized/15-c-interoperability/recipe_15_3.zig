@@ -60,9 +60,7 @@ test "returning array to C" {
 
 // ANCHOR: c_pointer_conversion
 // Using C pointers ([*c]T) for maximum compatibility
-const c = @cImport({
-    @cInclude("stdlib.h");
-});
+const c = @import("c");
 
 export fn process_c_array(arr: [*c]c_int, len: usize) c_int {
     if (arr == null) return -1;

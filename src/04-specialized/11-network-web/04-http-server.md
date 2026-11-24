@@ -34,8 +34,8 @@ Standard HTTP status codes with descriptions:
 Status code examples:
 
 ```zig
-try testing.expectEqual(@as(u16, 200), @intFromEnum(HttpStatus.ok));
-try testing.expectEqual(@as(u16, 404), @intFromEnum(HttpStatus.not_found));
+try testing.expectEqual(@as(u16, 200), @backingInt(HttpStatus.ok));
+try testing.expectEqual(@as(u16, 404), @backingInt(HttpStatus.not_found));
 try testing.expectEqualStrings("OK", HttpStatus.ok.toText());
 ```
 
@@ -98,6 +98,25 @@ pub const HttpRequest = struct {
     body: []const u8,
     allocator: std.mem.Allocator,
 
+    pub fn init(allocator: std.mem.Allocator) HttpRequest {
+        return .{
+            .method = .GET,
+            .path = "/",
+            .headers = std.StringHashMap([]const u8).init(allocator),
+            .body = "",
+            .allocator = allocator,
+        };
+    }
+
+    pub fn deinit(self: *HttpRequest) void {
+        var it = self.headers.iterator();
+        while (it.next()) |entry| {
+            self.allocator.free(entry.key_ptr.*);
+            self.allocator.free(entry.value_ptr.*);
+        }
+        self.headers.deinit();
+    }
+
     pub fn parse(allocator: std.mem.Allocator, raw: []const u8) !HttpRequest {
         var request = HttpRequest.init(allocator);
         errdefer request.deinit();
@@ -127,17 +146,62 @@ pub const HttpRequest = struct {
                 const name = std.mem.trim(u8, trimmed[0..colon_idx], &std.ascii.whitespace);
                 const value = std.mem.trim(u8, trimmed[colon_idx + 1 ..], &std.ascii.whitespace);
 
-                const owned_name = try allocator.dupe(u8, name);
-                errdefer allocator.free(owned_name);
+                // Memory Allocation Tradeoff
+                //
+                // This implementation uses allocator.dupe() to own all strings, which:
+                // - Pros: Simple lifetime management, data outlives request buffer
+                // - Cons: Allocates memory for every header (slower for high-traffic servers)
+                //
+                // Production alternative: Use slices of the original buffer
+                // - Store []const u8 slices pointing into 'raw' parameter
+                // - Requires 'raw' buffer to outlive HttpRequest
+                // - Zero allocations, approximately 10x faster parsing
+                // - Used by std.http.Server and production frameworks
+                //
+                // For this educational recipe, we prioritize clarity over performance.
+
+                // HashMap Memory Leak Prevention
+                //
+                // INCORRECT pattern (causes memory leak with duplicate keys):
+                //   const owned_key = try allocator.dupe(u8, name);
+                //   const owned_value = try allocator.dupe(u8, value);
+                //   try map.put(owned_key, owned_value);  // LEAKS old key/value if duplicate!
+                //
+                // CORRECT pattern using getOrPut():
+                // 1. Allocate value first (always needed)
+                // 2. Check if key exists with getOrPut()
+                // 3. If existing: free old value, reuse existing key
+                // 4. If new: allocate key, assign both key and value
+                //
+                // This prevents leaks when HTTP requests contain duplicate headers
+                // (common with Set-Cookie, Cache-Control, etc.)
+
                 const owned_value = try allocator.dupe(u8, value);
                 errdefer allocator.free(owned_value);
 
-                try request.headers.put(owned_name, owned_value);
+                const gop = try request.headers.getOrPut(name);
+                if (gop.found_existing) {
+                    // Duplicate header: free old value, reuse existing key
+                    allocator.free(gop.value_ptr.*);
+                    gop.value_ptr.* = owned_value;
+                } else {
+                    // New header: allocate key and store both
+                    const owned_name = try allocator.dupe(u8, name);
+                    gop.key_ptr.* = owned_name;
+                    gop.value_ptr.* = owned_value;
+                }
             }
         }
 
-        // Remaining is body
-        // (Real implementation would use Content-Length header)
+        // Remaining is body (simplified - real parsing would use Content-Length)
+        var body_parts: std.ArrayList(u8) = .empty;
+        defer body_parts.deinit(allocator);
+
+        while (lines.next()) |line| {
+            try body_parts.appendSlice(allocator, line);
+        }
+
+        request.body = std.mem.trim(u8, body_parts.items, &std.ascii.whitespace);
 
         return request;
     }
@@ -191,16 +255,27 @@ pub const HttpResponse = struct {
         };
     }
 
+    pub fn deinit(self: *HttpResponse) void {
+        var it = self.headers.iterator();
+        while (it.next()) |entry| {
+            self.allocator.free(entry.key_ptr.*);
+            self.allocator.free(entry.value_ptr.*);
+        }
+        self.headers.deinit();
+    }
+
     pub fn setHeader(self: *HttpResponse, name: []const u8, value: []const u8) !void {
         const owned_value = try self.allocator.dupe(u8, value);
         errdefer self.allocator.free(owned_value);
 
-        // Use getOrPut to avoid leaking keys when updating
+        // Check if header already exists
         const gop = try self.headers.getOrPut(name);
         if (gop.found_existing) {
+            // Free old value and replace
             self.allocator.free(gop.value_ptr.*);
             gop.value_ptr.* = owned_value;
         } else {
+            // New header - allocate key
             const owned_name = try self.allocator.dupe(u8, name);
             gop.key_ptr.* = owned_name;
             gop.value_ptr.* = owned_value;
@@ -212,14 +287,14 @@ pub const HttpResponse = struct {
     }
 
     pub fn build(self: HttpResponse, allocator: std.mem.Allocator) ![]u8 {
-        var result = std.ArrayList(u8){};
-        errdefer result.deinit(allocator);
+        var result = std.Io.Writer.Allocating.init(allocator);
+        errdefer result.deinit();
 
-        const writer = result.writer(allocator);
+        const writer = &result.writer;
 
         // Status line
         try writer.print("HTTP/1.1 {d} {s}\r\n", .{
-            @intFromEnum(self.status),
+            @backingInt(self.status),
             self.status.toText(),
         });
 
@@ -229,13 +304,13 @@ pub const HttpResponse = struct {
             try writer.print("{s}: {s}\r\n", .{ entry.key_ptr.*, entry.value_ptr.* });
         }
 
-        // Empty line separates headers from body
+        // Empty line
         try writer.writeAll("\r\n");
 
         // Body
         try writer.writeAll(self.body);
 
-        return result.toOwnedSlice(allocator);
+        return result.toOwnedSlice();
     }
 };
 ```
@@ -281,7 +356,7 @@ pub const Router = struct {
 
     pub fn init(allocator: std.mem.Allocator) Router {
         return .{
-            .routes = std.ArrayList(Route){},
+            .routes = .empty,
             .allocator = allocator,
         };
     }
@@ -354,9 +429,13 @@ pub const MiddlewareChain = struct {
 
     pub fn init(allocator: std.mem.Allocator) MiddlewareChain {
         return .{
-            .middlewares = std.ArrayList(Middleware){},
+            .middlewares = .empty,
             .allocator = allocator,
         };
+    }
+
+    pub fn deinit(self: *MiddlewareChain) void {
+        self.middlewares.deinit(self.allocator);
     }
 
     pub fn use(self: *MiddlewareChain, middleware: Middleware) !void {
@@ -366,18 +445,15 @@ pub const MiddlewareChain = struct {
 
 // Example: Logging middleware
 fn loggingMiddleware(request: *HttpRequest, next: Handler) !HttpResponse {
-    // Log request
-    std.debug.print("Request: {s} {s}\n", .{
-        request.method.toString(),
-        request.path,
-    });
+    // Log request (in real code, use std.log)
+    _ = next;
 
     // Call next handler
-    var response = try next(request, request.allocator);
+    // return try next(request);
 
-    // Log response
-    std.debug.print("Response: {d}\n", .{@intFromEnum(response.status)});
-
+    // For testing, return a mock response
+    var response = HttpResponse.init(request.allocator, .ok);
+    response.setBody("Logged");
     return response;
 }
 ```
@@ -413,7 +489,10 @@ pub const ContentType = enum {
             .text_html => "text/html",
             .text_plain => "text/plain",
             .application_json => "application/json",
-            // ...
+            .application_xml => "application/xml",
+            .image_png => "image/png",
+            .image_jpeg => "image/jpeg",
+            .application_octet_stream => "application/octet-stream",
         };
     }
 };
@@ -443,6 +522,8 @@ pub const StaticFileHandler = struct {
         _ = self;
 
         // In real implementation: read file from root_dir + path
+        // For demo, return mock response
+
         var response = HttpResponse.init(allocator, .ok);
 
         // Detect content type from extension
@@ -450,7 +531,7 @@ pub const StaticFileHandler = struct {
         const content_type = ContentType.fromExtension(ext);
         try response.setHeader("Content-Type", content_type.toString());
 
-        response.setBody("File content here");
+        response.setBody("Mock file content");
 
         return response;
     }
@@ -477,6 +558,22 @@ Parse URL query strings:
 pub const QueryParams = struct {
     params: std.StringHashMap([]const u8),
     allocator: std.mem.Allocator,
+
+    pub fn init(allocator: std.mem.Allocator) QueryParams {
+        return .{
+            .params = std.StringHashMap([]const u8).init(allocator),
+            .allocator = allocator,
+        };
+    }
+
+    pub fn deinit(self: *QueryParams) void {
+        var it = self.params.iterator();
+        while (it.next()) |entry| {
+            self.allocator.free(entry.key_ptr.*);
+            self.allocator.free(entry.value_ptr.*);
+        }
+        self.params.deinit();
+    }
 
     pub fn parse(allocator: std.mem.Allocator, query_string: []const u8) !QueryParams {
         var result = QueryParams.init(allocator);
@@ -606,6 +703,7 @@ const raw_response = try response.build(allocator);
 defer allocator.free(raw_response);
 
 // Send raw_response over network...
+
 ```
 
 **Error Handling:**
@@ -662,7 +760,7 @@ fn apiHandler(request: *const HttpRequest, allocator: Allocator) !HttpResponse {
 
 For real HTTP servers, you need:
 
-1. **Actual Networking**: Use `std.net` or `std.http.Server`
+1. **Actual Networking**: Use `std.Io.net` or `std.http.Server`
 2. **Request Size Limits**: Prevent memory exhaustion
 3. **Path Traversal Protection**: Validate file paths for static serving
 4. **Header Injection Prevention**: Validate header values don't contain `\r\n`

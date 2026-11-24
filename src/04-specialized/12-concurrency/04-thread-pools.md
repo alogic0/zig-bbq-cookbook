@@ -47,10 +47,7 @@ fn parallelCompute(allocator: std.mem.Allocator, data: []const i32, results: []i
         if (start >= data.len) break;
         const end = @min(start + chunk_size, data.len);
 
-        threads[i] = try Thread.spawn(.{}, computeChunk, .{
-            data[start..end],
-            results[start..end],
-        });
+        threads[i] = try Thread.spawn(.{}, computeChunk, .{ data[start..end], results[start..end] });
         spawned += 1;
     }
 
@@ -78,6 +75,8 @@ Aggregate results from multiple workers:
 
 ```zig
 fn parallelSum(allocator: std.mem.Allocator, data: []const i32) !i32 {
+    if (data.len == 0) return 0;
+
     const num_workers = @min(try Thread.getCpuCount(), data.len);
     const chunk_size = (data.len + num_workers - 1) / num_workers;
 
@@ -89,26 +88,20 @@ fn parallelSum(allocator: std.mem.Allocator, data: []const i32) !i32 {
 
     @memset(partial_sums, 0);
 
-    // Spawn workers
     var spawned: usize = 0;
     for (0..num_workers) |i| {
         const start = i * chunk_size;
         if (start >= data.len) break;
         const end = @min(start + chunk_size, data.len);
 
-        threads[i] = try Thread.spawn(.{}, sumChunk, .{
-            data[start..end],
-            &partial_sums[i],
-        });
+        threads[i] = try Thread.spawn(.{}, sumChunk, .{ data[start..end], &partial_sums[i] });
         spawned += 1;
     }
 
-    // Wait for workers
     for (threads[0..spawned]) |thread| {
         thread.join();
     }
 
-    // Combine results
     var total: i32 = 0;
     for (partial_sums[0..spawned]) |sum| {
         total += sum;
@@ -125,26 +118,38 @@ For dynamic task distribution, use a thread-safe queue:
 ```zig
 const WorkQueue = struct {
     items: std.ArrayList(i32),
-    mutex: Thread.Mutex,
+    mutex: std.Io.Mutex,
     allocator: std.mem.Allocator,
 
-    fn push(self: *WorkQueue, item: i32) !void {
-        self.mutex.lock();
-        defer self.mutex.unlock();
+    fn init(allocator: std.mem.Allocator) WorkQueue {
+        return .{
+            .items = std.ArrayList(i32).empty,
+            .mutex = .init,
+            .allocator = allocator,
+        };
+    }
+
+    fn deinit(self: *WorkQueue) void {
+        self.items.deinit(self.allocator);
+    }
+
+    fn push(self: *WorkQueue, io: std.Io, item: i32) !void {
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
         try self.items.append(self.allocator, item);
     }
 
-    fn pop(self: *WorkQueue) ?i32 {
-        self.mutex.lock();
-        defer self.mutex.unlock();
+    fn pop(self: *WorkQueue, io: std.Io) ?i32 {
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
         if (self.items.items.len == 0) return null;
         return self.items.pop();
     }
 };
 
-fn queueWorker(queue: *WorkQueue, result: *std.atomic.Value(i32)) void {
-    while (queue.pop()) |item| {
-        _ = result.fetchAdd(item, .monotonic);
+fn queueWorker(io: std.Io, queue: *WorkQueue, result: *std.atomic.Value(i32)) void {
+    while (queue.pop(io)) |item| {
+        _ = result.fetchAdd(@as(i32, item), .monotonic);
     }
 }
 ```

@@ -65,7 +65,7 @@ pub const Cookie = struct {
     }
 
     pub fn toSetCookieHeader(self: *const Cookie) ![]const u8 {
-        var buffer = std.ArrayList(u8){};
+        var buffer = std.ArrayList(u8).empty;
         defer buffer.deinit(self.allocator);
 
         // Name=Value
@@ -228,8 +228,8 @@ pub const Session = struct {
     last_accessed: i64,
     allocator: std.mem.Allocator,
 
-    pub fn init(allocator: std.mem.Allocator, id: []const u8) !Session {
-        const now = std.time.timestamp();
+    pub fn init(io: std.Io, allocator: std.mem.Allocator, id: []const u8) !Session {
+        const now = std.Io.Clock.real.now(io).toSeconds();
         return .{
             .id = try allocator.dupe(u8, id),
             .data = SessionData.init(allocator),
@@ -244,12 +244,12 @@ pub const Session = struct {
         self.data.deinit();
     }
 
-    pub fn touch(self: *Session) void {
-        self.last_accessed = std.time.timestamp();
+    pub fn touch(self: *Session, io: std.Io) void {
+        self.last_accessed = std.Io.Clock.real.now(io).toSeconds();
     }
 
-    pub fn isExpired(self: *const Session, timeout_seconds: i64) bool {
-        const now = std.time.timestamp();
+    pub fn isExpired(self: *const Session, io: std.Io, timeout_seconds: i64) bool {
+        const now = std.Io.Clock.real.now(io).toSeconds();
         return (now - self.last_accessed) >= timeout_seconds;
     }
 };
@@ -279,10 +279,10 @@ pub const SessionStore = struct {
         self.sessions.deinit();
     }
 
-    pub fn create(self: *SessionStore) ![]const u8 {
+    pub fn create(self: *SessionStore, io: std.Io) ![]const u8 {
         // Generate cryptographically secure session ID
         var random_bytes: [16]u8 = undefined;
-        std.crypto.random.bytes(&random_bytes);
+        try io.randomSecure(&random_bytes);
 
         // Encode as hex string (32 chars)
         var id_buf: [32]u8 = undefined;
@@ -292,18 +292,18 @@ pub const SessionStore = struct {
         const owned_id = try self.allocator.dupe(u8, &id_buf);
         errdefer self.allocator.free(owned_id);
 
-        const session = try Session.init(self.allocator, owned_id);
+        const session = try Session.init(io, self.allocator, owned_id);
         try self.sessions.put(owned_id, session);
 
         return owned_id;
     }
 
-    pub fn get(self: *SessionStore, session_id: []const u8) ?*Session {
+    pub fn get(self: *SessionStore, io: std.Io, session_id: []const u8) ?*Session {
         if (self.sessions.getPtr(session_id)) |session| {
-            if (session.isExpired(self.default_timeout)) {
+            if (session.isExpired(io, self.default_timeout)) {
                 return null;
             }
-            session.touch();
+            session.touch(io);
             return session;
         }
         return null;
@@ -318,13 +318,13 @@ pub const SessionStore = struct {
         }
     }
 
-    pub fn cleanup(self: *SessionStore) !void {
-        var to_remove = std.ArrayList([]const u8){};
+    pub fn cleanup(self: *SessionStore, io: std.Io) !void {
+        var to_remove = std.ArrayList([]const u8).empty;
         defer to_remove.deinit(self.allocator);
 
         var it = self.sessions.iterator();
         while (it.next()) |entry| {
-            if (entry.value_ptr.isExpired(self.default_timeout)) {
+            if (entry.value_ptr.isExpired(io, self.default_timeout)) {
                 try to_remove.append(self.allocator, entry.key_ptr.*);
             }
         }
@@ -494,7 +494,8 @@ test "remove session data" {
 
 // ANCHOR: test_session_creation
 test "create session" {
-    var session = try Session.init(testing.allocator, "session_123");
+    const io = std.testing.io;
+    var session = try Session.init(io, testing.allocator, "session_123");
     defer session.deinit();
 
     try testing.expectEqualStrings("session_123", session.id);
@@ -505,11 +506,12 @@ test "create session" {
 
 // ANCHOR: test_session_touch
 test "session touch updates last accessed" {
-    var session = try Session.init(testing.allocator, "session_123");
+    const io = std.testing.io;
+    var session = try Session.init(io, testing.allocator, "session_123");
     defer session.deinit();
 
     const initial_time = session.last_accessed;
-    session.touch();
+    session.touch(io);
 
     try testing.expect(session.last_accessed >= initial_time);
 }
@@ -517,25 +519,27 @@ test "session touch updates last accessed" {
 
 // ANCHOR: test_session_expiry
 test "session expiry check" {
-    var session = try Session.init(testing.allocator, "session_123");
+    const io = std.testing.io;
+    var session = try Session.init(io, testing.allocator, "session_123");
     defer session.deinit();
 
     // Not expired with 1 hour timeout
-    try testing.expect(!session.isExpired(3600));
+    try testing.expect(!session.isExpired(io, 3600));
 
     // Expired with 0 second timeout
-    try testing.expect(session.isExpired(0));
+    try testing.expect(session.isExpired(io, 0));
 }
 // ANCHOR_END: test_session_expiry
 
 // ANCHOR: test_session_store
 test "session store operations" {
+    const io = std.testing.io;
     var store = SessionStore.init(testing.allocator);
     defer store.deinit();
 
-    const session_id = try store.create();
+    const session_id = try store.create(io);
 
-    const session = store.get(session_id);
+    const session = store.get(io, session_id);
     try testing.expect(session != null);
     try testing.expectEqualStrings(session_id, session.?.id);
 }
@@ -543,16 +547,17 @@ test "session store operations" {
 
 // ANCHOR: test_session_store_data
 test "store and retrieve session data" {
+    const io = std.testing.io;
     var store = SessionStore.init(testing.allocator);
     defer store.deinit();
 
-    const session_id = try store.create();
+    const session_id = try store.create(io);
 
-    if (store.get(session_id)) |session| {
+    if (store.get(io, session_id)) |session| {
         try session.data.set("user", "alice");
     }
 
-    if (store.get(session_id)) |session| {
+    if (store.get(io, session_id)) |session| {
         const user = session.data.get("user");
         try testing.expect(user != null);
         try testing.expectEqualStrings("alice", user.?);
@@ -562,30 +567,32 @@ test "store and retrieve session data" {
 
 // ANCHOR: test_session_destroy
 test "destroy session" {
+    const io = std.testing.io;
     var store = SessionStore.init(testing.allocator);
     defer store.deinit();
 
-    const session_id = try store.create();
-    try testing.expect(store.get(session_id) != null);
+    const session_id = try store.create(io);
+    try testing.expect(store.get(io, session_id) != null);
 
     store.destroy(session_id);
-    try testing.expect(store.get(session_id) == null);
+    try testing.expect(store.get(io, session_id) == null);
 }
 // ANCHOR_END: test_session_destroy
 
 // ANCHOR: test_session_cleanup
 test "cleanup expired sessions" {
+    const io = std.testing.io;
     var store = SessionStore.init(testing.allocator);
     defer store.deinit();
 
     store.default_timeout = 0; // All sessions expire immediately
 
-    const session_id1 = try store.create();
-    const session_id2 = try store.create();
+    const session_id1 = try store.create(io);
+    const session_id2 = try store.create(io);
 
-    try store.cleanup();
+    try store.cleanup(io);
 
-    try testing.expect(store.get(session_id1) == null);
-    try testing.expect(store.get(session_id2) == null);
+    try testing.expect(store.get(io, session_id1) == null);
+    try testing.expect(store.get(io, session_id2) == null);
 }
 // ANCHOR_END: test_session_cleanup

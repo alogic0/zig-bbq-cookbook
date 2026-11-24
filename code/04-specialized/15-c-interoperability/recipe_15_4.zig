@@ -240,7 +240,7 @@ export fn stack_create(max_size: usize) ?*Stack {
     const impl = allocator.create(StackImpl) catch return null;
 
     impl.* = StackImpl{
-        .items = .{},
+        .items = .empty,
         .max_size = max_size,
         .allocator = allocator,
     };
@@ -343,7 +343,7 @@ export fn resource_pool_create(initial_capacity: usize) ?*ResourcePool {
     const impl = allocator.create(ResourcePoolImpl) catch return null;
 
     impl.* = ResourcePoolImpl{
-        .resources = .{},
+        .resources = .empty,
         .next_id = 0,
         .allocator = allocator,
     };

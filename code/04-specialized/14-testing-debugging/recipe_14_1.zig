@@ -9,13 +9,13 @@ fn greet(writer: anytype, name: []const u8) !void {
 
 // ANCHOR: testing_output
 test "capture and verify stdout output" {
-    var buffer = std.ArrayList(u8){};
-    defer buffer.deinit(testing.allocator);
+    var buffer = std.Io.Writer.Allocating.init(testing.allocator);
+    defer buffer.deinit();
 
-    const writer = buffer.writer(testing.allocator);
+    const writer = (&buffer.writer);
     try greet(writer, "World");
 
-    try testing.expectEqualStrings("Hello, World!\n", buffer.items);
+    try testing.expectEqualStrings("Hello, World!\n", buffer.written());
 }
 // ANCHOR_END: testing_output
 
@@ -27,10 +27,10 @@ fn printReport(writer: anytype, items: usize, total: f64) !void {
 }
 
 test "capture multiple output lines" {
-    var buffer = std.ArrayList(u8){};
-    defer buffer.deinit(testing.allocator);
+    var buffer = std.Io.Writer.Allocating.init(testing.allocator);
+    defer buffer.deinit();
 
-    try printReport(buffer.writer(testing.allocator), 42, 123.45);
+    try printReport((&buffer.writer), 42, 123.45);
 
     const expected =
         \\Items processed: 42
@@ -38,7 +38,7 @@ test "capture multiple output lines" {
         \\Status: Complete
         \\
     ;
-    try testing.expectEqualStrings(expected, buffer.items);
+    try testing.expectEqualStrings(expected, buffer.written());
 }
 // ANCHOR_END: multiple_outputs
 
@@ -49,14 +49,14 @@ fn formatData(writer: anytype, data: []const u8) !void {
 }
 
 test "verify formatted output" {
-    var buffer = std.ArrayList(u8){};
-    defer buffer.deinit(testing.allocator);
+    var buffer = std.Io.Writer.Allocating.init(testing.allocator);
+    defer buffer.deinit();
 
-    try formatData(buffer.writer(testing.allocator), "test data");
+    try formatData((&buffer.writer), "test data");
 
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "[INFO]") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "test data") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "9 bytes") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "[INFO]") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "test data") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "9 bytes") != null);
 }
 // ANCHOR_END: formatted_output
 
@@ -69,19 +69,19 @@ fn printTable(writer: anytype) !void {
 }
 
 test "capture table output" {
-    var buffer = std.ArrayList(u8){};
-    defer buffer.deinit(testing.allocator);
+    var buffer = std.Io.Writer.Allocating.init(testing.allocator);
+    defer buffer.deinit();
 
-    try printTable(buffer.writer(testing.allocator));
+    try printTable((&buffer.writer));
 
     // Verify table structure
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "Name") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "Alice") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "Bob") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "Name") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "Alice") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "Bob") != null);
 
     // Count lines
     var line_count: usize = 0;
-    for (buffer.items) |char| {
+    for (buffer.written()) |char| {
         if (char == '\n') line_count += 1;
     }
     try testing.expectEqual(4, line_count);
@@ -98,22 +98,22 @@ fn processWithLogging(writer: anytype, value: i32) !void {
 }
 
 test "capture error messages" {
-    var buffer = std.ArrayList(u8){};
-    defer buffer.deinit(testing.allocator);
+    var buffer = std.Io.Writer.Allocating.init(testing.allocator);
+    defer buffer.deinit();
 
-    const result = processWithLogging(buffer.writer(testing.allocator), -5);
+    const result = processWithLogging((&buffer.writer), -5);
     try testing.expectError(error.InvalidValue, result);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "ERROR") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "-5") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "ERROR") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "-5") != null);
 }
 
 test "capture success messages" {
-    var buffer = std.ArrayList(u8){};
-    defer buffer.deinit(testing.allocator);
+    var buffer = std.Io.Writer.Allocating.init(testing.allocator);
+    defer buffer.deinit();
 
-    try processWithLogging(buffer.writer(testing.allocator), 42);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "SUCCESS") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "42") != null);
+    try processWithLogging((&buffer.writer), 42);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "SUCCESS") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "42") != null);
 }
 // ANCHOR_END: error_messages
 
@@ -126,18 +126,18 @@ fn printJSON(writer: anytype, name: []const u8, age: u8) !void {
 }
 
 test "verify JSON output structure" {
-    var buffer = std.ArrayList(u8){};
-    defer buffer.deinit(testing.allocator);
+    var buffer = std.Io.Writer.Allocating.init(testing.allocator);
+    defer buffer.deinit();
 
-    try printJSON(buffer.writer(testing.allocator), "Alice", 30);
+    try printJSON((&buffer.writer), "Alice", 30);
 
     // Verify JSON structure
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "{") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "}") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "\"name\"") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "\"Alice\"") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "\"age\"") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "30") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "{") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "}") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "\"name\"") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "\"Alice\"") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "\"age\"") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "30") != null);
 }
 // ANCHOR_END: json_output
 
@@ -148,13 +148,13 @@ fn printProgress(writer: anytype, current: usize, total: usize) !void {
 }
 
 test "verify progress output" {
-    var buffer = std.ArrayList(u8){};
-    defer buffer.deinit(testing.allocator);
+    var buffer = std.Io.Writer.Allocating.init(testing.allocator);
+    defer buffer.deinit();
 
-    try printProgress(buffer.writer(testing.allocator), 25, 100);
+    try printProgress((&buffer.writer), 25, 100);
 
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "25/100") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "25.0%") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "25/100") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "25.0%") != null);
 }
 // ANCHOR_END: progress_output
 
@@ -169,14 +169,14 @@ fn printColoredOutput(writer: anytype) !void {
 }
 
 test "verify ANSI color codes in output" {
-    var buffer = std.ArrayList(u8){};
-    defer buffer.deinit(testing.allocator);
+    var buffer = std.Io.Writer.Allocating.init(testing.allocator);
+    defer buffer.deinit();
 
-    try printColoredOutput(buffer.writer(testing.allocator));
+    try printColoredOutput((&buffer.writer));
 
     // Verify ANSI codes are present
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "\x1b[31m") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "\x1b[32m") != null);
-    try testing.expect(std.mem.indexOf(u8, buffer.items, "\x1b[0m") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "\x1b[31m") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "\x1b[32m") != null);
+    try testing.expect(std.mem.indexOf(u8, buffer.written(), "\x1b[0m") != null);
 }
 // ANCHOR_END: color_codes

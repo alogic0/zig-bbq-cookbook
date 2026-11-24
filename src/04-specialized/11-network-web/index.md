@@ -1,20 +1,15 @@
 # Chapter 11: Network and Web Programming
 
-Build networked applications with Zig's standard library.
+Build HTTP clients with Zig 0.17.0's `std.http.Client` and learn application-level networking patterns.
 
 ## Topics
 
-- HTTP client operations (`std.http.Client`)
-- TCP server creation (`std.net.StreamServer`)
-- UDP servers
-- IP address ranges from CIDR
-- REST-based interfaces
-- XML-RPC implementation
-- Inter-process communication (IPC with pipes/sockets)
-- Remote procedure calls
-- Client authentication
-- Adding SSL (integrating BearSSL or OpenSSL)
-- Passing socket file descriptors between processes
-- Event-driven I/O (`std.event.Loop`, `epoll`/`kqueue`)
+- Native HTTP GET and POST requests with explicit `std.Io`
+- JSON APIs and XML parsing
+- WebSocket framing and HTTP server models
+- REST requests, cookies, and sessions
+- TLS concepts and HTTPS transport
+- File transfers and rate limiting
+- GraphQL queries and OAuth2 flows
 
-See TODO.md for complete recipe list (12 recipes planned).
+The native HTTP helper is tested against a local server. Several higher-level recipes use simulated services to teach request construction and policy; their limitations are described on each page. For real socket servers and file transfers, see [Chapter 20](../../05-zig-paradigms/20-high-perf-networking/index.md).

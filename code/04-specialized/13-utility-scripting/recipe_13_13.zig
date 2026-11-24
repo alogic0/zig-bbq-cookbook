@@ -31,7 +31,7 @@ pub const MemoryLimitAllocator = struct {
     fn alloc(ctx: *anyopaque, len: usize, ptr_align: std.mem.Alignment, ret_addr: usize) ?[*]u8 {
         const self: *MemoryLimitAllocator = @ptrCast(@alignCast(ctx));
 
-        if (self.current_bytes + len > self.max_bytes) {
+        if (len > self.max_bytes - self.current_bytes) {
             return null; // Would exceed limit
         }
 
@@ -47,7 +47,7 @@ pub const MemoryLimitAllocator = struct {
 
         if (new_len > buf.len) {
             const additional = new_len - buf.len;
-            if (self.current_bytes + additional > self.max_bytes) {
+            if (additional > self.max_bytes - self.current_bytes) {
                 return false; // Would exceed limit
             }
         }
@@ -78,6 +78,7 @@ pub const MemoryLimitAllocator = struct {
     }
 };
 
+// ANCHOR: allocation_budget_test
 test "memory limit allocator" {
     var limited = MemoryLimitAllocator.init(testing.allocator, 1024);
     const allocator = limited.allocator();
@@ -96,17 +97,18 @@ test "memory limit allocator" {
     defer allocator.free(buf3);
     try testing.expectEqual(1024, limited.currentUsage());
 }
+// ANCHOR_END: allocation_budget_test
 // ANCHOR_END: memory_limit_allocator
 
 // ANCHOR: timeout_operation
 /// Execute operation with timeout
-pub fn withTimeout(comptime T: type, timeout_ns: i128, operation: *const fn () T) !T {
-    const start = std.time.nanoTimestamp();
+pub fn withTimeout(io: std.Io, comptime T: type, timeout_ns: i128, operation: *const fn (std.Io) T) !T {
+    const start = std.Io.Clock.awake.now(io).toNanoseconds();
 
     // For simple operations, just run and check elapsed time
-    const result = operation();
+    const result = operation(io);
 
-    const elapsed = std.time.nanoTimestamp() - start;
+    const elapsed = std.Io.Clock.awake.now(io).toNanoseconds() - start;
     if (elapsed > timeout_ns) {
         return error.Timeout;
     }
@@ -114,18 +116,20 @@ pub fn withTimeout(comptime T: type, timeout_ns: i128, operation: *const fn () T
     return result;
 }
 
-fn slowOperation() void {
+fn slowOperation(io: std.Io) void {
     // Simulate work
-    std.Thread.sleep(10 * std.time.ns_per_ms);
+    io.sleep(.fromNanoseconds(@intCast(10 * std.time.ns_per_ms)), .awake) catch {};
 }
 
-fn fastOperation() void {
+fn fastOperation(_: std.Io) void {
     // Fast operation
 }
 
 test "timeout operation" {
+    const io = std.testing.io;
     // Fast operation should succeed
     try withTimeout(
+        io,
         void,
         100 * std.time.ns_per_ms,
         fastOperation,
@@ -133,6 +137,7 @@ test "timeout operation" {
 
     // Slow operation should timeout
     const result = withTimeout(
+        io,
         void,
         5 * std.time.ns_per_ms,
         slowOperation,
@@ -149,16 +154,16 @@ pub const ResourceMonitor = struct {
     start_time: i128,
     allocator: std.mem.Allocator,
 
-    pub fn init(allocator: std.mem.Allocator, memory_limit: ?usize, time_limit_ms: ?u64) ResourceMonitor {
+    pub fn init(io: std.Io, allocator: std.mem.Allocator, memory_limit: ?usize, time_limit_ms: ?u64) ResourceMonitor {
         return .{
             .memory_limit = memory_limit,
             .time_limit_ns = if (time_limit_ms) |ms| @as(i128, @intCast(ms * std.time.ns_per_ms)) else null,
-            .start_time = std.time.nanoTimestamp(),
+            .start_time = std.Io.Clock.awake.now(io).toNanoseconds(),
             .allocator = allocator,
         };
     }
 
-    pub fn checkLimits(self: *const ResourceMonitor, current_memory: usize) !void {
+    pub fn checkLimits(self: *const ResourceMonitor, io: std.Io, current_memory: usize) !void {
         // Check memory limit
         if (self.memory_limit) |limit| {
             if (current_memory > limit) {
@@ -168,21 +173,21 @@ pub const ResourceMonitor = struct {
 
         // Check time limit
         if (self.time_limit_ns) |limit| {
-            const elapsed = std.time.nanoTimestamp() - self.start_time;
+            const elapsed = std.Io.Clock.awake.now(io).toNanoseconds() - self.start_time;
             if (elapsed > limit) {
                 return error.TimeLimitExceeded;
             }
         }
     }
 
-    pub fn elapsedMs(self: *const ResourceMonitor) i128 {
-        const elapsed_ns = std.time.nanoTimestamp() - self.start_time;
+    pub fn elapsedMs(self: *const ResourceMonitor, io: std.Io) i128 {
+        const elapsed_ns = std.Io.Clock.awake.now(io).toNanoseconds() - self.start_time;
         return @divTrunc(elapsed_ns, std.time.ns_per_ms);
     }
 
-    pub fn remainingTimeMs(self: *const ResourceMonitor) ?i128 {
+    pub fn remainingTimeMs(self: *const ResourceMonitor, io: std.Io) ?i128 {
         if (self.time_limit_ns) |limit| {
-            const elapsed_ns = std.time.nanoTimestamp() - self.start_time;
+            const elapsed_ns = std.Io.Clock.awake.now(io).toNanoseconds() - self.start_time;
             const remaining_ns = limit - elapsed_ns;
             if (remaining_ns <= 0) return 0;
             return @divTrunc(remaining_ns, std.time.ns_per_ms);
@@ -192,20 +197,21 @@ pub const ResourceMonitor = struct {
 };
 
 test "resource monitor" {
-    const monitor = ResourceMonitor.init(testing.allocator, 1024, 100);
+    const io = std.testing.io;
+    const monitor = ResourceMonitor.init(io, testing.allocator, 1024, 100);
 
     // Within limits
-    try monitor.checkLimits(512);
+    try monitor.checkLimits(io, 512);
 
     // Exceeds memory limit
-    const result = monitor.checkLimits(2048);
+    const result = monitor.checkLimits(io, 2048);
     try testing.expectError(error.MemoryLimitExceeded, result);
 
     // Check elapsed time
-    try testing.expect(monitor.elapsedMs() >= 0);
+    try testing.expect(monitor.elapsedMs(io) >= 0);
 
     // Check remaining time
-    const remaining = monitor.remainingTimeMs();
+    const remaining = monitor.remainingTimeMs(io);
     try testing.expect(remaining != null);
 }
 // ANCHOR_END: resource_monitor
@@ -213,32 +219,31 @@ test "resource monitor" {
 // ANCHOR: limited_worker
 /// Worker with resource limits
 pub const LimitedWorker = struct {
-    allocator: std.mem.Allocator,
     memory_allocator: MemoryLimitAllocator,
     monitor: ResourceMonitor,
 
     pub fn init(
+        io: std.Io,
         parent_allocator: std.mem.Allocator,
         memory_limit: usize,
         time_limit_ms: u64,
     ) LimitedWorker {
-        var mem_alloc = MemoryLimitAllocator.init(parent_allocator, memory_limit);
-        const monitor = ResourceMonitor.init(parent_allocator, memory_limit, time_limit_ms);
+        const monitor = ResourceMonitor.init(io, parent_allocator, memory_limit, time_limit_ms);
 
         return .{
-            .allocator = mem_alloc.allocator(),
-            .memory_allocator = mem_alloc,
+            .memory_allocator = MemoryLimitAllocator.init(parent_allocator, memory_limit),
             .monitor = monitor,
         };
     }
 
-    pub fn doWork(self: *LimitedWorker) !void {
+    pub fn doWork(self: *LimitedWorker, io: std.Io) !void {
         // Check limits before doing work
-        try self.monitor.checkLimits(self.memory_allocator.currentUsage());
+        try self.monitor.checkLimits(io, self.memory_allocator.currentUsage());
 
         // Simulate some work
-        const data = try self.allocator.alloc(u8, 100);
-        defer self.allocator.free(data);
+        const allocator = self.memory_allocator.allocator();
+        const data = try allocator.alloc(u8, 100);
+        defer allocator.free(data);
 
         // Fill with data
         for (data, 0..) |*byte, i| {
@@ -246,27 +251,24 @@ pub const LimitedWorker = struct {
         }
 
         // Check limits again
-        try self.monitor.checkLimits(self.memory_allocator.currentUsage());
+        try self.monitor.checkLimits(io, self.memory_allocator.currentUsage());
     }
 
     pub fn getMemoryUsage(self: *const LimitedWorker) usize {
         return self.memory_allocator.currentUsage();
     }
 
-    pub fn getElapsedMs(self: *const LimitedWorker) i128 {
-        return self.monitor.elapsedMs();
+    pub fn getElapsedMs(self: *const LimitedWorker, io: std.Io) i128 {
+        return self.monitor.elapsedMs(io);
     }
 };
 
 test "limited worker" {
-    // Test with simple allocations
-    var mem_alloc = MemoryLimitAllocator.init(testing.allocator, 1024);
-    const allocator = mem_alloc.allocator();
-
-    const data = try allocator.alloc(u8, 100);
-    defer allocator.free(data);
-
-    try testing.expectEqual(100, mem_alloc.currentUsage());
+    var worker = LimitedWorker.init(testing.io, testing.allocator, 100, 60000);
+    try worker.doWork(testing.io);
+    try testing.expectEqual(0, worker.getMemoryUsage());
+    var small = LimitedWorker.init(testing.io, testing.allocator, 99, 60000);
+    try testing.expectError(error.OutOfMemory, small.doWork(testing.io));
 }
 // ANCHOR_END: limited_worker
 
@@ -396,7 +398,7 @@ pub const RateLimiter = struct {
         return .{
             .max_operations = max_operations,
             .window_ns = @as(i128, @intCast(window_ms * std.time.ns_per_ms)),
-            .operations = std.ArrayList(i128){},
+            .operations = std.ArrayList(i128).empty,
             .allocator = allocator,
         };
     }
@@ -405,8 +407,8 @@ pub const RateLimiter = struct {
         self.operations.deinit(self.allocator);
     }
 
-    pub fn tryAcquire(self: *RateLimiter) !bool {
-        const now = std.time.nanoTimestamp();
+    pub fn tryAcquire(self: *RateLimiter, io: std.Io) !bool {
+        const now = std.Io.Clock.awake.now(io).toNanoseconds();
         const cutoff = now - self.window_ns;
 
         // Remove old operations
@@ -434,61 +436,67 @@ pub const RateLimiter = struct {
 };
 
 test "rate limiter" {
+    const io = std.testing.io;
     var limiter = RateLimiter.init(testing.allocator, 3, 1000);
     defer limiter.deinit();
 
     // Should allow first 3 operations
-    try testing.expect(try limiter.tryAcquire());
-    try testing.expect(try limiter.tryAcquire());
-    try testing.expect(try limiter.tryAcquire());
+    try testing.expect(try limiter.tryAcquire(io));
+    try testing.expect(try limiter.tryAcquire(io));
+    try testing.expect(try limiter.tryAcquire(io));
 
     // Should deny 4th operation
-    try testing.expect(!try limiter.tryAcquire());
+    try testing.expect(!try limiter.tryAcquire(io));
 
     try testing.expectEqual(3, limiter.currentCount());
 }
 // ANCHOR_END: rate_limiter
 
-// ANCHOR: cpu_time_limiter
-/// Track CPU time usage (simplified)
-pub const CPUTimeLimiter = struct {
+// ANCHOR: cooperative_deadline
+/// Check elapsed time at explicit checkpoints.
+pub const CooperativeDeadline = struct {
     start_time: i128,
     max_duration_ns: i128,
 
-    pub fn init(max_duration_ms: u64) CPUTimeLimiter {
+    pub fn init(io: std.Io, max_duration_ms: u64) CooperativeDeadline {
         return .{
-            .start_time = std.time.nanoTimestamp(),
-            .max_duration_ns = @as(i128, @intCast(max_duration_ms * std.time.ns_per_ms)),
+            .start_time = std.Io.Clock.awake.now(io).toNanoseconds(),
+            .max_duration_ns = @as(i128, max_duration_ms) * std.time.ns_per_ms,
         };
     }
 
-    pub fn checkLimit(self: *const CPUTimeLimiter) !void {
-        const elapsed = std.time.nanoTimestamp() - self.start_time;
-        if (elapsed > self.max_duration_ns) {
-            return error.CPUTimeLimitExceeded;
+    // ANCHOR: deadline_check
+    pub fn checkLimit(self: *const CooperativeDeadline, io: std.Io) !void {
+        const elapsed = std.Io.Clock.awake.now(io).toNanoseconds() - self.start_time;
+        if (elapsed >= self.max_duration_ns) {
+            return error.DeadlineExceeded;
         }
     }
+    // ANCHOR_END: deadline_check
 
-    pub fn elapsedMs(self: *const CPUTimeLimiter) i128 {
-        const elapsed_ns = std.time.nanoTimestamp() - self.start_time;
+    pub fn elapsedMs(self: *const CooperativeDeadline, io: std.Io) i128 {
+        const elapsed_ns = std.Io.Clock.awake.now(io).toNanoseconds() - self.start_time;
         return @divTrunc(elapsed_ns, std.time.ns_per_ms);
     }
 
-    pub fn remainingMs(self: *const CPUTimeLimiter) i128 {
-        const elapsed_ns = std.time.nanoTimestamp() - self.start_time;
+    pub fn remainingMs(self: *const CooperativeDeadline, io: std.Io) i128 {
+        const elapsed_ns = std.Io.Clock.awake.now(io).toNanoseconds() - self.start_time;
         const remaining_ns = self.max_duration_ns - elapsed_ns;
         if (remaining_ns <= 0) return 0;
         return @divTrunc(remaining_ns, std.time.ns_per_ms);
     }
 };
 
-test "cpu time limiter" {
-    const limiter = CPUTimeLimiter.init(100);
+test "cooperative deadline" {
+    const io = std.testing.io;
+    const limiter = CooperativeDeadline.init(io, 60000);
+    const expired = CooperativeDeadline.init(io, 0);
+    try testing.expectError(error.DeadlineExceeded, expired.checkLimit(io));
 
     // Should be within limit
-    try limiter.checkLimit();
+    try limiter.checkLimit(io);
 
-    try testing.expect(limiter.elapsedMs() >= 0);
-    try testing.expect(limiter.remainingMs() > 0);
+    try testing.expect(limiter.elapsedMs(io) >= 0);
+    try testing.expect(limiter.remainingMs(io) > 0);
 }
-// ANCHOR_END: cpu_time_limiter
+// ANCHOR_END: cooperative_deadline

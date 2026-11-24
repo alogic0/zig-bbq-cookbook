@@ -1,9 +1,9 @@
 // Recipe 11.1: Making HTTP Requests
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // Educational demonstration of HTTP client patterns in Zig.
-// This code shows the structure and API design for HTTP clients
-// but does not make actual network requests in tests (to avoid external dependencies).
+// The native client helper makes real requests and is tested against a local
+// loopback server. The remaining examples model client policies and data types.
 //
 // For production HTTP requests, use std.http.Client:
 // https://ziglang.org/documentation/master/std/#std.http.Client
@@ -18,6 +18,63 @@
 
 const std = @import("std");
 const testing = std.testing;
+
+// ANCHOR: native_http_client
+/// Perform a real HTTP(S) request with Zig 0.17's standard client.
+/// The supplied response writer determines output ownership and capacity.
+pub fn fetchHttp(io: std.Io, allocator: std.mem.Allocator, options: std.http.Client.FetchOptions) !std.http.Status {
+    var client: std.http.Client = .{ .allocator = allocator, .io = io };
+    defer client.deinit();
+    return (try client.fetch(options)).status;
+}
+// ANCHOR_END: native_http_client
+
+fn serveHttpFixture(io: std.Io, server: *std.Io.net.Server, method: []const u8, payload: []const u8) !void {
+    const stream = try server.accept(io);
+    defer stream.close(io);
+    var input: [4096]u8 = undefined;
+    var reader = stream.reader(io, &input);
+    const request_line = try reader.interface.takeDelimiter('\n') orelse return error.MissingRequest;
+    try testing.expect(std.mem.startsWith(u8, request_line, method));
+    while (try reader.interface.takeDelimiter('\n')) |line| {
+        if (std.mem.eql(u8, line, "\r")) break;
+    }
+    var body: [64]u8 = undefined;
+    try reader.interface.readSliceAll(body[0..payload.len]);
+    try testing.expectEqualStrings(payload, body[0..payload.len]);
+    var output: [256]u8 = undefined;
+    var writer = stream.writer(io, &output);
+    try writer.interface.writeAll("HTTP/1.1 200 OK\r\nContent-Length: 11\r\nConnection: close\r\n\r\n{\"ok\":true}");
+    try writer.interface.flush();
+}
+
+// ANCHOR: native_http_test
+test "native HTTP GET and POST over loopback" {
+    const io = testing.io;
+    for ([_]std.http.Method{ .GET, .POST }) |method| {
+        var server = try (std.Io.net.IpAddress{ .ip4 = .loopback(0) }).listen(io, .{});
+        defer server.deinit(io);
+        const payload: ?[]const u8 = if (method == .POST) "{\"query\":\"example\"}" else null;
+        var task = try io.concurrent(serveHttpFixture, .{ io, &server, @tagName(method), payload orelse "" });
+        defer task.cancel(io) catch {};
+        const url = try std.fmt.allocPrint(testing.allocator, "http://127.0.0.1:{d}/", .{server.socket.address.getPort()});
+        defer testing.allocator.free(url);
+        var buffer: [64]u8 = undefined;
+        var response = std.Io.Writer.fixed(&buffer);
+        const status = try fetchHttp(io, testing.allocator, .{
+            .location = .{ .url = url },
+            .method = method,
+            .payload = payload,
+            .extra_headers = &.{.{ .name = "content-type", .value = "application/json" }},
+            .response_writer = &response,
+            .keep_alive = false,
+        });
+        try testing.expectEqual(.ok, status);
+        try testing.expectEqualStrings("{\"ok\":true}", response.buffered());
+        try task.await(io);
+    }
+}
+// ANCHOR_END: native_http_test
 
 // ANCHOR: http_client_basic
 // Basic HTTP client wrapper

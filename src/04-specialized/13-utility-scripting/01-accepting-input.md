@@ -6,7 +6,7 @@ You need to write a utility script that can accept input from stdin, whether it'
 
 ## Solution
 
-Zig provides `std.io.getStdIn()` to read from standard input. You can read all input at once or process it line by line:
+Zig provides `std.Io.File.stdin()` to read from standard input. You can read all input at once or process it line by line:
 
 ```zig
 {{#include ../../../code/04-specialized/13-utility-scripting/recipe_13_1.zig:basic_stdin_read}}

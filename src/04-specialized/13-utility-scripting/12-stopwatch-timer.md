@@ -14,7 +14,7 @@ Create a simple stopwatch for basic timing:
 
 ## Discussion
 
-Timing is essential for performance analysis, progress tracking, and understanding how long operations take. Zig provides high-resolution timing through `std.time.nanoTimestamp()`.
+Timing is essential for performance analysis, progress tracking, and understanding how long operations take. Zig provides high-resolution timing through `std.Io.Clock.awake.now(io).toNanoseconds()`.
 
 ### Lap Timer
 
@@ -98,7 +98,7 @@ Progress timers estimate time remaining based on current progress. Essential for
 
 ### Best Practices
 
-1. **Use high-resolution timers** - `std.time.nanoTimestamp()` provides nanosecond precision
+1. **Use high-resolution timers** - `std.Io.Clock.awake.now(io).toNanoseconds()` provides nanosecond precision
 2. **Account for overhead** - Timer operations themselves take time
 3. **Run multiple iterations** - Average multiple runs for reliable measurements
 4. **Warm up before benchmarking** - First runs may be slower due to caching
@@ -122,12 +122,12 @@ Progress timers estimate time remaining based on current progress. Essential for
 ```zig
 // Too fast to measure reliably
 var x = 0;
-x += 1;  // Likely unmeasurable
+x += 1; // Likely unmeasurable
 
 // Measurable
 var sum: usize = 0;
 for (0..1000) |i| {
-    sum += i;  // Accumulates enough time
+    sum += i; // Accumulates enough time
 }
 ```
 
@@ -135,9 +135,9 @@ for (0..1000) |i| {
 
 **Simple operation timing:**
 ```zig
-const start = std.time.nanoTimestamp();
+const start = std.Io.Clock.awake.now(io).toNanoseconds();
 doExpensiveOperation();
-const end = std.time.nanoTimestamp();
+const end = std.Io.Clock.awake.now(io).toNanoseconds();
 const duration_ns = end - start;
 std.debug.print("Operation took {}ns\n", .{duration_ns});
 ```
@@ -151,13 +151,13 @@ const Timer = struct {
     fn init(name: []const u8) Timer {
         std.debug.print("{s} starting...\n", .{name});
         return .{
-            .start = std.time.nanoTimestamp(),
+            .start = std.Io.Clock.awake.now(io).toNanoseconds(),
             .name = name,
         };
     }
 
     fn deinit(self: *const Timer) void {
-        const elapsed = std.time.nanoTimestamp() - self.start;
+        const elapsed = std.Io.Clock.awake.now(io).toNanoseconds() - self.start;
         std.debug.print("{s} took {}ns\n", .{ self.name, elapsed });
     }
 };
@@ -167,21 +167,22 @@ const Timer = struct {
     defer timer.deinit();
 
     // Perform query
-}  // Automatically prints elapsed time
+} // Automatically prints elapsed time
+
 ```
 
 **Multiple checkpoints:**
 ```zig
-var timer = Stopwatch.start();
+var timer = Stopwatch.start(io);
 
 doStage1();
-const stage1_time = timer.elapsed();
+const stage1_time = timer.elapsed(io);
 
 doStage2();
-const stage2_time = timer.elapsed() - stage1_time;
+const stage2_time = timer.elapsed(io) - stage1_time;
 
 doStage3();
-const stage3_time = timer.elapsed() - stage1_time - stage2_time;
+const stage3_time = timer.elapsed(io) - stage1_time - stage2_time;
 
 std.debug.print("Stage 1: {}ns\n", .{stage1_time});
 std.debug.print("Stage 2: {}ns\n", .{stage2_time});
@@ -200,19 +201,20 @@ std.debug.print("Stage 3: {}ns\n", .{stage3_time});
 ```zig
 // Bad: Timer in loop
 for (items) |item| {
-    const start = std.time.nanoTimestamp();
+    const start = std.Io.Clock.awake.now(io).toNanoseconds();
     process(item);
-    const end = std.time.nanoTimestamp();
-    total_time += end - start;  // Overhead per iteration
+    const end = std.Io.Clock.awake.now(io).toNanoseconds();
+    total_time += end - start; // Overhead per iteration
 }
 
 // Good: Timer around loop
-const start = std.time.nanoTimestamp();
+const start = std.Io.Clock.awake.now(io).toNanoseconds();
 for (items) |item| {
     process(item);
 }
-const end = std.time.nanoTimestamp();
-const total_time = end - start;  // Single measurement
+const end = std.Io.Clock.awake.now(io).toNanoseconds();
+const total_time = end - start; // Single measurement
+
 ```
 
 **Preventing optimization:**
@@ -232,29 +234,30 @@ fn benchmarkFunction() void {
 Complete timing example:
 
 ```zig
-pub fn main() !void {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
+pub fn main(init: std.process.Init) !void {
+    const io = init.io;
+    var gpa = std.heap.DebugAllocator(.{}){};
     defer _ = gpa.deinit();
     const allocator = gpa.allocator();
 
     // Time a complete operation
-    var sw = Stopwatch.start();
+    var sw = Stopwatch.start(io);
 
     // Process data with lap times
-    var lap_timer = LapTimer.start(allocator);
+    var lap_timer = LapTimer.start(io, allocator);
     defer lap_timer.deinit();
 
     try loadData();
-    const load_time = try lap_timer.lap();
+    const load_time = try lap_timer.lap(io);
 
     try processData();
-    const process_time = try lap_timer.lap();
+    const process_time = try lap_timer.lap(io);
 
     try saveResults();
-    const save_time = try lap_timer.lap();
+    const save_time = try lap_timer.lap(io);
 
     // Format and display results
-    const total_time = lap_timer.total();
+    const total_time = lap_timer.total(io);
     const total_str = try formatDuration(allocator, total_time);
     defer allocator.free(total_str);
 
@@ -279,8 +282,8 @@ pub fn main() !void {
 Track long operations:
 
 ```zig
-pub fn processLargeDataset(items: []Item) !void {
-    var progress = ProgressTimer.start(items.len);
+pub fn processLargeDataset(io: std.Io, items: []Item) !void {
+    var progress = ProgressTimer.start(io, items.len);
 
     for (items, 0..) |item, i| {
         try processItem(item);
@@ -288,7 +291,7 @@ pub fn processLargeDataset(items: []Item) !void {
 
         // Print progress every 100 items
         if (@mod(i + 1, 100) == 0) {
-            const progress_str = try progress.formatProgress(allocator);
+            const progress_str = try progress.formatProgress(io, allocator);
             defer allocator.free(progress_str);
             std.debug.print("\r{s}", .{progress_str});
         }
@@ -303,16 +306,16 @@ pub fn processLargeDataset(items: []Item) !void {
 Use timers for timeouts:
 
 ```zig
-fn operationWithTimeout(timeout_ms: i64) !void {
-    var countdown = CountdownTimer.start(timeout_ms);
+fn operationWithTimeout(io: std.Io, timeout_ms: i64) !void {
+    var countdown = CountdownTimer.start(io, timeout_ms);
 
-    while (!countdown.isExpired()) {
+    while (!countdown.isExpired(io)) {
         if (try checkOperation()) {
-            return;  // Success
+            return; // Success
         }
 
         // Small delay to avoid spinning
-        std.time.sleep(10 * std.time.ns_per_ms);
+        try io.sleep(.fromNanoseconds(@intCast(10 * std.time.ns_per_ms)), .awake);
     }
 
     return error.Timeout;
@@ -327,9 +330,9 @@ var stats = TimerStats.init(allocator);
 defer stats.deinit();
 
 for (0..1000) |_| {
-    const start = std.time.nanoTimestamp();
+    const start = std.Io.Clock.awake.now(io).toNanoseconds();
     suspiciousFunction();
-    const end = std.time.nanoTimestamp();
+    const end = std.Io.Clock.awake.now(io).toNanoseconds();
     try stats.record(end - start);
 }
 
@@ -348,8 +351,8 @@ std.debug.print("Avg: {}ns, Min: {}ns, Max: {}ns, Median: {}ns\n", .{
 
 **Compare implementations:**
 ```zig
-const impl1_time = benchmark(implementation1, .{data}, 1000);
-const impl2_time = benchmark(implementation2, .{data}, 1000);
+const impl1_time = benchmark(io, implementation1, .{data}, 1000);
+const impl2_time = benchmark(io, implementation2, .{data}, 1000);
 
 if (impl1_time < impl2_time) {
     const speedup = @as(f64, @floatFromInt(impl2_time)) / @as(f64, @floatFromInt(impl1_time));

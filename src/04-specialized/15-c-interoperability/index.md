@@ -4,7 +4,7 @@ Learn to seamlessly integrate Zig with C code.
 
 ## Topics
 
-- Accessing C code with `@cImport`
+- Accessing C code with `b.addTranslateC`
 - Writing C extension modules (exporting Zig functions with `export`)
 - Array operations across boundaries (C pointers to multi-item pointers `[*]T`)
 - Managing opaque pointers in extensions

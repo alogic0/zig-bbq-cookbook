@@ -41,7 +41,7 @@ test "log level string conversion" {
 /// Simple logger for scripts
 pub const SimpleLogger = struct {
     min_level: LogLevel,
-    file: ?std.fs.File,
+    file: ?std.Io.File,
     use_timestamps: bool,
     use_colors: bool,
 
@@ -54,7 +54,7 @@ pub const SimpleLogger = struct {
         };
     }
 
-    pub fn initWithFile(min_level: LogLevel, file: std.fs.File) SimpleLogger {
+    pub fn initWithFile(min_level: LogLevel, file: std.Io.File) SimpleLogger {
         return .{
             .min_level = min_level,
             .file = file,
@@ -63,18 +63,18 @@ pub const SimpleLogger = struct {
         };
     }
 
-    pub fn log(self: *const SimpleLogger, level: LogLevel, comptime fmt: []const u8, args: anytype) void {
-        if (@intFromEnum(level) < @intFromEnum(self.min_level)) return;
+    pub fn log(self: *const SimpleLogger, io: std.Io, level: LogLevel, comptime fmt: []const u8, args: anytype) void {
+        if (@backingInt(level) < @backingInt(self.min_level)) return;
 
-        const file = if (self.file) |f| f else std.fs.File{ .handle = 2 };
+        const file = if (self.file) |f| f else std.Io.File.stderr();
 
         // Buffer entire log line to prevent interleaving with other threads
         var buf: [2048]u8 = undefined;
-        var stream = std.io.fixedBufferStream(&buf);
-        const writer = stream.writer();
+        var stream = std.Io.Writer.fixed(&buf);
+        const writer = &stream;
 
         if (self.use_timestamps) {
-            const timestamp = std.time.timestamp();
+            const timestamp = std.Io.Clock.real.now(io).toSeconds();
             const seconds = @mod(timestamp, 60);
             const minutes = @mod(@divFloor(timestamp, 60), 60);
             const hours = @mod(@divFloor(timestamp, 3600), 24);
@@ -87,51 +87,53 @@ pub const SimpleLogger = struct {
         writer.writeByte('\n') catch return;
 
         // Single write operation for atomicity
-        file.writeAll(stream.getWritten()) catch return;
+        file.writeStreamingAll(io, stream.buffered()) catch return;
     }
 
-    pub fn debug(self: *const SimpleLogger, comptime fmt: []const u8, args: anytype) void {
-        self.log(.debug, fmt, args);
+    pub fn debug(self: *const SimpleLogger, io: std.Io, comptime fmt: []const u8, args: anytype) void {
+        self.log(io, .debug, fmt, args);
     }
 
-    pub fn info(self: *const SimpleLogger, comptime fmt: []const u8, args: anytype) void {
-        self.log(.info, fmt, args);
+    pub fn info(self: *const SimpleLogger, io: std.Io, comptime fmt: []const u8, args: anytype) void {
+        self.log(io, .info, fmt, args);
     }
 
-    pub fn warn(self: *const SimpleLogger, comptime fmt: []const u8, args: anytype) void {
-        self.log(.warn, fmt, args);
+    pub fn warn(self: *const SimpleLogger, io: std.Io, comptime fmt: []const u8, args: anytype) void {
+        self.log(io, .warn, fmt, args);
     }
 
-    pub fn err(self: *const SimpleLogger, comptime fmt: []const u8, args: anytype) void {
-        self.log(.err, fmt, args);
+    pub fn err(self: *const SimpleLogger, io: std.Io, comptime fmt: []const u8, args: anytype) void {
+        self.log(io, .err, fmt, args);
     }
 };
 
 test "simple logger basic usage" {
+    const io = std.testing.io;
     var logger = SimpleLogger.init(.info);
     logger.use_timestamps = false;
 
-    logger.info("Test message: {d}", .{42});
-    logger.debug("This should not appear", .{});
-    logger.warn("Warning: {s}", .{"test"});
-    logger.err("Error occurred", .{});
+    logger.info(io, "Test message: {d}", .{42});
+    logger.debug(io, "This should not appear", .{});
+    logger.warn(io, "Warning: {s}", .{"test"});
+    logger.err(io, "Error occurred", .{});
 }
 
 test "simple logger with file" {
-    const test_file = "zig-cache/test_log.txt";
-    std.fs.cwd().deleteFile(test_file) catch {};
-    defer std.fs.cwd().deleteFile(test_file) catch {};
+    const io = std.testing.io;
+    const test_file = ".zig-cache/test_log.txt";
+    std.Io.Dir.cwd().deleteFile(io, test_file) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_file) catch {};
 
-    const file = try std.fs.cwd().createFile(test_file, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().createFile(io, test_file, .{});
+    defer file.close(io);
 
     var logger = SimpleLogger.initWithFile(.debug, file);
     logger.use_timestamps = false;
 
-    logger.info("Test log entry", .{});
-    logger.debug("Debug entry", .{});
+    logger.info(io, "Test log entry", .{});
+    logger.debug(io, "Debug entry", .{});
 
-    const content = try std.fs.cwd().readFileAlloc(testing.allocator, test_file, 1024);
+    const content = try std.Io.Dir.cwd().readFileAlloc(io, test_file, testing.allocator, .limited(1024));
     defer testing.allocator.free(content);
 
     try testing.expect(std.mem.indexOf(u8, content, "[INFO] Test log entry") != null);
@@ -154,47 +156,49 @@ pub const StructuredLogger = struct {
 
     pub fn logWithFields(
         self: *const StructuredLogger,
+        io: std.Io,
         level: LogLevel,
         message: []const u8,
         fields: anytype,
     ) !void {
-        if (@intFromEnum(level) < @intFromEnum(self.base.min_level)) return;
+        if (@backingInt(level) < @backingInt(self.base.min_level)) return;
 
-        const file = if (self.base.file) |f| f else std.fs.File{ .handle = 2 };
+        const file = if (self.base.file) |f| f else std.Io.File.stderr();
 
         // Buffer entire log line to prevent interleaving
         var buf: [2048]u8 = undefined;
-        var stream = std.io.fixedBufferStream(&buf);
-        const writer = stream.writer();
+        var stream = std.Io.Writer.fixed(&buf);
+        const writer = &stream;
 
         try writer.print("[{s}] {s}", .{ level.asString(), message });
 
-        inline for (@typeInfo(@TypeOf(fields)).@"struct".fields) |field| {
-            const value = @field(fields, field.name);
+        inline for (0..@typeInfo(@TypeOf(fields)).@"struct".field_names.len) |field_index| {
+            const value = @field(fields, @typeInfo(@TypeOf(fields)).@"struct".field_names[field_index]);
 
             switch (@TypeOf(value)) {
-                []const u8 => try writer.print(" {s}=\"{s}\"", .{ field.name, value }),
-                else => try writer.print(" {s}={any}", .{ field.name, value }),
+                []const u8 => try writer.print(" {s}=\"{s}\"", .{ @typeInfo(@TypeOf(fields)).@"struct".field_names[field_index], value }),
+                else => try writer.print(" {s}={any}", .{ @typeInfo(@TypeOf(fields)).@"struct".field_names[field_index], value }),
             }
         }
 
         try writer.writeByte('\n');
 
         // Single write operation for atomicity
-        try file.writeAll(stream.getWritten());
+        try file.writeStreamingAll(io, stream.buffered());
     }
 };
 
 test "structured logger" {
+    const io = std.testing.io;
     var logger = StructuredLogger.init(testing.allocator, .info);
     logger.base.use_timestamps = false;
 
-    try logger.logWithFields(.info, "User logged in", .{
+    try logger.logWithFields(io, .info, "User logged in", .{
         .user_id = 123,
         .ip_address = "192.168.1.1",
     });
 
-    try logger.logWithFields(.warn, "High memory usage", .{
+    try logger.logWithFields(io, .warn, "High memory usage", .{
         .memory_mb = 512,
         .threshold_mb = 256,
     });
@@ -206,33 +210,35 @@ test "structured logger" {
 pub const FileLogger = struct {
     allocator: std.mem.Allocator,
     base_path: []const u8,
-    current_file: ?std.fs.File,
+    current_file: ?std.Io.File,
     max_size: usize,
     current_size: usize,
     min_level: LogLevel,
 
-    pub fn init(allocator: std.mem.Allocator, base_path: []const u8, max_size: usize) !FileLogger {
-        const file = try std.fs.cwd().createFile(base_path, .{ .truncate = false });
+    pub fn init(io: std.Io, allocator: std.mem.Allocator, base_path: []const u8, max_size: usize) !FileLogger {
+        const file = try std.Io.Dir.cwd().createFile(io, base_path, .{ .truncate = false });
+        errdefer file.close(io);
 
         return .{
             .allocator = allocator,
             .base_path = try allocator.dupe(u8, base_path),
             .current_file = file,
             .max_size = max_size,
-            .current_size = 0,
+            .current_size = (try file.stat(io)).size,
             .min_level = .info,
         };
     }
 
-    pub fn deinit(self: *FileLogger) void {
-        if (self.current_file) |f| f.close();
+    pub fn deinit(self: *FileLogger, io: std.Io) void {
+        if (self.current_file) |f| f.close(io);
         self.allocator.free(self.base_path);
     }
 
-    fn rotate(self: *FileLogger) !void {
-        if (self.current_file) |f| f.close();
+    fn rotate(self: *FileLogger, io: std.Io) !void {
+        if (self.current_file) |f| f.close(io);
+        self.current_file = null;
 
-        const timestamp = std.time.timestamp();
+        const timestamp = std.Io.Clock.real.now(io).toSeconds();
         const rotated_path = try std.fmt.allocPrint(
             self.allocator,
             "{s}.{d}",
@@ -240,30 +246,29 @@ pub const FileLogger = struct {
         );
         defer self.allocator.free(rotated_path);
 
-        std.fs.cwd().rename(self.base_path, rotated_path) catch |err| {
+        std.Io.Dir.cwd().rename(self.base_path, .cwd(), rotated_path, io) catch |err| {
             // On Windows, file might be locked by another process
             // Continue logging to the same file instead of failing
             std.debug.print("Warning: Failed to rotate log file: {}\n", .{err});
 
             // Reopen the current file in append mode
-            self.current_file = try std.fs.cwd().openFile(self.base_path, .{ .mode = .write_only });
-            try self.current_file.?.seekFromEnd(0);
+            self.current_file = try std.Io.Dir.cwd().openFile(io, self.base_path, .{ .mode = .write_only });
             // Get actual file size to track correctly after failed rotation
-            self.current_size = (try self.current_file.?.stat()).size;
+            self.current_size = (try self.current_file.?.stat(io)).size;
             return;
         };
 
         // Rename succeeded, create new file
-        self.current_file = try std.fs.cwd().createFile(self.base_path, .{});
+        self.current_file = try std.Io.Dir.cwd().createFile(io, self.base_path, .{});
         self.current_size = 0;
     }
 
-    pub fn log(self: *FileLogger, level: LogLevel, comptime fmt: []const u8, args: anytype) !void {
-        if (@intFromEnum(level) < @intFromEnum(self.min_level)) return;
+    pub fn log(self: *FileLogger, io: std.Io, level: LogLevel, comptime fmt: []const u8, args: anytype) !void {
+        if (@backingInt(level) < @backingInt(self.min_level)) return;
 
         const file = self.current_file orelse return error.NoFileOpen;
 
-        const timestamp = std.time.timestamp();
+        const timestamp = std.Io.Clock.real.now(io).toSeconds();
 
         // Try stack buffer first to avoid heap allocation
         var stack_buf: [4096]u8 = undefined;
@@ -284,49 +289,51 @@ pub const FileLogger = struct {
         const is_heap = @intFromPtr(msg.ptr) != @intFromPtr(&stack_buf[0]);
         defer if (is_heap) self.allocator.free(msg);
 
-        try file.writeAll(msg);
+        try file.writePositionalAll(io, msg, self.current_size);
         self.current_size += msg.len;
 
         if (self.current_size >= self.max_size) {
-            try self.rotate();
+            try self.rotate(io);
         }
     }
 };
 
 test "file logger rotation" {
-    const test_log = "zig-cache/rotate_test.log";
-    std.fs.cwd().deleteFile(test_log) catch {};
-    defer std.fs.cwd().deleteFile(test_log) catch {};
+    const io = std.testing.io;
+    const test_log = ".zig-cache/rotate_test.log";
+    std.Io.Dir.cwd().deleteFile(io, test_log) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_log) catch {};
 
-    var logger = try FileLogger.init(testing.allocator, test_log, 100);
-    defer logger.deinit();
+    var logger = try FileLogger.init(io, testing.allocator, test_log, 100);
+    defer logger.deinit(io);
 
     logger.min_level = .debug;
 
-    try logger.log(.info, "First message", .{});
-    try logger.log(.info, "Second message that will trigger rotation", .{});
+    try logger.log(io, .info, "First message", .{});
+    try logger.log(io, .info, "Second message that will trigger rotation", .{});
 
-    const content = try std.fs.cwd().readFileAlloc(testing.allocator, test_log, 1024);
+    const content = try std.Io.Dir.cwd().readFileAlloc(io, test_log, testing.allocator, .limited(1024));
     defer testing.allocator.free(content);
 
     try testing.expect(content.len < 150);
 }
 
 test "file logger large message heap fallback" {
-    const test_log = "zig-cache/large_log_test.log";
-    std.fs.cwd().deleteFile(test_log) catch {};
-    defer std.fs.cwd().deleteFile(test_log) catch {};
+    const io = std.testing.io;
+    const test_log = ".zig-cache/large_log_test.log";
+    std.Io.Dir.cwd().deleteFile(io, test_log) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_log) catch {};
 
-    var logger = try FileLogger.init(testing.allocator, test_log, 100000);
-    defer logger.deinit();
+    var logger = try FileLogger.init(io, testing.allocator, test_log, 100000);
+    defer logger.deinit(io);
 
     // Create a message larger than the 4096 byte stack buffer
     var large_data: [5000]u8 = undefined;
     @memset(&large_data, 'X');
 
-    try logger.log(.info, "Large: {s}", .{large_data});
+    try logger.log(io, .info, "Large: {s}", .{large_data});
 
-    const content = try std.fs.cwd().readFileAlloc(testing.allocator, test_log, 10000);
+    const content = try std.Io.Dir.cwd().readFileAlloc(io, test_log, testing.allocator, .limited(10000));
     defer testing.allocator.free(content);
 
     // Verify the large message was logged correctly
@@ -373,15 +380,15 @@ pub const ContextLogger = struct {
         }
     }
 
-    pub fn log(self: *ContextLogger, level: LogLevel, comptime fmt: []const u8, args: anytype) !void {
-        if (@intFromEnum(level) < @intFromEnum(self.base.min_level)) return;
+    pub fn log(self: *ContextLogger, io: std.Io, level: LogLevel, comptime fmt: []const u8, args: anytype) !void {
+        if (@backingInt(level) < @backingInt(self.base.min_level)) return;
 
-        const file = std.fs.File{ .handle = 2 };
+        const file = std.Io.File.stderr();
 
         // Buffer entire log line to prevent interleaving
         var buf: [2048]u8 = undefined;
-        var stream = std.io.fixedBufferStream(&buf);
-        const writer = stream.writer();
+        var stream = std.Io.Writer.fixed(&buf);
+        const writer = &stream;
 
         try writer.print("[{s}] ", .{level.asString()});
         try writer.print(fmt, args);
@@ -394,34 +401,36 @@ pub const ContextLogger = struct {
         try writer.writeByte('\n');
 
         // Single write operation for atomicity
-        try file.writeAll(stream.getWritten());
+        try file.writeStreamingAll(io, stream.buffered());
     }
 };
 
 test "context logger" {
+    const io = std.testing.io;
     var logger = ContextLogger.init(testing.allocator, .info);
     defer logger.deinit();
 
     try logger.setContext("request_id", "abc-123");
     try logger.setContext("user", "alice");
 
-    try logger.log(.info, "Processing request", .{});
+    try logger.log(io, .info, "Processing request", .{});
 }
 // ANCHOR_END: context_logger
 
 // ANCHOR: timed_operation
 /// Log with execution time measurement
 pub fn timedOperation(
+    io: std.Io,
     logger: *const SimpleLogger,
     operation_name: []const u8,
     comptime func: anytype,
     args: anytype,
 ) @TypeOf(@call(.auto, func, args)) {
-    const start = std.time.nanoTimestamp();
+    const start = std.Io.Clock.awake.now(io).toNanoseconds();
     defer {
-        const end = std.time.nanoTimestamp();
+        const end = std.Io.Clock.awake.now(io).toNanoseconds();
         const duration_ms = @divFloor(end - start, std.time.ns_per_ms);
-        logger.info("{s} completed in {d}ms", .{ operation_name, duration_ms });
+        logger.info(io, "{s} completed in {d}ms", .{ operation_name, duration_ms });
     }
 
     return @call(.auto, func, args);
@@ -437,10 +446,11 @@ fn slowOperation(n: u64) u64 {
 }
 
 test "timed operation" {
+    const io = std.testing.io;
     var logger = SimpleLogger.init(.info);
     logger.use_timestamps = false;
 
-    const result = timedOperation(&logger, "slow_operation", slowOperation, .{1000});
+    const result = timedOperation(io, &logger, "slow_operation", slowOperation, .{1000});
     try testing.expect(result > 0);
 }
 // ANCHOR_END: timed_operation
@@ -460,7 +470,7 @@ pub const LogFormatter = struct {
         message: []const u8,
         fields: anytype,
     ) ![]u8 {
-        var buffer = std.ArrayList(u8){};
+        var buffer = std.ArrayList(u8).empty;
         errdefer buffer.deinit(self.allocator);
 
         try buffer.appendSlice(self.allocator, "{\"level\":\"");
@@ -469,12 +479,12 @@ pub const LogFormatter = struct {
         try buffer.appendSlice(self.allocator, message);
         try buffer.append(self.allocator, '"');
 
-        inline for (@typeInfo(@TypeOf(fields)).@"struct".fields) |field| {
+        inline for (0..@typeInfo(@TypeOf(fields)).@"struct".field_names.len) |field_index| {
             try buffer.appendSlice(self.allocator, ",\"");
-            try buffer.appendSlice(self.allocator, field.name);
+            try buffer.appendSlice(self.allocator, @typeInfo(@TypeOf(fields)).@"struct".field_names[field_index]);
             try buffer.appendSlice(self.allocator, "\":");
 
-            const value = @field(fields, field.name);
+            const value = @field(fields, @typeInfo(@TypeOf(fields)).@"struct".field_names[field_index]);
             switch (@TypeOf(value)) {
                 []const u8 => {
                     try buffer.append(self.allocator, '"');
@@ -535,8 +545,8 @@ pub const RateLimitedLogger = struct {
         self.last_log_time.deinit();
     }
 
-    pub fn log(self: *RateLimitedLogger, key: []const u8, level: LogLevel, comptime fmt: []const u8, args: anytype) !void {
-        const now = std.time.nanoTimestamp();
+    pub fn log(self: *RateLimitedLogger, io: std.Io, key: []const u8, level: LogLevel, comptime fmt: []const u8, args: anytype) !void {
+        const now = std.Io.Clock.awake.now(io).toNanoseconds();
 
         if (self.last_log_time.get(key)) |last_time| {
             if (now - last_time < self.min_interval_ns) {
@@ -544,7 +554,7 @@ pub const RateLimitedLogger = struct {
             }
         }
 
-        self.base.log(level, fmt, args);
+        self.base.log(io, level, fmt, args);
 
         const key_copy = try self.allocator.dupe(u8, key);
         try self.last_log_time.put(key_copy, now);
@@ -552,13 +562,14 @@ pub const RateLimitedLogger = struct {
 };
 
 test "rate limited logger" {
+    const io = std.testing.io;
     var logger = RateLimitedLogger.init(testing.allocator, .info, 100);
     defer logger.deinit();
     logger.base.use_timestamps = false;
 
-    try logger.log("test_key", .info, "First message", .{});
-    try logger.log("test_key", .info, "Should be suppressed", .{});
+    try logger.log(io, "test_key", .info, "First message", .{});
+    try logger.log(io, "test_key", .info, "Should be suppressed", .{});
 
-    try logger.log("other_key", .info, "Different key allowed", .{});
+    try logger.log(io, "other_key", .info, "Different key allowed", .{});
 }
 // ANCHOR_END: rate_limited_logger

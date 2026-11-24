@@ -1,5 +1,5 @@
 // Recipe 11.4: Building a Simple HTTP Server
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // Educational demonstration of HTTP server patterns in Zig.
 // Shows request parsing, response building, routing, and middleware patterns.
@@ -95,8 +95,8 @@ pub const HttpStatus = enum(u16) {
 };
 
 test "http status codes" {
-    try testing.expectEqual(@as(u16, 200), @intFromEnum(HttpStatus.ok));
-    try testing.expectEqual(@as(u16, 404), @intFromEnum(HttpStatus.not_found));
+    try testing.expectEqual(@as(u16, 200), @backingInt(HttpStatus.ok));
+    try testing.expectEqual(@as(u16, 404), @backingInt(HttpStatus.not_found));
     try testing.expectEqualStrings("OK", HttpStatus.ok.toText());
     try testing.expectEqualStrings("Not Found", HttpStatus.not_found.toText());
 }
@@ -206,7 +206,7 @@ pub const HttpRequest = struct {
         }
 
         // Remaining is body (simplified - real parsing would use Content-Length)
-        var body_parts: std.ArrayList(u8) = .{};
+        var body_parts: std.ArrayList(u8) = .empty;
         defer body_parts.deinit(allocator);
 
         while (lines.next()) |line| {
@@ -320,14 +320,14 @@ pub const HttpResponse = struct {
     }
 
     pub fn build(self: HttpResponse, allocator: std.mem.Allocator) ![]u8 {
-        var result: std.ArrayList(u8) = .{};
-        errdefer result.deinit(allocator);
+        var result = std.Io.Writer.Allocating.init(allocator);
+        errdefer result.deinit();
 
-        const writer = result.writer(allocator);
+        const writer = &result.writer;
 
         // Status line
         try writer.print("HTTP/1.1 {d} {s}\r\n", .{
-            @intFromEnum(self.status),
+            @backingInt(self.status),
             self.status.toText(),
         });
 
@@ -343,7 +343,7 @@ pub const HttpResponse = struct {
         // Body
         try writer.writeAll(self.body);
 
-        return result.toOwnedSlice(allocator);
+        return result.toOwnedSlice();
     }
 };
 
@@ -411,7 +411,7 @@ pub const Router = struct {
 
     pub fn init(allocator: std.mem.Allocator) Router {
         return .{
-            .routes = .{},
+            .routes = .empty,
             .allocator = allocator,
         };
     }
@@ -495,7 +495,7 @@ pub const MiddlewareChain = struct {
 
     pub fn init(allocator: std.mem.Allocator) MiddlewareChain {
         return .{
-            .middlewares = .{},
+            .middlewares = .empty,
             .allocator = allocator,
         };
     }

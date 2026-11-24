@@ -102,7 +102,7 @@ pub const GraphQLQuery = struct {
     }
 
     pub fn buildRequest(self: *const GraphQLQuery) ![]const u8 {
-        var buffer = std.ArrayList(u8){};
+        var buffer = std.ArrayList(u8).empty;
         defer buffer.deinit(self.allocator);
 
         try buffer.appendSlice(self.allocator, "{\"query\":\"");
@@ -219,7 +219,7 @@ pub const GraphQLResponse = struct {
 
     pub fn addError(self: *GraphQLResponse, error_msg: []const u8) !void {
         if (self.errors == null) {
-            self.errors = std.ArrayList(GraphQLError){};
+            self.errors = std.ArrayList(GraphQLError).empty;
         }
 
         var err = try GraphQLError.init(self.allocator, error_msg);
@@ -328,7 +328,7 @@ pub const Fragment = struct {
     }
 
     pub fn toGraphQL(self: *const Fragment) ![]const u8 {
-        var buffer = std.ArrayList(u8){};
+        var buffer = std.ArrayList(u8).empty;
         defer buffer.deinit(self.allocator);
 
         try buffer.appendSlice(self.allocator, "fragment ");

@@ -170,9 +170,12 @@ Zig can generate C headers automatically. In your build.zig:
 ```zig
 const lib = b.addLibrary(.{
     .name = "mylib",
-    .root_source_file = b.path("mylib.zig"),
+    .root_module = b.createModule(.{
+        .root_source_file = b.path("mylib.zig"),
+    }),
 });
-lib.emit_h = true;  // Generate header file
+const header = b.addInstallHeaderFile(lib.getEmittedH(), "mylib.h");
+b.getInstallStep().dependOn(&header.step);
 ```
 
 ## See Also

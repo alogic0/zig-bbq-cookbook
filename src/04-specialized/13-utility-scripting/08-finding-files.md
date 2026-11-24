@@ -16,7 +16,7 @@ Search recursively for files matching an exact name:
 
 Finding files is a common task in system administration and build scripts. Zig's filesystem APIs make it straightforward to implement custom search logic.
 
-All the file-finding functions use `std.fs.Dir.Walker`, which provides iterative directory traversal. This prevents file descriptor exhaustion that can occur with recursive approaches in deeply nested directory structures. Walker maintains only 1-2 open file descriptors regardless of directory depth, making it safe for arbitrarily deep trees.
+All the file-finding functions use `std.Io.Dir.Walker`, which provides iterative directory traversal. This prevents file descriptor exhaustion that can occur with recursive approaches in deeply nested directory structures. Walker maintains only 1-2 open file descriptors regardless of directory depth, making it safe for arbitrarily deep trees.
 
 ### Pattern Matching
 
@@ -105,7 +105,7 @@ Common errors:
 
 Always handle permission errors gracefully. Some directories may be unreadable even by root.
 
-Note: Using `std.fs.Dir.Walker` eliminates the `error.SystemResources` (file descriptor exhaustion) issue that can occur with recursive directory traversal.
+Note: Using `std.Io.Dir.Walker` eliminates the `error.SystemResources` (file descriptor exhaustion) issue that can occur with recursive directory traversal.
 
 ### Platform Considerations
 
@@ -127,13 +127,14 @@ Note: Using `std.fs.Dir.Walker` eliminates the `error.SystemResources` (file des
 ### Example Usage
 
 ```zig
-pub fn main() !void {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
+pub fn main(init: std.process.Init) !void {
+    const io = init.io;
+    var gpa = std.heap.DebugAllocator(.{}){};
     defer _ = gpa.deinit();
     const allocator = gpa.allocator();
 
     // Find all .zig files
-    const zig_files = try findFilesByExtension(allocator, "src", ".zig");
+    const zig_files = try findFilesByExtension(io, allocator, "src", ".zig");
     defer {
         for (zig_files) |path| allocator.free(path);
         allocator.free(zig_files);
@@ -145,7 +146,7 @@ pub fn main() !void {
     }
 
     // Find large files
-    const large_files = try findFilesLargerThan(allocator, ".", 1024 * 1024);
+    const large_files = try findFilesLargerThan(io, allocator, ".", 1024 * 1024);
     defer {
         for (large_files) |path| allocator.free(path);
         allocator.free(large_files);
@@ -162,14 +163,14 @@ pub fn main() !void {
 
 **Find Source Files:**
 ```zig
-fn isSourceFile(entry: std.fs.Dir.Entry) bool {
+fn isSourceFile(entry: std.Io.Dir.Entry) bool {
     if (entry.kind != .file) return false;
     return std.mem.endsWith(u8, entry.name, ".zig") or
-           std.mem.endsWith(u8, entry.name, ".c") or
-           std.mem.endsWith(u8, entry.name, ".cpp");
+        std.mem.endsWith(u8, entry.name, ".c") or
+        std.mem.endsWith(u8, entry.name, ".cpp");
 }
 
-const sources = try findFilesMatching(allocator, ".", &isSourceFile);
+const sources = try findFilesMatching(io, allocator, ".", &isSourceFile);
 ```
 
 **Find Recent Files:**
@@ -177,7 +178,7 @@ const sources = try findFilesMatching(allocator, ".", &isSourceFile);
 fn findModifiedSince(
     allocator: std.mem.Allocator,
     dir_path: []const u8,
-    since: i64,  // Unix timestamp
+    since: i64, // Unix timestamp
 ) ![][]const u8 {
     // Implementation checks file.stat().mtime
 }
@@ -193,7 +194,7 @@ fn shouldSkipDir(name: []const u8) bool {
 
 // Walker automatically handles subdirectories
 // You can check basename to skip specific directories:
-const basename = std.fs.path.basename(entry.path);
+const basename = std.Io.Dir.path.basename(entry.path);
 if (shouldSkipDir(basename)) continue;
 ```
 

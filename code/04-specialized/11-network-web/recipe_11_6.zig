@@ -49,17 +49,17 @@ pub const HttpStatus = enum(u16) {
     service_unavailable = 503,
 
     pub fn isSuccess(self: HttpStatus) bool {
-        const code = @intFromEnum(self);
+        const code = @backingInt(self);
         return code >= 200 and code < 300;
     }
 
     pub fn isClientError(self: HttpStatus) bool {
-        const code = @intFromEnum(self);
+        const code = @backingInt(self);
         return code >= 400 and code < 500;
     }
 
     pub fn isServerError(self: HttpStatus) bool {
-        const code = @intFromEnum(self);
+        const code = @backingInt(self);
         return code >= 500 and code < 600;
     }
 };
@@ -166,7 +166,7 @@ pub const RestRequest = struct {
     }
 
     pub fn buildUrl(self: *const RestRequest) ![]const u8 {
-        var url = std.ArrayList(u8){};
+        var url = std.ArrayList(u8).empty;
         defer url.deinit(self.allocator);
 
         try url.appendSlice(self.allocator, self.path);
@@ -346,7 +346,7 @@ pub const ResourceHandler = struct {
 
     pub fn handleGet(self: *ResourceHandler, id: []const u8) !RestResponse {
         var response = RestResponse.init(self.allocator, .ok);
-        var body = std.ArrayList(u8){};
+        var body = std.ArrayList(u8).empty;
         defer body.deinit(self.allocator);
 
         try body.appendSlice(self.allocator, "{\"id\":");

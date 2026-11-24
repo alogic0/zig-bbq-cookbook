@@ -173,17 +173,17 @@ var lib = MyLibrary.init(allocator, std_logger.logger());
 
 **File logging:**
 ```zig
-const log_file = try std.fs.cwd().createFile("app.log", .{});
-defer log_file.close();
+const log_file = try std.Io.Dir.cwd().createFile(io, "app.log", .{});
+defer log_file.close(io);
 
-var file_logger = FileLogger.init(log_file, .debug, true);
+var file_logger = FileLogger.init(io, log_file, .debug, true);
 var lib = MyLibrary.init(allocator, file_logger.logger());
 ```
 
 **Multi-destination logging:**
 ```zig
 var std_logger = StdLogger.init(.info);
-var file_logger = FileLogger.init(log_file, .debug, true);
+var file_logger = FileLogger.init(io, log_file, .debug, true);
 
 const loggers = [_]Logger{
     std_logger.logger(),
@@ -199,11 +199,7 @@ var lib = MyLibrary.init(allocator, multi.logger());
 **Contextual logging:**
 ```zig
 var base_logger = StdLogger.init(.info);
-var ctx_logger = try ContextualLogger.init(
-    allocator,
-    base_logger.logger(),
-    "DatabaseModule"
-);
+var ctx_logger = try ContextualLogger.init(allocator, base_logger.logger(), "DatabaseModule");
 defer ctx_logger.deinit();
 
 var lib = MyLibrary.init(allocator, ctx_logger.logger());
@@ -250,8 +246,8 @@ pub const StructuredLogger = struct {
         const self: *StructuredLogger = @ptrCast(@alignCast(context));
 
         var buf: [2048]u8 = undefined;
-        var stream = std.io.fixedBufferStream(&buf);
-        const writer = stream.writer();
+        var stream = std.Io.Writer.fixed(&buf);
+        const writer = &stream;
 
         writer.print("{s}", .{message}) catch return;
 
@@ -260,7 +256,7 @@ pub const StructuredLogger = struct {
             writer.print(" {s}={s}", .{ entry.key_ptr.*, entry.value_ptr.* }) catch return;
         }
 
-        self.base.logFn(self.base.context, level, stream.getWritten());
+        self.base.logFn(self.base.context, level, stream.buffered());
     }
 };
 ```
@@ -269,20 +265,20 @@ pub const StructuredLogger = struct {
 ```zig
 pub const AsyncSafeLogger = struct {
     base: Logger,
-    mutex: std.Thread.Mutex,
+    mutex: std.Io.Mutex,
 
     pub fn init(base: Logger) AsyncSafeLogger {
         return .{
             .base = base,
-            .mutex = .{},
+            .mutex = .init,
         };
     }
 
-    fn logCallback(context: *anyopaque, level: Logger.LogLevel, message: []const u8) void {
+    fn logCallback(io: std.Io, context: *anyopaque, level: Logger.LogLevel, message: []const u8) void {
         const self: *AsyncSafeLogger = @ptrCast(@alignCast(context));
 
-        self.mutex.lock();
-        defer self.mutex.unlock();
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
 
         self.base.logFn(self.base.context, level, message);
     }
@@ -304,10 +300,10 @@ pub const RateLimitedLogger = struct {
         };
     }
 
-    fn logCallback(context: *anyopaque, level: Logger.LogLevel, message: []const u8) void {
+    fn logCallback(io: std.Io, context: *anyopaque, level: Logger.LogLevel, message: []const u8) void {
         const self: *RateLimitedLogger = @ptrCast(@alignCast(context));
 
-        const now = std.time.nanoTimestamp();
+        const now = std.Io.Clock.awake.now(io).toNanoseconds();
         if (now - self.last_log_time < self.min_interval_ns) {
             return; // Rate limited
         }
@@ -323,7 +319,7 @@ pub const RateLimitedLogger = struct {
 **Capture logs in tests:**
 ```zig
 test "library operations are logged" {
-    var log_messages = std.ArrayList([]const u8){};
+    var log_messages = std.ArrayList([]const u8).empty;
     defer {
         for (log_messages.items) |msg| {
             testing.allocator.free(msg);
@@ -430,7 +426,7 @@ pub fn appLoggerAdapter(app_logger: *YourAppLogger) Logger {
         .logFn = struct {
             fn logCallback(context: *anyopaque, level: Logger.LogLevel, message: []const u8) void {
                 const logger: *YourAppLogger = @ptrCast(@alignCast(context));
-                logger.log(@intFromEnum(level), message);
+                logger.log(@backingInt(level), message);
             }
         }.logCallback,
     };

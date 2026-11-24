@@ -6,7 +6,7 @@ You want to create idiomatic Zig wrappers around existing C library functions to
 
 ## Solution
 
-Import C headers with `@cImport` and create wrapper functions that translate between C and Zig conventions.
+Import C headers with `b.addTranslateC` and create wrapper functions that translate between C and Zig conventions.
 
 ```zig
 {{#include ../../../code/04-specialized/15-c-interoperability/recipe_15_5.zig:c_library_import}}

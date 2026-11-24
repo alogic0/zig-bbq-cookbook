@@ -1,8 +1,8 @@
 const std = @import("std");
 const testing = std.testing;
 const Thread = std.Thread;
-const Mutex = Thread.Mutex;
-const Condition = Thread.Condition;
+const Mutex = std.Io.Mutex;
+const Condition = std.Io.Condition;
 
 // ANCHOR: basic_condition
 const WaitNotify = struct {
@@ -13,45 +13,46 @@ const WaitNotify = struct {
     fn init() WaitNotify {
         return .{
             .ready = false,
-            .mutex = .{},
-            .condition = .{},
+            .mutex = .init,
+            .condition = .init,
         };
     }
 
-    fn wait(self: *WaitNotify) void {
-        self.mutex.lock();
-        defer self.mutex.unlock();
+    fn wait(self: *WaitNotify, io: std.Io) void {
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
 
         while (!self.ready) {
-            self.condition.wait(&self.mutex);
+            self.condition.waitUncancelable(io, &self.mutex);
         }
     }
 
-    fn notify(self: *WaitNotify) void {
-        self.mutex.lock();
-        defer self.mutex.unlock();
+    fn notify(self: *WaitNotify, io: std.Io) void {
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
 
         self.ready = true;
-        self.condition.signal();
+        self.condition.signal(io);
     }
 };
 
-fn waiter(wn: *WaitNotify, result: *i32) void {
-    wn.wait();
+fn waiter(io: std.Io, wn: *WaitNotify, result: *i32) void {
+    wn.wait(io);
     result.* = 42;
 }
 
-fn notifier(wn: *WaitNotify) void {
-    Thread.sleep(10 * std.time.ns_per_ms);
-    wn.notify();
+fn notifier(io: std.Io, wn: *WaitNotify) void {
+    io.sleep(.fromNanoseconds(@intCast(10 * std.time.ns_per_ms)), .awake) catch {};
+    wn.notify(io);
 }
 
 test "basic wait and notify" {
+    const io = std.testing.io;
     var wn = WaitNotify.init();
     var result: i32 = 0;
 
-    const wait_thread = try Thread.spawn(.{}, waiter, .{ &wn, &result });
-    const notify_thread = try Thread.spawn(.{}, notifier, .{&wn});
+    const wait_thread = try Thread.spawn(.{}, waiter, .{ io, &wn, &result });
+    const notify_thread = try Thread.spawn(.{}, notifier, .{ io, &wn });
 
     wait_thread.join();
     notify_thread.join();
@@ -78,9 +79,9 @@ const BlockingQueue = struct {
             .head = 0,
             .tail = 0,
             .count = 0,
-            .mutex = .{},
-            .not_empty = .{},
-            .not_full = .{},
+            .mutex = .init,
+            .not_empty = .init,
+            .not_full = .init,
             .capacity = capacity,
         };
     }
@@ -89,63 +90,64 @@ const BlockingQueue = struct {
         allocator.free(self.buffer);
     }
 
-    fn push(self: *BlockingQueue, item: i32) void {
-        self.mutex.lock();
-        defer self.mutex.unlock();
+    fn push(self: *BlockingQueue, io: std.Io, item: i32) void {
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
 
         while (self.count >= self.capacity) {
-            self.not_full.wait(&self.mutex);
+            self.not_full.waitUncancelable(io, &self.mutex);
         }
 
         self.buffer[self.tail] = item;
         self.tail = (self.tail + 1) % self.capacity;
         self.count += 1;
 
-        self.not_empty.signal();
+        self.not_empty.signal(io);
     }
 
-    fn pop(self: *BlockingQueue) i32 {
-        self.mutex.lock();
-        defer self.mutex.unlock();
+    fn pop(self: *BlockingQueue, io: std.Io) i32 {
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
 
         while (self.count == 0) {
-            self.not_empty.wait(&self.mutex);
+            self.not_empty.waitUncancelable(io, &self.mutex);
         }
 
         const item = self.buffer[self.head];
         self.head = (self.head + 1) % self.capacity;
         self.count -= 1;
 
-        self.not_full.signal();
+        self.not_full.signal(io);
 
         return item;
     }
 };
 
-fn blockingProducer(queue: *BlockingQueue) void {
+fn blockingProducer(io: std.Io, queue: *BlockingQueue) void {
     var i: i32 = 0;
     while (i < 20) : (i += 1) {
-        queue.push(i);
+        queue.push(io, i);
     }
 }
 
-fn blockingConsumer(queue: *BlockingQueue, sum: *i32) void {
+fn blockingConsumer(io: std.Io, queue: *BlockingQueue, sum: *i32) void {
     var total: i32 = 0;
     var i: i32 = 0;
     while (i < 20) : (i += 1) {
-        total += queue.pop();
+        total += queue.pop(io);
     }
     sum.* = total;
 }
 
 test "blocking queue with conditions" {
+    const io = std.testing.io;
     var queue = try BlockingQueue.init(testing.allocator, 5);
     defer queue.deinit(testing.allocator);
 
     var sum: i32 = 0;
 
-    const producer_thread = try Thread.spawn(.{}, blockingProducer, .{&queue});
-    const consumer_thread = try Thread.spawn(.{}, blockingConsumer, .{ &queue, &sum });
+    const producer_thread = try Thread.spawn(.{}, blockingProducer, .{ io, &queue });
+    const consumer_thread = try Thread.spawn(.{}, blockingConsumer, .{ io, &queue, &sum });
 
     producer_thread.join();
     consumer_thread.join();
@@ -164,47 +166,48 @@ const Semaphore = struct {
     fn init(initial_count: usize) Semaphore {
         return .{
             .count = initial_count,
-            .mutex = .{},
-            .condition = .{},
+            .mutex = .init,
+            .condition = .init,
         };
     }
 
-    fn acquire(self: *Semaphore) void {
-        self.mutex.lock();
-        defer self.mutex.unlock();
+    fn acquire(self: *Semaphore, io: std.Io) void {
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
 
         while (self.count == 0) {
-            self.condition.wait(&self.mutex);
+            self.condition.waitUncancelable(io, &self.mutex);
         }
 
         self.count -= 1;
     }
 
-    fn release(self: *Semaphore) void {
-        self.mutex.lock();
-        defer self.mutex.unlock();
+    fn release(self: *Semaphore, io: std.Io) void {
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
 
         self.count += 1;
-        self.condition.signal();
+        self.condition.signal(io);
     }
 };
 
-fn semWorker(sem: *Semaphore, counter: *std.atomic.Value(i32)) void {
-    sem.acquire();
-    defer sem.release();
+fn semWorker(io: std.Io, sem: *Semaphore, counter: *std.atomic.Value(i32)) void {
+    sem.acquire(io);
+    defer sem.release(io);
 
     // Critical section
     _ = counter.fetchAdd(@as(i32, 1), .monotonic);
-    Thread.sleep(5 * std.time.ns_per_ms);
+    io.sleep(.fromNanoseconds(@intCast(5 * std.time.ns_per_ms)), .awake) catch {};
 }
 
 test "semaphore limits concurrency" {
+    const io = std.testing.io;
     var sem = Semaphore.init(2); // Max 2 concurrent
     var counter = std.atomic.Value(i32).init(0);
 
     var threads: [5]Thread = undefined;
     for (&threads) |*thread| {
-        thread.* = try Thread.spawn(.{}, semWorker, .{ &sem, &counter });
+        thread.* = try Thread.spawn(.{}, semWorker, .{ io, &sem, &counter });
     }
 
     for (threads) |thread| {
@@ -228,14 +231,14 @@ const Barrier = struct {
             .count = count,
             .waiting = 0,
             .generation = 0,
-            .mutex = .{},
-            .condition = .{},
+            .mutex = .init,
+            .condition = .init,
         };
     }
 
-    fn wait(self: *Barrier) void {
-        self.mutex.lock();
-        defer self.mutex.unlock();
+    fn wait(self: *Barrier, io: std.Io) void {
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
 
         const gen = self.generation;
         self.waiting += 1;
@@ -244,34 +247,35 @@ const Barrier = struct {
             // Last thread arrives
             self.waiting = 0;
             self.generation += 1;
-            self.condition.broadcast();
+            self.condition.broadcast(io);
         } else {
             // Wait for others
             while (gen == self.generation) {
-                self.condition.wait(&self.mutex);
+                self.condition.waitUncancelable(io, &self.mutex);
             }
         }
     }
 };
 
-fn barrierWorker(barrier: *Barrier, id: usize, results: []usize, phase: *std.atomic.Value(usize)) void {
+fn barrierWorker(io: std.Io, barrier: *Barrier, id: usize, results: []usize, phase: *std.atomic.Value(usize)) void {
     // Phase 1
     results[id] = id * 2;
 
-    barrier.wait(); // Sync point
+    barrier.wait(io); // Sync point
 
     // Phase 2 - all threads have completed phase 1
     _ = phase.fetchAdd(@as(usize, 1), .monotonic);
 }
 
 test "barrier synchronization" {
+    const io = std.testing.io;
     var barrier = Barrier.init(4);
     var results: [4]usize = undefined;
     var phase = std.atomic.Value(usize).init(0);
 
     var threads: [4]Thread = undefined;
     for (&threads, 0..) |*thread, i| {
-        thread.* = try Thread.spawn(.{}, barrierWorker, .{ &barrier, i, &results, &phase });
+        thread.* = try Thread.spawn(.{}, barrierWorker, .{ io, &barrier, i, &results, &phase });
     }
 
     for (threads) |thread| {
@@ -298,44 +302,45 @@ const Latch = struct {
     fn init(count: usize) Latch {
         return .{
             .count = std.atomic.Value(usize).init(count),
-            .mutex = .{},
-            .condition = .{},
+            .mutex = .init,
+            .condition = .init,
         };
     }
 
-    fn countDown(self: *Latch) void {
+    fn countDown(self: *Latch, io: std.Io) void {
         const old = self.count.fetchSub(@as(usize, 1), .release);
         if (old == 1) {
-            self.mutex.lock();
-            defer self.mutex.unlock();
-            self.condition.broadcast();
+            self.mutex.lockUncancelable(io);
+            defer self.mutex.unlock(io);
+            self.condition.broadcast(io);
         }
     }
 
-    fn wait(self: *Latch) void {
-        self.mutex.lock();
-        defer self.mutex.unlock();
+    fn wait(self: *Latch, io: std.Io) void {
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
 
         while (self.count.load(.acquire) > 0) {
-            self.condition.wait(&self.mutex);
+            self.condition.waitUncancelable(io, &self.mutex);
         }
     }
 };
 
-fn latchWorker(latch: *Latch) void {
-    Thread.sleep(10 * std.time.ns_per_ms);
-    latch.countDown();
+fn latchWorker(io: std.Io, latch: *Latch) void {
+    io.sleep(.fromNanoseconds(@intCast(10 * std.time.ns_per_ms)), .awake) catch {};
+    latch.countDown(io);
 }
 
 test "latch waits for all events" {
+    const io = std.testing.io;
     var latch = Latch.init(3);
 
     var threads: [3]Thread = undefined;
     for (&threads) |*thread| {
-        thread.* = try Thread.spawn(.{}, latchWorker, .{&latch});
+        thread.* = try Thread.spawn(.{}, latchWorker, .{ io, &latch });
     }
 
-    latch.wait(); // Block until all threads count down
+    latch.wait(io); // Block until all threads count down
 
     for (threads) |thread| {
         thread.join();
@@ -354,45 +359,46 @@ const BroadcastSignal = struct {
     fn init() BroadcastSignal {
         return .{
             .flag = false,
-            .mutex = .{},
-            .condition = .{},
+            .mutex = .init,
+            .condition = .init,
         };
     }
 
-    fn wait(self: *BroadcastSignal) void {
-        self.mutex.lock();
-        defer self.mutex.unlock();
+    fn wait(self: *BroadcastSignal, io: std.Io) void {
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
 
         while (!self.flag) {
-            self.condition.wait(&self.mutex);
+            self.condition.waitUncancelable(io, &self.mutex);
         }
     }
 
-    fn broadcast(self: *BroadcastSignal) void {
-        self.mutex.lock();
-        defer self.mutex.unlock();
+    fn broadcast(self: *BroadcastSignal, io: std.Io) void {
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
 
         self.flag = true;
-        self.condition.broadcast(); // Wake all waiters
+        self.condition.broadcast(io); // Wake all waiters
     }
 };
 
-fn broadcastWaiter(signal: *BroadcastSignal, counter: *std.atomic.Value(i32)) void {
-    signal.wait();
+fn broadcastWaiter(io: std.Io, signal: *BroadcastSignal, counter: *std.atomic.Value(i32)) void {
+    signal.wait(io);
     _ = counter.fetchAdd(@as(i32, 1), .monotonic);
 }
 
 test "broadcast wakes all waiters" {
+    const io = std.testing.io;
     var signal = BroadcastSignal.init();
     var counter = std.atomic.Value(i32).init(0);
 
     var threads: [5]Thread = undefined;
     for (&threads) |*thread| {
-        thread.* = try Thread.spawn(.{}, broadcastWaiter, .{ &signal, &counter });
+        thread.* = try Thread.spawn(.{}, broadcastWaiter, .{ io, &signal, &counter });
     }
 
-    Thread.sleep(20 * std.time.ns_per_ms);
-    signal.broadcast();
+    io.sleep(.fromNanoseconds(@intCast(20 * std.time.ns_per_ms)), .awake) catch {};
+    signal.broadcast(io);
 
     for (threads) |thread| {
         thread.join();
@@ -411,20 +417,22 @@ const TimedWait = struct {
     fn init() TimedWait {
         return .{
             .ready = false,
-            .mutex = .{},
-            .condition = .{},
+            .mutex = .init,
+            .condition = .init,
         };
     }
 
-    fn waitFor(self: *TimedWait, timeout_ms: u64) bool {
-        self.mutex.lock();
-        defer self.mutex.unlock();
+    fn waitFor(self: *TimedWait, io: std.Io, timeout_ms: u64) bool {
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
 
         const timeout_ns = timeout_ms * std.time.ns_per_ms;
 
+        const timeout: std.Io.Timeout = .{ .duration = .{ .raw = .fromNanoseconds(@intCast(timeout_ns)), .clock = .awake } };
+        const deadline = timeout.toDeadline(io);
         while (!self.ready) {
-            // Use native timedWait which returns error.Timeout if time expires
-            self.condition.timedWait(&self.mutex, timeout_ns) catch {
+            // Keep one deadline across spurious wakeups.
+            self.condition.waitTimeout(io, &self.mutex, deadline) catch {
                 return false; // Timeout
             };
         }
@@ -432,36 +440,38 @@ const TimedWait = struct {
         return true;
     }
 
-    fn signal(self: *TimedWait) void {
-        self.mutex.lock();
-        defer self.mutex.unlock();
+    fn signal(self: *TimedWait, io: std.Io) void {
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
 
         self.ready = true;
-        self.condition.signal();
+        self.condition.signal(io);
     }
 };
 
 test "timed wait timeout" {
+    const io = std.testing.io;
     var tw = TimedWait.init();
 
-    const timed_out = !tw.waitFor(50);
+    const timed_out = !tw.waitFor(io, 50);
     try testing.expect(timed_out);
 }
 
 test "timed wait success" {
+    const io = std.testing.io;
     var tw = TimedWait.init();
 
-    const thread = try Thread.spawn(.{}, timedSignaler, .{&tw});
+    const thread = try Thread.spawn(.{}, timedSignaler, .{ io, &tw });
 
-    const success = tw.waitFor(100);
+    const success = tw.waitFor(io, 100);
     try testing.expect(success);
 
     thread.join();
 }
 
-fn timedSignaler(tw: *TimedWait) void {
-    Thread.sleep(20 * std.time.ns_per_ms);
-    tw.signal();
+fn timedSignaler(io: std.Io, tw: *TimedWait) void {
+    io.sleep(.fromNanoseconds(@intCast(20 * std.time.ns_per_ms)), .awake) catch {};
+    tw.signal(io);
 }
 // ANCHOR_END: timed_wait
 
@@ -474,26 +484,26 @@ const Event = struct {
     fn init() Event {
         return .{
             .signaled = std.atomic.Value(bool).init(false),
-            .mutex = .{},
-            .condition = .{},
+            .mutex = .init,
+            .condition = .init,
         };
     }
 
-    fn wait(self: *Event) void {
-        self.mutex.lock();
-        defer self.mutex.unlock();
+    fn wait(self: *Event, io: std.Io) void {
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
 
         while (!self.signaled.load(.acquire)) {
-            self.condition.wait(&self.mutex);
+            self.condition.waitUncancelable(io, &self.mutex);
         }
     }
 
-    fn set(self: *Event) void {
+    fn set(self: *Event, io: std.Io) void {
         self.signaled.store(true, .release);
 
-        self.mutex.lock();
-        defer self.mutex.unlock();
-        self.condition.broadcast();
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
+        self.condition.broadcast(io);
     }
 
     fn reset(self: *Event) void {
@@ -501,19 +511,20 @@ const Event = struct {
     }
 };
 
-fn eventWaiter(event: *Event, result: *i32) void {
-    event.wait();
+fn eventWaiter(io: std.Io, event: *Event, result: *i32) void {
+    event.wait(io);
     result.* = 100;
 }
 
 test "event signaling" {
+    const io = std.testing.io;
     var event = Event.init();
     var result: i32 = 0;
 
-    const thread = try Thread.spawn(.{}, eventWaiter, .{ &event, &result });
+    const thread = try Thread.spawn(.{}, eventWaiter, .{ io, &event, &result });
 
-    Thread.sleep(10 * std.time.ns_per_ms);
-    event.set();
+    io.sleep(.fromNanoseconds(@intCast(10 * std.time.ns_per_ms)), .awake) catch {};
+    event.set(io);
 
     thread.join();
 

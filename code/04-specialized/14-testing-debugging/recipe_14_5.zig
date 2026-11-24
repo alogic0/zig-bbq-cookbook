@@ -14,7 +14,7 @@ test "skip on specific platform" {
 }
 
 test "skip based on build mode" {
-    if (builtin.mode == .ReleaseFast) {
+    if (builtin.mode == .fast) {
         // Skip in release mode
         return error.SkipZigTest;
     }
@@ -47,7 +47,7 @@ test "works for positive values" {
 // ANCHOR_END: expected_failure
 
 // ANCHOR: version_dependent
-const MIN_ZIG_VERSION = std.SemanticVersion{ .major = 0, .minor = 13, .patch = 0 };
+const MIN_ZIG_VERSION = std.SemanticVersion{ .major = 0, .minor = 17, .patch = 0 };
 
 fn requiresMinVersion() !void {
     if (builtin.zig_version.order(MIN_ZIG_VERSION) == .lt) {
@@ -58,7 +58,7 @@ fn requiresMinVersion() !void {
 test "skip if zig version too old" {
     try requiresMinVersion();
 
-    // This test only runs on Zig 0.13.0 or newer
+    // This test only runs on Zig 0.17.0 or newer
     try testing.expectEqual(@as(i32, 1), 1);
 }
 // ANCHOR_END: version_dependent
@@ -77,15 +77,15 @@ test "experimental feature test" {
 // ANCHOR_END: feature_flag
 
 // ANCHOR: environment_based
-fn isCI() bool {
+fn isCI(environ: std.process.Environ) bool {
     const allocator = testing.allocator;
-    const ci = std.process.getEnvVarOwned(allocator, "CI") catch return false;
+    const ci = environ.getAlloc(allocator, "CI") catch return false;
     defer allocator.free(ci);
     return std.mem.eql(u8, ci, "true");
 }
 
 test "skip in CI environment" {
-    if (isCI()) {
+    if (isCI(.empty)) {
         return error.SkipZigTest;
     }
 
@@ -113,14 +113,15 @@ test "slow performance test" {
 // ANCHOR_END: slow_test
 
 // ANCHOR: resource_check
-fn hasRequiredResource() bool {
+fn hasRequiredResource(io: std.Io) bool {
     // Check if required file exists
-    std.fs.cwd().access("test-resource.txt", .{}) catch return false;
+    std.Io.Dir.cwd().access(io, "test-resource.txt", .{}) catch return false;
     return true;
 }
 
 test "skip if resource missing" {
-    if (!hasRequiredResource()) {
+    const io = std.testing.io;
+    if (!hasRequiredResource(io)) {
         return error.SkipZigTest;
     }
 
@@ -222,10 +223,10 @@ test "conditionally run based on name" {
 
 // ANCHOR: graceful_degradation
 const NetworkTest = struct {
-    fn requiresNetwork() !void {
+    fn requiresNetwork(environ: std.process.Environ) !void {
         // Try to detect network availability
         const allocator = testing.allocator;
-        const no_network = std.process.getEnvVarOwned(allocator, "NO_NETWORK") catch null;
+        const no_network = environ.getAlloc(allocator, "NO_NETWORK") catch null;
         if (no_network) |val| {
             defer allocator.free(val);
             if (std.mem.eql(u8, val, "1")) {
@@ -236,7 +237,7 @@ const NetworkTest = struct {
 };
 
 test "network-dependent test" {
-    try NetworkTest.requiresNetwork();
+    try NetworkTest.requiresNetwork(.empty);
 
     // Network test code here
     try testing.expectEqual(@as(i32, 1), 1);
@@ -284,9 +285,9 @@ const TestCategory = enum {
     flaky,
 };
 
-fn shouldRunCategory(category: TestCategory) bool {
+fn shouldRunCategory(environ: std.process.Environ, category: TestCategory) bool {
     const allocator = testing.allocator;
-    const test_category = std.process.getEnvVarOwned(allocator, "TEST_CATEGORY") catch return true;
+    const test_category = environ.getAlloc(allocator, "TEST_CATEGORY") catch return true;
     defer allocator.free(test_category);
 
     return switch (category) {
@@ -298,7 +299,7 @@ fn shouldRunCategory(category: TestCategory) bool {
 }
 
 test "unit test category" {
-    if (!shouldRunCategory(.unit)) {
+    if (!shouldRunCategory(.empty, .unit)) {
         return error.SkipZigTest;
     }
 
@@ -306,7 +307,7 @@ test "unit test category" {
 }
 
 test "integration test category" {
-    if (!shouldRunCategory(.integration)) {
+    if (!shouldRunCategory(.empty, .integration)) {
         return error.SkipZigTest;
     }
 

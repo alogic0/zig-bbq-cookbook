@@ -64,6 +64,7 @@ defer {
 // Access element properties
 const name_attr = element.attributes.get("name"); // "Alice"
 const content = element.content; // "Software Engineer"
+
 ```
 
 ### Parsing Nested XML
@@ -109,6 +110,7 @@ const xml = try writer.writeElement(element);
 defer testing.allocator.free(xml);
 
 // Result: <data>&lt;tag&gt; &amp; &quot;quotes&quot; &apos;apostrophes&apos;</data>
+
 ```
 
 The parser automatically unescapes entities when reading:
@@ -124,6 +126,7 @@ defer {
 }
 
 // element.content is "<tag> & \"quotes\""
+
 ```
 
 ## Discussion
@@ -146,10 +149,22 @@ The implementation uses explicit allocator passing and proper cleanup:
 ```zig
 pub const XmlElement = struct {
     name: []const u8,
-    attributes: std.StringArrayHashMap([]const u8),
+    attributes: std.array_hash_map.String([]const u8),
     content: ?[]const u8,
     children: std.ArrayList(*XmlElement),
     allocator: std.mem.Allocator,
+
+    pub fn init(allocator: std.mem.Allocator, name: []const u8) !*XmlElement {
+        const elem = try allocator.create(XmlElement);
+        elem.* = .{
+            .name = try allocator.dupe(u8, name),
+            .attributes = std.array_hash_map.String([]const u8).empty,
+            .content = null,
+            .children = std.ArrayList(*XmlElement).empty,
+            .allocator = allocator,
+        };
+        return elem;
+    }
 
     pub fn deinit(self: *XmlElement) void {
         self.allocator.free(self.name);
@@ -159,7 +174,7 @@ pub const XmlElement = struct {
             self.allocator.free(entry.key_ptr.*);
             self.allocator.free(entry.value_ptr.*);
         }
-        self.attributes.deinit();
+        self.attributes.deinit(self.allocator);
 
         if (self.content) |content| {
             self.allocator.free(content);
@@ -170,6 +185,34 @@ pub const XmlElement = struct {
             self.allocator.destroy(child);
         }
         self.children.deinit(self.allocator);
+    }
+
+    pub fn setAttribute(self: *XmlElement, key: []const u8, value: []const u8) !void {
+        const owned_value = try self.allocator.dupe(u8, value);
+        errdefer self.allocator.free(owned_value);
+
+        const result = try self.attributes.getOrPut(self.allocator, key);
+        if (result.found_existing) {
+            // Free old value when overwriting
+            self.allocator.free(result.value_ptr.*);
+            result.value_ptr.* = owned_value;
+        } else {
+            const owned_key = try self.allocator.dupe(u8, key);
+            errdefer self.allocator.free(owned_key);
+            result.key_ptr.* = owned_key;
+            result.value_ptr.* = owned_value;
+        }
+    }
+
+    pub fn setContent(self: *XmlElement, content: []const u8) !void {
+        if (self.content) |old_content| {
+            self.allocator.free(old_content);
+        }
+        self.content = try self.allocator.dupe(u8, content);
+    }
+
+    pub fn appendChild(self: *XmlElement, child: *XmlElement) !void {
+        try self.children.append(self.allocator, child);
     }
 };
 ```

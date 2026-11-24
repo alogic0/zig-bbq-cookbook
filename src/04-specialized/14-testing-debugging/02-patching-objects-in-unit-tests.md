@@ -84,14 +84,21 @@ Pass dependencies as parameters rather than creating them internally:
 
 ```zig
 // Hard to test
-fn processData() !void {
-    const db = Database.connect("localhost");  // Fixed dependency
-    // ...
+fn processData(source: *const DataSource, allocator: std.mem.Allocator) ![]const u8 {
+    const data = try source.fetchData(allocator);
+    defer allocator.free(data);
+
+    // Process the data
+    return std.fmt.allocPrint(allocator, "Processed: {s}", .{data});
 }
 
 // Easy to test
-fn processData(db: *const Database) !void {
-    // db can be real or mock
+fn processData(source: *const DataSource, allocator: std.mem.Allocator) ![]const u8 {
+    const data = try source.fetchData(allocator);
+    defer allocator.free(data);
+
+    // Process the data
+    return std.fmt.allocPrint(allocator, "Processed: {s}", .{data});
 }
 ```
 
@@ -100,7 +107,7 @@ Use structs with function pointers as lightweight interfaces:
 
 ```zig
 const Storage = struct {
-    saveFn: *const fn(*anyopaque, []const u8) anyerror!void,
+    saveFn: *const fn (*anyopaque, []const u8) anyerror!void,
     ctx: *anyopaque,
 };
 ```

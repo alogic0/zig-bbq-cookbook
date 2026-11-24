@@ -139,13 +139,14 @@ Common precedence order (highest to lowest):
 ### Example Usage
 
 ```zig
-pub fn main() !void {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
+pub fn main(init: std.process.Init) !void {
+    const io = init.io;
+    var gpa = std.heap.DebugAllocator(.{}){};
     defer _ = gpa.deinit();
     const allocator = gpa.allocator();
 
     // Load configuration
-    var config = try SimpleConfig.loadFromFile(allocator, "config.txt");
+    var config = try SimpleConfig.loadFromFile(io, allocator, "config.txt");
     defer config.deinit();
 
     // Validate
@@ -171,7 +172,7 @@ try defaults.setDefault("host", "0.0.0.0");
 try defaults.setDefault("debug", "false");
 
 // Load user config (overrides defaults)
-var user_config = try SimpleConfig.loadFromFile(allocator, "config.txt");
+var user_config = try SimpleConfig.loadFromFile(io, allocator, "config.txt");
 defer user_config.deinit();
 
 // Merge: user config overrides defaults
@@ -182,7 +183,7 @@ defer final_config.deinit();
 
 **Development vs Production:**
 ```zig
-const config_file = if (std.process.getEnvVarOwned(allocator, "ENV")) |env|
+const config_file = if (init.environ_map.get("ENV")) |env|
     if (std.mem.eql(u8, env, "production"))
         "config.prod.json"
     else
@@ -190,7 +191,7 @@ const config_file = if (std.process.getEnvVarOwned(allocator, "ENV")) |env|
 else
     "config.dev.json";
 
-var config = try loadJsonConfig(allocator, AppConfig, config_file);
+var config = try loadJsonConfig(io, allocator, AppConfig, config_file);
 defer config.deinit();
 ```
 
@@ -199,16 +200,17 @@ defer config.deinit();
 var last_modified: i128 = 0;
 
 while (true) {
-    const stat = try std.fs.cwd().statFile("config.txt");
-    if (stat.mtime > last_modified) {
+    const stat = try std.Io.Dir.cwd().statFile(io, "config.txt", .{});
+    const modified_ns = stat.mtime.toNanoseconds();
+    if (modified_ns > last_modified) {
         // Reload configuration
-        var new_config = try SimpleConfig.loadFromFile(allocator, "config.txt");
+        const new_config = try SimpleConfig.loadFromFile(io, allocator, "config.txt");
         old_config.deinit();
         old_config = new_config;
-        last_modified = stat.mtime;
+        last_modified = modified_ns;
         std.debug.print("Configuration reloaded\n", .{});
     }
-    std.time.sleep(5 * std.time.ns_per_s); // Check every 5 seconds
+    try io.sleep(.fromNanoseconds(@intCast(5 * std.time.ns_per_s)), .awake); // Check every 5 seconds
 }
 ```
 
@@ -232,7 +234,7 @@ while (true) {
 ### Error Handling
 
 ```zig
-const config = SimpleConfig.loadFromFile(allocator, "config.txt") catch |err| {
+const config = SimpleConfig.loadFromFile(io, allocator, "config.txt") catch |err| {
     switch (err) {
         error.FileNotFound => {
             std.debug.print("Config file not found, using defaults\n", .{});

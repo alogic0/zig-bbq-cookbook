@@ -38,6 +38,7 @@ try request.setBody(json_body);
 const url = try request.buildUrl();
 defer testing.allocator.free(url);
 // Result: "/users?page=2&limit=10"
+
 ```
 
 ### Handling REST Responses
@@ -156,6 +157,7 @@ defer update_response.deinit();
 var delete_response = try handler.handleDelete("123");
 defer delete_response.deinit();
 // Returns 204 No Content
+
 ```
 
 ## Discussion
@@ -260,8 +262,18 @@ pub const RestRequest = struct {
     body: ?[]const u8,
     allocator: std.mem.Allocator,
 
+    pub fn init(allocator: std.mem.Allocator, method: HttpMethod, path: []const u8) RestRequest {
+        return .{
+            .method = method,
+            .path = path,
+            .query = std.StringHashMap([]const u8).init(allocator),
+            .headers = std.StringHashMap([]const u8).init(allocator),
+            .body = null,
+            .allocator = allocator,
+        };
+    }
+
     pub fn deinit(self: *RestRequest) void {
-        // Free all query parameters
         var query_it = self.query.iterator();
         while (query_it.next()) |entry| {
             self.allocator.free(entry.key_ptr.*);
@@ -269,7 +281,6 @@ pub const RestRequest = struct {
         }
         self.query.deinit();
 
-        // Free all headers
         var header_it = self.headers.iterator();
         while (header_it.next()) |entry| {
             self.allocator.free(entry.key_ptr.*);
@@ -277,10 +288,91 @@ pub const RestRequest = struct {
         }
         self.headers.deinit();
 
-        // Free body if present
         if (self.body) |body| {
             self.allocator.free(body);
         }
+    }
+
+    pub fn addQuery(self: *RestRequest, key: []const u8, value: []const u8) !void {
+        // HashMap Memory Leak Prevention
+        //
+        // Using getOrPut() instead of put() prevents memory leaks when the same
+        // query parameter is added multiple times (e.g., ?page=1 overridden to ?page=2).
+        //
+        // The pattern:
+        // 1. Allocate new value (always needed)
+        // 2. Check if key exists with getOrPut()
+        // 3. If duplicate: free old value, reuse key
+        // 4. If new: allocate key, store both
+
+        const owned_value = try self.allocator.dupe(u8, value);
+        errdefer self.allocator.free(owned_value);
+
+        const gop = try self.query.getOrPut(key);
+        if (gop.found_existing) {
+            // Duplicate parameter: free old value, reuse existing key
+            self.allocator.free(gop.value_ptr.*);
+            gop.value_ptr.* = owned_value;
+        } else {
+            // New parameter: allocate key and store both
+            const owned_key = try self.allocator.dupe(u8, key);
+            gop.key_ptr.* = owned_key;
+            gop.value_ptr.* = owned_value;
+        }
+    }
+
+    pub fn addHeader(self: *RestRequest, key: []const u8, value: []const u8) !void {
+        // HashMap Memory Leak Prevention
+        //
+        // Using getOrPut() instead of put() prevents memory leaks when the same
+        // header is set multiple times (e.g., updating Content-Type or Authorization).
+        //
+        // This is the correct pattern for all HashMap operations with owned strings.
+        // See HttpResponse.setHeader (recipe_11_4.zig:248-264) for reference implementation.
+
+        const owned_value = try self.allocator.dupe(u8, value);
+        errdefer self.allocator.free(owned_value);
+
+        const gop = try self.headers.getOrPut(key);
+        if (gop.found_existing) {
+            // Duplicate header: free old value, reuse existing key
+            self.allocator.free(gop.value_ptr.*);
+            gop.value_ptr.* = owned_value;
+        } else {
+            // New header: allocate key and store both
+            const owned_key = try self.allocator.dupe(u8, key);
+            gop.key_ptr.* = owned_key;
+            gop.value_ptr.* = owned_value;
+        }
+    }
+
+    pub fn setBody(self: *RestRequest, body: []const u8) !void {
+        if (self.body) |old_body| {
+            self.allocator.free(old_body);
+        }
+        self.body = try self.allocator.dupe(u8, body);
+    }
+
+    pub fn buildUrl(self: *const RestRequest) ![]const u8 {
+        var url = std.ArrayList(u8).empty;
+        defer url.deinit(self.allocator);
+
+        try url.appendSlice(self.allocator, self.path);
+
+        if (self.query.count() > 0) {
+            try url.append(self.allocator, '?');
+            var first = true;
+            var it = self.query.iterator();
+            while (it.next()) |entry| {
+                if (!first) try url.append(self.allocator, '&');
+                first = false;
+                try url.appendSlice(self.allocator, entry.key_ptr.*);
+                try url.append(self.allocator, '=');
+                try url.appendSlice(self.allocator, entry.value_ptr.*);
+            }
+        }
+
+        return url.toOwnedSlice(self.allocator);
     }
 };
 ```
@@ -312,7 +404,7 @@ The `buildUrl` method constructs URLs with query parameters:
 
 ```zig
 pub fn buildUrl(self: *const RestRequest) ![]const u8 {
-    var url = std.ArrayList(u8){};
+    var url = std.ArrayList(u8).empty;
     defer url.deinit(self.allocator);
 
     try url.appendSlice(self.allocator, self.path);
@@ -384,20 +476,43 @@ The `ResourceHandler` demonstrates server-side REST handling:
 pub const ResourceHandler = struct {
     allocator: std.mem.Allocator,
 
+    pub fn init(allocator: std.mem.Allocator) ResourceHandler {
+        return .{ .allocator = allocator };
+    }
+
     pub fn handleGet(self: *ResourceHandler, id: []const u8) !RestResponse {
-        // Fetch resource by ID
         var response = RestResponse.init(self.allocator, .ok);
-        try response.setBody(/* resource data */);
+        var body = std.ArrayList(u8).empty;
+        defer body.deinit(self.allocator);
+
+        try body.appendSlice(self.allocator, "{\"id\":");
+        try body.appendSlice(self.allocator, id);
+        try body.appendSlice(self.allocator, ",\"name\":\"Resource\"}");
+
+        try response.setBody(body.items);
         try response.addHeader("Content-Type", "application/json");
         return response;
     }
 
     pub fn handleCreate(self: *ResourceHandler, data: []const u8) !RestResponse {
-        // Create new resource
         var response = RestResponse.init(self.allocator, .created);
         try response.setBody(data);
+        try response.addHeader("Content-Type", "application/json");
         try response.addHeader("Location", "/resources/123");
         return response;
+    }
+
+    pub fn handleUpdate(self: *ResourceHandler, id: []const u8, data: []const u8) !RestResponse {
+        _ = id;
+        var response = RestResponse.init(self.allocator, .ok);
+        try response.setBody(data);
+        try response.addHeader("Content-Type", "application/json");
+        return response;
+    }
+
+    pub fn handleDelete(self: *ResourceHandler, id: []const u8) !RestResponse {
+        _ = id;
+        return RestResponse.init(self.allocator, .no_content);
     }
 };
 ```
@@ -410,53 +525,23 @@ Key patterns:
 
 ### Integration with HTTP Client
 
-In production, integrate with `std.http.Client`:
+Use Zig 0.17.0's `std.http.Client.fetch` for the transport layer. This standalone helper accepts a complete, encoded URL and an optional request body; it writes the response into caller-provided storage:
 
 ```zig
-pub fn execute(self: *RestClient, request: *RestRequest) !RestResponse {
-    var client = std.http.Client{ .allocator = self.allocator };
+pub fn sendRestRequest(io: std.Io, allocator: std.mem.Allocator, url: []const u8, method: std.http.Method, payload: ?[]const u8, response: *std.Io.Writer) !std.http.Status {
+    var client: std.http.Client = .{ .allocator = allocator, .io = io };
     defer client.deinit();
-
-    const url = try request.buildUrl();
-    defer self.allocator.free(url);
-
-    // Build full URL with base_url
-    var full_url = std.ArrayList(u8){};
-    defer full_url.deinit(self.allocator);
-    try full_url.appendSlice(self.allocator, self.base_url);
-    try full_url.appendSlice(self.allocator, url);
-
-    // Make HTTP request
-    var req = try client.open(request.method, try std.Uri.parse(full_url.items), .{
-        .server_header_buffer = /* buffer */,
-    });
-    defer req.deinit();
-
-    // Add headers
-    var it = request.headers.iterator();
-    while (it.next()) |entry| {
-        try req.headers.append(entry.key_ptr.*, entry.value_ptr.*);
-    }
-
-    // Send body if present
-    if (request.body) |body| {
-        req.transfer_encoding = .{ .content_length = body.len };
-        try req.send(.{});
-        try req.writeAll(body);
-        try req.finish();
-    } else {
-        try req.send(.{});
-        try req.finish();
-    }
-
-    try req.wait();
-
-    // Build response
-    var response = RestResponse.init(self.allocator, @enumFromInt(req.response.status));
-    // ... read response body and headers
-    return response;
+    return (try client.fetch(.{
+        .location = .{ .url = url },
+        .method = method,
+        .payload = payload,
+        .extra_headers = &.{.{ .name = "content-type", .value = "application/json" }},
+        .response_writer = response,
+    })).status;
 }
 ```
+
+The recipe's custom `RestRequest` and `RestResponse` types model application behavior. Map their methods and headers explicitly when connecting them to this helper. For a complete local GET/POST test, see [Recipe 11.1](01-http-requests.md#native-http-requests). A fixed response writer provides a body-size limit; HTTP error status codes must still be checked by the caller.
 
 ### Limitations of This Implementation
 
@@ -535,6 +620,7 @@ if (response.status == .not_found) {
 }
 
 // Process successful response
+
 ```
 
 ## See Also

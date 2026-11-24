@@ -166,7 +166,7 @@ const WarningAccumulator = struct {
 
     fn init(allocator: std.mem.Allocator) WarningAccumulator {
         return .{
-            .warnings = std.ArrayList([]const u8){},
+            .warnings = std.ArrayList([]const u8).empty,
             .allocator = allocator,
         };
     }
@@ -320,7 +320,7 @@ fn processWithSuppression(code: []const u8, suppressed: SuppressedWarnings) void
 }
 
 test "warning suppression" {
-    var suppressed = SuppressedWarnings.initEmpty();
+    var suppressed = SuppressedWarnings.empty;
     suppressed.insert(.security);
 
     processWithSuppression("unsafe code", suppressed); // No warning

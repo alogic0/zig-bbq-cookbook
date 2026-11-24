@@ -7,36 +7,37 @@ pub const Stopwatch = struct {
     start_time: i128,
     is_running: bool,
 
-    pub fn start() Stopwatch {
+    pub fn start(io: std.Io) Stopwatch {
         return .{
-            .start_time = std.time.nanoTimestamp(),
+            .start_time = std.Io.Clock.awake.now(io).toNanoseconds(),
             .is_running = true,
         };
     }
 
-    pub fn elapsed(self: *const Stopwatch) i128 {
+    pub fn elapsed(self: *const Stopwatch, io: std.Io) i128 {
         if (!self.is_running) return 0;
-        return std.time.nanoTimestamp() - self.start_time;
+        return std.Io.Clock.awake.now(io).toNanoseconds() - self.start_time;
     }
 
-    pub fn elapsedMs(self: *const Stopwatch) i64 {
-        return @intCast(@divFloor(self.elapsed(), std.time.ns_per_ms));
+    pub fn elapsedMs(self: *const Stopwatch, io: std.Io) i64 {
+        return @intCast(@divFloor(self.elapsed(io), std.time.ns_per_ms));
     }
 
-    pub fn elapsedSec(self: *const Stopwatch) f64 {
-        return @as(f64, @floatFromInt(self.elapsed())) / @as(f64, @floatFromInt(std.time.ns_per_s));
+    pub fn elapsedSec(self: *const Stopwatch, io: std.Io) f64 {
+        return @as(f64, @floatFromInt(self.elapsed(io))) / @as(f64, @floatFromInt(std.time.ns_per_s));
     }
 
-    pub fn stop(self: *Stopwatch) i128 {
+    pub fn stop(self: *Stopwatch, io: std.Io) i128 {
         if (!self.is_running) return 0;
-        const elapsed_time = std.time.nanoTimestamp() - self.start_time;
+        const elapsed_time = std.Io.Clock.awake.now(io).toNanoseconds() - self.start_time;
         self.is_running = false;
         return elapsed_time;
     }
 };
 
 test "basic stopwatch" {
-    var sw = Stopwatch.start();
+    const io = std.testing.io;
+    var sw = Stopwatch.start(io);
     try testing.expect(sw.is_running);
 
     var i: usize = 0;
@@ -46,13 +47,13 @@ test "basic stopwatch" {
     }
     std.mem.doNotOptimizeAway(&sum);
 
-    const elapsed_ns = sw.elapsed();
+    const elapsed_ns = sw.elapsed(io);
     try testing.expect(elapsed_ns >= 0);
 
-    const elapsed_ms = sw.elapsedMs();
+    const elapsed_ms = sw.elapsedMs(io);
     try testing.expect(elapsed_ms >= 0);
 
-    const stopped = sw.stop();
+    const stopped = sw.stop(io);
     try testing.expect(stopped >= 0);
     try testing.expect(!sw.is_running);
 }
@@ -66,12 +67,12 @@ pub const LapTimer = struct {
     laps: std.ArrayList(i128),
     allocator: std.mem.Allocator,
 
-    pub fn start(allocator: std.mem.Allocator) LapTimer {
-        const now = std.time.nanoTimestamp();
+    pub fn start(io: std.Io, allocator: std.mem.Allocator) LapTimer {
+        const now = std.Io.Clock.awake.now(io).toNanoseconds();
         return .{
             .start_time = now,
             .last_lap = now,
-            .laps = std.ArrayList(i128){},
+            .laps = std.ArrayList(i128).empty,
             .allocator = allocator,
         };
     }
@@ -80,16 +81,16 @@ pub const LapTimer = struct {
         self.laps.deinit(self.allocator);
     }
 
-    pub fn lap(self: *LapTimer) !i128 {
-        const now = std.time.nanoTimestamp();
+    pub fn lap(self: *LapTimer, io: std.Io) !i128 {
+        const now = std.Io.Clock.awake.now(io).toNanoseconds();
         const lap_time = now - self.last_lap;
         try self.laps.append(self.allocator, lap_time);
         self.last_lap = now;
         return lap_time;
     }
 
-    pub fn total(self: *const LapTimer) i128 {
-        return std.time.nanoTimestamp() - self.start_time;
+    pub fn total(self: *const LapTimer, io: std.Io) i128 {
+        return std.Io.Clock.awake.now(io).toNanoseconds() - self.start_time;
     }
 
     pub fn getLaps(self: *const LapTimer) []const i128 {
@@ -98,7 +99,8 @@ pub const LapTimer = struct {
 };
 
 test "lap timer" {
-    var timer = LapTimer.start(testing.allocator);
+    const io = std.testing.io;
+    var timer = LapTimer.start(io, testing.allocator);
     defer timer.deinit();
 
     var i: usize = 0;
@@ -108,16 +110,16 @@ test "lap timer" {
     }
     std.mem.doNotOptimizeAway(&sum);
 
-    const lap1 = try timer.lap();
+    const lap1 = try timer.lap(io);
     try testing.expect(lap1 >= 0);
 
-    const lap2 = try timer.lap();
+    const lap2 = try timer.lap(io);
     try testing.expect(lap2 >= 0);
 
     const laps = timer.getLaps();
     try testing.expectEqual(2, laps.len);
 
-    const total_time = timer.total();
+    const total_time = timer.total(io);
     try testing.expect(total_time >= 0);
 }
 // ANCHOR_END: lap_timer
@@ -131,9 +133,9 @@ pub const PausableTimer = struct {
     is_paused: bool,
     is_running: bool,
 
-    pub fn start() PausableTimer {
+    pub fn start(io: std.Io) PausableTimer {
         return .{
-            .start_time = std.time.nanoTimestamp(),
+            .start_time = std.Io.Clock.awake.now(io).toNanoseconds(),
             .pause_time = 0,
             .total_paused = 0,
             .is_paused = false,
@@ -141,23 +143,23 @@ pub const PausableTimer = struct {
         };
     }
 
-    pub fn pause(self: *PausableTimer) void {
+    pub fn pause(self: *PausableTimer, io: std.Io) void {
         if (!self.is_running or self.is_paused) return;
-        self.pause_time = std.time.nanoTimestamp();
+        self.pause_time = std.Io.Clock.awake.now(io).toNanoseconds();
         self.is_paused = true;
     }
 
-    pub fn unpause(self: *PausableTimer) void {
+    pub fn unpause(self: *PausableTimer, io: std.Io) void {
         if (!self.is_running or !self.is_paused) return;
-        const now = std.time.nanoTimestamp();
+        const now = std.Io.Clock.awake.now(io).toNanoseconds();
         self.total_paused += now - self.pause_time;
         self.is_paused = false;
     }
 
-    pub fn elapsed(self: *const PausableTimer) i128 {
+    pub fn elapsed(self: *const PausableTimer, io: std.Io) i128 {
         if (!self.is_running) return 0;
 
-        const now = std.time.nanoTimestamp();
+        const now = std.Io.Clock.awake.now(io).toNanoseconds();
         const total = now - self.start_time;
 
         if (self.is_paused) {
@@ -168,16 +170,17 @@ pub const PausableTimer = struct {
         return total - self.total_paused;
     }
 
-    pub fn stop(self: *PausableTimer) i128 {
+    pub fn stop(self: *PausableTimer, io: std.Io) i128 {
         if (!self.is_running) return 0;
-        const elapsed_time = self.elapsed();
+        const elapsed_time = self.elapsed(io);
         self.is_running = false;
         return elapsed_time;
     }
 };
 
 test "pausable timer" {
-    var timer = PausableTimer.start();
+    const io = std.testing.io;
+    var timer = PausableTimer.start(io);
 
     var i: usize = 0;
     var sum: usize = 0;
@@ -186,16 +189,16 @@ test "pausable timer" {
     }
     std.mem.doNotOptimizeAway(&sum);
 
-    const elapsed1 = timer.elapsed();
+    const elapsed1 = timer.elapsed(io);
     try testing.expect(elapsed1 >= 0);
 
-    timer.pause();
+    timer.pause(io);
     try testing.expect(timer.is_paused);
 
-    timer.unpause();
+    timer.unpause(io);
     try testing.expect(!timer.is_paused);
 
-    const final_elapsed = timer.stop();
+    const final_elapsed = timer.stop(io);
     try testing.expect(final_elapsed >= 0);
 }
 // ANCHOR_END: pausable_timer
@@ -206,43 +209,44 @@ pub const CountdownTimer = struct {
     start_time: i128,
     duration_ns: i128,
 
-    pub fn start(duration_ms: i64) CountdownTimer {
+    pub fn start(io: std.Io, duration_ms: i64) CountdownTimer {
         return .{
-            .start_time = std.time.nanoTimestamp(),
+            .start_time = std.Io.Clock.awake.now(io).toNanoseconds(),
             .duration_ns = @as(i128, duration_ms) * std.time.ns_per_ms,
         };
     }
 
-    pub fn remaining(self: *const CountdownTimer) i128 {
-        const elapsed = std.time.nanoTimestamp() - self.start_time;
+    pub fn remaining(self: *const CountdownTimer, io: std.Io) i128 {
+        const elapsed = std.Io.Clock.awake.now(io).toNanoseconds() - self.start_time;
         const remaining_ns = self.duration_ns - elapsed;
         return if (remaining_ns > 0) remaining_ns else 0;
     }
 
-    pub fn remainingMs(self: *const CountdownTimer) i64 {
-        return @intCast(@divFloor(self.remaining(), std.time.ns_per_ms));
+    pub fn remainingMs(self: *const CountdownTimer, io: std.Io) i64 {
+        return @intCast(@divFloor(self.remaining(io), std.time.ns_per_ms));
     }
 
-    pub fn isExpired(self: *const CountdownTimer) bool {
-        return self.remaining() == 0;
+    pub fn isExpired(self: *const CountdownTimer, io: std.Io) bool {
+        return self.remaining(io) == 0;
     }
 
-    pub fn progress(self: *const CountdownTimer) f64 {
-        const elapsed = std.time.nanoTimestamp() - self.start_time;
+    pub fn progress(self: *const CountdownTimer, io: std.Io) f64 {
+        const elapsed = std.Io.Clock.awake.now(io).toNanoseconds() - self.start_time;
         const prog = @as(f64, @floatFromInt(elapsed)) / @as(f64, @floatFromInt(self.duration_ns));
         return if (prog > 1.0) 1.0 else prog;
     }
 };
 
 test "countdown timer" {
-    var timer = CountdownTimer.start(100);
+    const io = std.testing.io;
+    var timer = CountdownTimer.start(io, 100);
 
-    try testing.expect(!timer.isExpired());
+    try testing.expect(!timer.isExpired(io));
 
-    const remaining = timer.remainingMs();
+    const remaining = timer.remainingMs(io);
     try testing.expect(remaining > 0 and remaining <= 100);
 
-    const prog = timer.progress();
+    const prog = timer.progress(io);
     try testing.expect(prog >= 0.0 and prog <= 1.0);
 }
 // ANCHOR_END: countdown_timer
@@ -306,11 +310,12 @@ test "format duration" {
 // ANCHOR: benchmark
 /// Benchmark a function
 pub fn benchmark(
+    io: std.Io,
     comptime func: anytype,
     args: anytype,
     iterations: usize,
 ) i128 {
-    const start = std.time.nanoTimestamp();
+    const start = std.Io.Clock.awake.now(io).toNanoseconds();
 
     var i: usize = 0;
     while (i < iterations) : (i += 1) {
@@ -318,7 +323,7 @@ pub fn benchmark(
         std.mem.doNotOptimizeAway(&result);
     }
 
-    const end = std.time.nanoTimestamp();
+    const end = std.Io.Clock.awake.now(io).toNanoseconds();
     return @divFloor(end - start, @as(i128, @intCast(iterations)));
 }
 
@@ -332,7 +337,8 @@ fn exampleFunction(n: usize) usize {
 }
 
 test "benchmark function" {
-    const avg_time = benchmark(exampleFunction, .{100}, 1000);
+    const io = std.testing.io;
+    const avg_time = benchmark(io, exampleFunction, .{100}, 1000);
     try testing.expect(avg_time > 0);
 }
 // ANCHOR_END: benchmark
@@ -345,7 +351,7 @@ pub const TimerStats = struct {
 
     pub fn init(allocator: std.mem.Allocator) TimerStats {
         return .{
-            .samples = std.ArrayList(i128){},
+            .samples = std.ArrayList(i128).empty,
             .allocator = allocator,
         };
     }
@@ -427,9 +433,9 @@ pub const RateCalculator = struct {
     start_time: i128,
     count: u64,
 
-    pub fn start() RateCalculator {
+    pub fn start(io: std.Io) RateCalculator {
         return .{
-            .start_time = std.time.nanoTimestamp(),
+            .start_time = std.Io.Clock.awake.now(io).toNanoseconds(),
             .count = 0,
         };
     }
@@ -442,16 +448,16 @@ pub const RateCalculator = struct {
         self.count += n;
     }
 
-    pub fn rate(self: *const RateCalculator) f64 {
-        const elapsed_ns = std.time.nanoTimestamp() - self.start_time;
+    pub fn rate(self: *const RateCalculator, io: std.Io) f64 {
+        const elapsed_ns = std.Io.Clock.awake.now(io).toNanoseconds() - self.start_time;
         if (elapsed_ns == 0) return 0.0;
 
         const elapsed_sec = @as(f64, @floatFromInt(elapsed_ns)) / @as(f64, @floatFromInt(std.time.ns_per_s));
         return @as(f64, @floatFromInt(self.count)) / elapsed_sec;
     }
 
-    pub fn formatRate(self: *const RateCalculator, allocator: std.mem.Allocator) ![]u8 {
-        const ops_per_sec = self.rate();
+    pub fn formatRate(self: *const RateCalculator, io: std.Io, allocator: std.mem.Allocator) ![]u8 {
+        const ops_per_sec = self.rate(io);
 
         if (ops_per_sec >= 1_000_000) {
             return try std.fmt.allocPrint(allocator, "{d:.2} M ops/sec", .{ops_per_sec / 1_000_000});
@@ -464,17 +470,18 @@ pub const RateCalculator = struct {
 };
 
 test "rate calculator" {
-    var calc = RateCalculator.start();
+    const io = std.testing.io;
+    var calc = RateCalculator.start(io);
 
     var i: usize = 0;
     while (i < 1000) : (i += 1) {
         calc.increment();
     }
 
-    const ops_rate = calc.rate();
+    const ops_rate = calc.rate(io);
     try testing.expect(ops_rate > 0);
 
-    const formatted = try calc.formatRate(testing.allocator);
+    const formatted = try calc.formatRate(io, testing.allocator);
     defer testing.allocator.free(formatted);
     try testing.expect(formatted.len > 0);
 }
@@ -487,9 +494,9 @@ pub const ProgressTimer = struct {
     total_items: usize,
     completed_items: usize,
 
-    pub fn start(total: usize) ProgressTimer {
+    pub fn start(io: std.Io, total: usize) ProgressTimer {
         return .{
-            .start_time = std.time.nanoTimestamp(),
+            .start_time = std.Io.Clock.awake.now(io).toNanoseconds(),
             .total_items = total,
             .completed_items = 0,
         };
@@ -508,19 +515,19 @@ pub const ProgressTimer = struct {
         return @as(f64, @floatFromInt(self.completed_items)) / @as(f64, @floatFromInt(self.total_items)) * 100.0;
     }
 
-    pub fn estimatedTimeRemaining(self: *const ProgressTimer) i128 {
+    pub fn estimatedTimeRemaining(self: *const ProgressTimer, io: std.Io) i128 {
         if (self.completed_items == 0) return 0;
 
-        const elapsed = std.time.nanoTimestamp() - self.start_time;
+        const elapsed = std.Io.Clock.awake.now(io).toNanoseconds() - self.start_time;
         const rate = @as(f64, @floatFromInt(elapsed)) / @as(f64, @floatFromInt(self.completed_items));
         const remaining_items = self.total_items - self.completed_items;
 
         return @intFromFloat(rate * @as(f64, @floatFromInt(remaining_items)));
     }
 
-    pub fn formatProgress(self: *const ProgressTimer, allocator: std.mem.Allocator) ![]u8 {
+    pub fn formatProgress(self: *const ProgressTimer, io: std.Io, allocator: std.mem.Allocator) ![]u8 {
         const percent = self.percentComplete();
-        const remaining_ns = self.estimatedTimeRemaining();
+        const remaining_ns = self.estimatedTimeRemaining(io);
         const remaining_str = try formatDuration(allocator, remaining_ns);
         defer allocator.free(remaining_str);
 
@@ -534,7 +541,8 @@ pub const ProgressTimer = struct {
 };
 
 test "progress timer" {
-    var timer = ProgressTimer.start(100);
+    const io = std.testing.io;
+    var timer = ProgressTimer.start(io, 100);
 
     timer.update(25);
     try testing.expectEqual(@as(f64, 25.0), timer.percentComplete());
@@ -542,7 +550,7 @@ test "progress timer" {
     timer.increment();
     try testing.expectEqual(@as(usize, 26), timer.completed_items);
 
-    const formatted = try timer.formatProgress(testing.allocator);
+    const formatted = try timer.formatProgress(io, testing.allocator);
     defer testing.allocator.free(formatted);
     try testing.expect(std.mem.indexOf(u8, formatted, "26/100") != null);
 }

@@ -5,23 +5,24 @@ const testing = std.testing;
 /// Find files by exact name match using iterative Walker
 /// This prevents file descriptor exhaustion in deeply nested directories
 fn findFilesByName(
+    io: std.Io,
     allocator: std.mem.Allocator,
     dir_path: []const u8,
     target_name: []const u8,
 ) ![][]const u8 {
-    var results = std.ArrayList([]const u8){};
+    var results = std.ArrayList([]const u8).empty;
     errdefer {
         for (results.items) |item| allocator.free(item);
         results.deinit(allocator);
     }
 
-    var dir = try std.fs.cwd().openDir(dir_path, .{ .iterate = true });
-    defer dir.close();
+    var dir = try std.Io.Dir.cwd().openDir(io, dir_path, .{ .iterate = true });
+    defer dir.close(io);
 
     var walker = try dir.walk(allocator);
     defer walker.deinit();
 
-    while (try walker.next()) |entry| {
+    while (try walker.next(io)) |entry| {
         const basename = std.fs.path.basename(entry.path);
         if (std.mem.eql(u8, basename, target_name)) {
             const full_path = try std.fs.path.join(allocator, &.{ dir_path, entry.path });
@@ -33,24 +34,25 @@ fn findFilesByName(
 }
 
 test "find files by name" {
-    const test_dir = "zig-cache/test_find";
-    std.fs.cwd().deleteTree(test_dir) catch {};
-    defer std.fs.cwd().deleteTree(test_dir) catch {};
+    const io = std.testing.io;
+    const test_dir = ".zig-cache/test_find";
+    std.Io.Dir.cwd().deleteTree(io, test_dir) catch {};
+    defer std.Io.Dir.cwd().deleteTree(io, test_dir) catch {};
 
     // Create test structure
-    try std.fs.cwd().makePath("zig-cache/test_find/a");
-    try std.fs.cwd().makePath("zig-cache/test_find/b");
+    try std.Io.Dir.cwd().createDirPath(io, ".zig-cache/test_find/a");
+    try std.Io.Dir.cwd().createDirPath(io, ".zig-cache/test_find/b");
 
     {
-        const file = try std.fs.cwd().createFile("zig-cache/test_find/target.txt", .{});
-        file.close();
+        const file = try std.Io.Dir.cwd().createFile(io, ".zig-cache/test_find/target.txt", .{});
+        file.close(io);
     }
     {
-        const file = try std.fs.cwd().createFile("zig-cache/test_find/a/target.txt", .{});
-        file.close();
+        const file = try std.Io.Dir.cwd().createFile(io, ".zig-cache/test_find/a/target.txt", .{});
+        file.close(io);
     }
 
-    const results = try findFilesByName(testing.allocator, test_dir, "target.txt");
+    const results = try findFilesByName(io, testing.allocator, test_dir, "target.txt");
     defer {
         for (results) |path| testing.allocator.free(path);
         testing.allocator.free(results);
@@ -63,23 +65,24 @@ test "find files by name" {
 // ANCHOR: find_by_pattern
 /// Find files matching a pattern (simple glob-like)
 fn findFilesByPattern(
+    io: std.Io,
     allocator: std.mem.Allocator,
     dir_path: []const u8,
     pattern: []const u8,
 ) ![][]const u8 {
-    var results = std.ArrayList([]const u8){};
+    var results = std.ArrayList([]const u8).empty;
     errdefer {
         for (results.items) |item| allocator.free(item);
         results.deinit(allocator);
     }
 
-    var dir = try std.fs.cwd().openDir(dir_path, .{ .iterate = true });
-    defer dir.close();
+    var dir = try std.Io.Dir.cwd().openDir(io, dir_path, .{ .iterate = true });
+    defer dir.close(io);
 
     var walker = try dir.walk(allocator);
     defer walker.deinit();
 
-    while (try walker.next()) |entry| {
+    while (try walker.next(io)) |entry| {
         const basename = std.fs.path.basename(entry.path);
         if (matchesPattern(basename, pattern)) {
             const full_path = try std.fs.path.join(allocator, &.{ dir_path, entry.path });
@@ -113,21 +116,22 @@ test "pattern matching" {
 }
 
 test "find files by pattern" {
-    const test_dir = "zig-cache/test_pattern";
-    std.fs.cwd().deleteTree(test_dir) catch {};
-    defer std.fs.cwd().deleteTree(test_dir) catch {};
+    const io = std.testing.io;
+    const test_dir = ".zig-cache/test_pattern";
+    std.Io.Dir.cwd().deleteTree(io, test_dir) catch {};
+    defer std.Io.Dir.cwd().deleteTree(io, test_dir) catch {};
 
-    try std.fs.cwd().makePath(test_dir);
+    try std.Io.Dir.cwd().createDirPath(io, test_dir);
     {
-        const file = try std.fs.cwd().createFile("zig-cache/test_pattern/file1.txt", .{});
-        file.close();
+        const file = try std.Io.Dir.cwd().createFile(io, ".zig-cache/test_pattern/file1.txt", .{});
+        file.close(io);
     }
     {
-        const file = try std.fs.cwd().createFile("zig-cache/test_pattern/file2.log", .{});
-        file.close();
+        const file = try std.Io.Dir.cwd().createFile(io, ".zig-cache/test_pattern/file2.log", .{});
+        file.close(io);
     }
 
-    const results = try findFilesByPattern(testing.allocator, test_dir, "*.txt");
+    const results = try findFilesByPattern(io, testing.allocator, test_dir, "*.txt");
     defer {
         for (results) |path| testing.allocator.free(path);
         testing.allocator.free(results);
@@ -140,23 +144,24 @@ test "find files by pattern" {
 // ANCHOR: find_by_extension
 /// Find files by extension
 fn findFilesByExtension(
+    io: std.Io,
     allocator: std.mem.Allocator,
     dir_path: []const u8,
     extension: []const u8,
 ) ![][]const u8 {
-    var results = std.ArrayList([]const u8){};
+    var results = std.ArrayList([]const u8).empty;
     errdefer {
         for (results.items) |item| allocator.free(item);
         results.deinit(allocator);
     }
 
-    var dir = try std.fs.cwd().openDir(dir_path, .{ .iterate = true });
-    defer dir.close();
+    var dir = try std.Io.Dir.cwd().openDir(io, dir_path, .{ .iterate = true });
+    defer dir.close(io);
 
     var walker = try dir.walk(allocator);
     defer walker.deinit();
 
-    while (try walker.next()) |entry| {
+    while (try walker.next(io)) |entry| {
         if (entry.kind == .file) {
             const basename = std.fs.path.basename(entry.path);
             if (std.mem.endsWith(u8, basename, extension)) {
@@ -170,21 +175,22 @@ fn findFilesByExtension(
 }
 
 test "find files by extension" {
-    const test_dir = "zig-cache/test_ext";
-    std.fs.cwd().deleteTree(test_dir) catch {};
-    defer std.fs.cwd().deleteTree(test_dir) catch {};
+    const io = std.testing.io;
+    const test_dir = ".zig-cache/test_ext";
+    std.Io.Dir.cwd().deleteTree(io, test_dir) catch {};
+    defer std.Io.Dir.cwd().deleteTree(io, test_dir) catch {};
 
-    try std.fs.cwd().makePath(test_dir);
+    try std.Io.Dir.cwd().createDirPath(io, test_dir);
     {
-        const file = try std.fs.cwd().createFile("zig-cache/test_ext/file.zig", .{});
-        file.close();
+        const file = try std.Io.Dir.cwd().createFile(io, ".zig-cache/test_ext/file.zig", .{});
+        file.close(io);
     }
     {
-        const file = try std.fs.cwd().createFile("zig-cache/test_ext/other.txt", .{});
-        file.close();
+        const file = try std.Io.Dir.cwd().createFile(io, ".zig-cache/test_ext/other.txt", .{});
+        file.close(io);
     }
 
-    const results = try findFilesByExtension(testing.allocator, test_dir, ".zig");
+    const results = try findFilesByExtension(io, testing.allocator, test_dir, ".zig");
     defer {
         for (results) |path| testing.allocator.free(path);
         testing.allocator.free(results);
@@ -197,31 +203,32 @@ test "find files by extension" {
 // ANCHOR: find_by_size
 /// Find files larger than a given size
 fn findFilesLargerThan(
+    io: std.Io,
     allocator: std.mem.Allocator,
     dir_path: []const u8,
     min_size: u64,
 ) ![][]const u8 {
-    var results = std.ArrayList([]const u8){};
+    var results = std.ArrayList([]const u8).empty;
     errdefer {
         for (results.items) |item| allocator.free(item);
         results.deinit(allocator);
     }
 
-    var dir = try std.fs.cwd().openDir(dir_path, .{ .iterate = true });
-    defer dir.close();
+    var dir = try std.Io.Dir.cwd().openDir(io, dir_path, .{ .iterate = true });
+    defer dir.close(io);
 
     var walker = try dir.walk(allocator);
     defer walker.deinit();
 
-    while (try walker.next()) |entry| {
+    while (try walker.next(io)) |entry| {
         if (entry.kind == .file) {
             const entry_path = try std.fs.path.join(allocator, &.{ dir_path, entry.path });
             defer allocator.free(entry_path);
 
-            const file = try std.fs.cwd().openFile(entry_path, .{});
-            defer file.close();
+            const file = try std.Io.Dir.cwd().openFile(io, entry_path, .{});
+            defer file.close(io);
 
-            const stat = try file.stat();
+            const stat = try file.stat(io);
             if (stat.size >= min_size) {
                 const full_path = try std.fs.path.join(allocator, &.{ dir_path, entry.path });
                 try results.append(allocator, full_path);
@@ -233,23 +240,24 @@ fn findFilesLargerThan(
 }
 
 test "find files by size" {
-    const test_dir = "zig-cache/test_size";
-    std.fs.cwd().deleteTree(test_dir) catch {};
-    defer std.fs.cwd().deleteTree(test_dir) catch {};
+    const io = std.testing.io;
+    const test_dir = ".zig-cache/test_size";
+    std.Io.Dir.cwd().deleteTree(io, test_dir) catch {};
+    defer std.Io.Dir.cwd().deleteTree(io, test_dir) catch {};
 
-    try std.fs.cwd().makePath(test_dir);
+    try std.Io.Dir.cwd().createDirPath(io, test_dir);
     {
-        const file = try std.fs.cwd().createFile("zig-cache/test_size/small.txt", .{});
-        defer file.close();
-        try file.writeAll("tiny");
+        const file = try std.Io.Dir.cwd().createFile(io, ".zig-cache/test_size/small.txt", .{});
+        defer file.close(io);
+        try file.writeStreamingAll(io, "tiny");
     }
     {
-        const file = try std.fs.cwd().createFile("zig-cache/test_size/large.txt", .{});
-        defer file.close();
-        try file.writeAll("A" ** 1000);
+        const file = try std.Io.Dir.cwd().createFile(io, ".zig-cache/test_size/large.txt", .{});
+        defer file.close(io);
+        try file.writeStreamingAll(io, &repeat(u8, "A", 1000));
     }
 
-    const results = try findFilesLargerThan(testing.allocator, test_dir, 100);
+    const results = try findFilesLargerThan(io, testing.allocator, test_dir, 100);
     defer {
         for (results) |path| testing.allocator.free(path);
         testing.allocator.free(results);
@@ -262,26 +270,28 @@ test "find files by size" {
 // ANCHOR: find_predicate
 /// Find files matching a custom predicate
 fn findFilesMatching(
+    io: std.Io,
     allocator: std.mem.Allocator,
     dir_path: []const u8,
-    predicate: *const fn (entry: std.fs.Dir.Entry) bool,
+    predicate: *const fn (entry: std.Io.Dir.Entry) bool,
 ) ![][]const u8 {
-    var results = std.ArrayList([]const u8){};
+    var results = std.ArrayList([]const u8).empty;
     errdefer {
         for (results.items) |item| allocator.free(item);
         results.deinit(allocator);
     }
 
-    var dir = try std.fs.cwd().openDir(dir_path, .{ .iterate = true });
-    defer dir.close();
+    var dir = try std.Io.Dir.cwd().openDir(io, dir_path, .{ .iterate = true });
+    defer dir.close(io);
 
     var walker = try dir.walk(allocator);
     defer walker.deinit();
 
-    while (try walker.next()) |entry| {
+    while (try walker.next(io)) |entry| {
         // Convert Walker.Entry to Dir.Entry for predicate
-        const dir_entry = std.fs.Dir.Entry{
+        const dir_entry = std.Io.Dir.Entry{
             .name = std.fs.path.basename(entry.path),
+            .inode = (try entry.dir.statFile(io, entry.basename, .{})).inode,
             .kind = entry.kind,
         };
 
@@ -294,26 +304,27 @@ fn findFilesMatching(
     return results.toOwnedSlice(allocator);
 }
 
-fn isZigFile(entry: std.fs.Dir.Entry) bool {
+fn isZigFile(entry: std.Io.Dir.Entry) bool {
     return entry.kind == .file and std.mem.endsWith(u8, entry.name, ".zig");
 }
 
 test "find files with predicate" {
-    const test_dir = "zig-cache/test_predicate";
-    std.fs.cwd().deleteTree(test_dir) catch {};
-    defer std.fs.cwd().deleteTree(test_dir) catch {};
+    const io = std.testing.io;
+    const test_dir = ".zig-cache/test_predicate";
+    std.Io.Dir.cwd().deleteTree(io, test_dir) catch {};
+    defer std.Io.Dir.cwd().deleteTree(io, test_dir) catch {};
 
-    try std.fs.cwd().makePath(test_dir);
+    try std.Io.Dir.cwd().createDirPath(io, test_dir);
     {
-        const file = try std.fs.cwd().createFile("zig-cache/test_predicate/main.zig", .{});
-        file.close();
+        const file = try std.Io.Dir.cwd().createFile(io, ".zig-cache/test_predicate/main.zig", .{});
+        file.close(io);
     }
     {
-        const file = try std.fs.cwd().createFile("zig-cache/test_predicate/readme.txt", .{});
-        file.close();
+        const file = try std.Io.Dir.cwd().createFile(io, ".zig-cache/test_predicate/readme.txt", .{});
+        file.close(io);
     }
 
-    const results = try findFilesMatching(testing.allocator, test_dir, &isZigFile);
+    const results = try findFilesMatching(io, testing.allocator, test_dir, &isZigFile);
     defer {
         for (results) |path| testing.allocator.free(path);
         testing.allocator.free(results);
@@ -325,28 +336,28 @@ test "find files with predicate" {
 
 // ANCHOR: find_empty_files
 /// Find empty files
-fn findEmptyFiles(allocator: std.mem.Allocator, dir_path: []const u8) ![][]const u8 {
-    var results = std.ArrayList([]const u8){};
+fn findEmptyFiles(io: std.Io, allocator: std.mem.Allocator, dir_path: []const u8) ![][]const u8 {
+    var results = std.ArrayList([]const u8).empty;
     errdefer {
         for (results.items) |item| allocator.free(item);
         results.deinit(allocator);
     }
 
-    var dir = try std.fs.cwd().openDir(dir_path, .{ .iterate = true });
-    defer dir.close();
+    var dir = try std.Io.Dir.cwd().openDir(io, dir_path, .{ .iterate = true });
+    defer dir.close(io);
 
     var walker = try dir.walk(allocator);
     defer walker.deinit();
 
-    while (try walker.next()) |entry| {
+    while (try walker.next(io)) |entry| {
         if (entry.kind == .file) {
             const entry_path = try std.fs.path.join(allocator, &.{ dir_path, entry.path });
             defer allocator.free(entry_path);
 
-            const file = try std.fs.cwd().openFile(entry_path, .{});
-            defer file.close();
+            const file = try std.Io.Dir.cwd().openFile(io, entry_path, .{});
+            defer file.close(io);
 
-            const stat = try file.stat();
+            const stat = try file.stat(io);
             if (stat.size == 0) {
                 const full_path = try std.fs.path.join(allocator, &.{ dir_path, entry.path });
                 try results.append(allocator, full_path);
@@ -358,22 +369,23 @@ fn findEmptyFiles(allocator: std.mem.Allocator, dir_path: []const u8) ![][]const
 }
 
 test "find empty files" {
-    const test_dir = "zig-cache/test_empty";
-    std.fs.cwd().deleteTree(test_dir) catch {};
-    defer std.fs.cwd().deleteTree(test_dir) catch {};
+    const io = std.testing.io;
+    const test_dir = ".zig-cache/test_empty";
+    std.Io.Dir.cwd().deleteTree(io, test_dir) catch {};
+    defer std.Io.Dir.cwd().deleteTree(io, test_dir) catch {};
 
-    try std.fs.cwd().makePath(test_dir);
+    try std.Io.Dir.cwd().createDirPath(io, test_dir);
     {
-        const file = try std.fs.cwd().createFile("zig-cache/test_empty/empty.txt", .{});
-        file.close();
+        const file = try std.Io.Dir.cwd().createFile(io, ".zig-cache/test_empty/empty.txt", .{});
+        file.close(io);
     }
     {
-        const file = try std.fs.cwd().createFile("zig-cache/test_empty/full.txt", .{});
-        defer file.close();
-        try file.writeAll("content");
+        const file = try std.Io.Dir.cwd().createFile(io, ".zig-cache/test_empty/full.txt", .{});
+        defer file.close(io);
+        try file.writeStreamingAll(io, "content");
     }
 
-    const results = try findEmptyFiles(testing.allocator, test_dir);
+    const results = try findEmptyFiles(io, testing.allocator, test_dir);
     defer {
         for (results) |path| testing.allocator.free(path);
         testing.allocator.free(results);
@@ -382,3 +394,10 @@ test "find empty files" {
     try testing.expectEqual(1, results.len);
 }
 // ANCHOR_END: find_empty_files
+
+// Construct a repeated array at compile time.
+fn repeat(comptime T: type, comptime pattern: []const T, comptime count: usize) [pattern.len * count]T {
+    var result: [pattern.len * count]T = undefined;
+    for (0..count) |i| @memcpy(result[i * pattern.len ..][0..pattern.len], pattern);
+    return result;
+}

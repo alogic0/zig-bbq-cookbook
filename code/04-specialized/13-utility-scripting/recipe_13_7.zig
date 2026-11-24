@@ -61,7 +61,7 @@ pub const SimpleArchive = struct {
 
     pub fn init(allocator: std.mem.Allocator) SimpleArchive {
         return .{
-            .entries = std.ArrayList(ArchiveEntry){},
+            .entries = std.ArrayList(ArchiveEntry).empty,
             .allocator = allocator,
         };
     }
@@ -78,9 +78,9 @@ pub const SimpleArchive = struct {
         try self.entries.append(self.allocator, entry);
     }
 
-    pub fn addFileFromDisk(self: *SimpleArchive, path: []const u8) !void {
+    pub fn addFileFromDisk(self: *SimpleArchive, io: std.Io, path: []const u8) !void {
         // Use MAX_ENTRY_SIZE constant for consistency with load() validation
-        const data = try std.fs.cwd().readFileAlloc(self.allocator, path, MAX_ENTRY_SIZE);
+        const data = try std.Io.Dir.cwd().readFileAlloc(io, path, self.allocator, .limited(MAX_ENTRY_SIZE));
         errdefer self.allocator.free(data);
 
         const entry = ArchiveEntry{
@@ -92,42 +92,45 @@ pub const SimpleArchive = struct {
         try self.entries.append(self.allocator, entry);
     }
 
-    pub fn save(self: *const SimpleArchive, path: []const u8) !void {
-        const file = try std.fs.cwd().createFile(path, .{});
-        defer file.close();
+    pub fn save(self: *const SimpleArchive, io: std.Io, path: []const u8) !void {
+        const file = try std.Io.Dir.cwd().createFile(io, path, .{});
+        defer file.close(io);
 
         // Write number of entries
         const num_entries: u32 = @intCast(self.entries.items.len);
         var buf: [4]u8 = undefined;
         std.mem.writeInt(u32, &buf, num_entries, .little);
-        try file.writeAll(&buf);
+        try file.writeStreamingAll(io, &buf);
 
         // Write each entry
         for (self.entries.items) |entry| {
             // Write name length and name
             const name_len: u32 = @intCast(entry.name.len);
             std.mem.writeInt(u32, &buf, name_len, .little);
-            try file.writeAll(&buf);
-            try file.writeAll(entry.name);
+            try file.writeStreamingAll(io, &buf);
+            try file.writeStreamingAll(io, entry.name);
 
             // Write data length and data
             const data_len: u32 = @intCast(entry.data.len);
             std.mem.writeInt(u32, &buf, data_len, .little);
-            try file.writeAll(&buf);
-            try file.writeAll(entry.data);
+            try file.writeStreamingAll(io, &buf);
+            try file.writeStreamingAll(io, entry.data);
         }
     }
 
-    pub fn load(allocator: std.mem.Allocator, path: []const u8) !SimpleArchive {
-        const file = try std.fs.cwd().openFile(path, .{});
-        defer file.close();
+    pub fn load(io: std.Io, allocator: std.mem.Allocator, path: []const u8) !SimpleArchive {
+        const file = try std.Io.Dir.cwd().openFile(io, path, .{});
+        defer file.close(io);
 
         var archive = SimpleArchive.init(allocator);
         errdefer archive.deinit();
 
         // Read number of entries
         var buf: [4]u8 = undefined;
-        _ = try file.readAll(&buf);
+        _ = try (read_bytes: {
+            var raw_reader = file.readerStreaming(io, &.{});
+            break :read_bytes raw_reader.interface.readSliceShort(&buf);
+        });
         const num_entries = std.mem.readInt(u32, &buf, .little);
 
         // SECURITY: Validate entry count before processing to prevent DoS
@@ -146,7 +149,10 @@ pub const SimpleArchive = struct {
         var i: u32 = 0;
         while (i < num_entries) : (i += 1) {
             // Read name length
-            _ = try file.readAll(&buf);
+            _ = try (read_bytes: {
+                var raw_reader = file.readerStreaming(io, &.{});
+                break :read_bytes raw_reader.interface.readSliceShort(&buf);
+            });
             const name_len = std.mem.readInt(u32, &buf, .little);
 
             // SECURITY: Validate name length before allocation to prevent DoS
@@ -169,11 +175,17 @@ pub const SimpleArchive = struct {
             // Read name (safe to allocate - validated above)
             const name = try allocator.alloc(u8, name_len);
             errdefer allocator.free(name);
-            _ = try file.readAll(name);
+            _ = try (read_bytes: {
+                var raw_reader = file.readerStreaming(io, &.{});
+                break :read_bytes raw_reader.interface.readSliceShort(name);
+            });
             total_allocated += name_len;
 
             // Read data length
-            _ = try file.readAll(&buf);
+            _ = try (read_bytes: {
+                var raw_reader = file.readerStreaming(io, &.{});
+                break :read_bytes raw_reader.interface.readSliceShort(&buf);
+            });
             const data_len = std.mem.readInt(u32, &buf, .little);
 
             // SECURITY: Validate data size before allocation to prevent DoS
@@ -197,7 +209,10 @@ pub const SimpleArchive = struct {
             // Read data (safe to allocate - validated above)
             const data = try allocator.alloc(u8, data_len);
             errdefer allocator.free(data);
-            _ = try file.readAll(data);
+            _ = try (read_bytes: {
+                var raw_reader = file.readerStreaming(io, &.{});
+                break :read_bytes raw_reader.interface.readSliceShort(data);
+            });
             total_allocated += data_len;
 
             const entry = ArchiveEntry{
@@ -212,10 +227,11 @@ pub const SimpleArchive = struct {
         return archive;
     }
 
-    pub fn extract(self: *const SimpleArchive, output_dir: []const u8) !void {
+    pub fn extract(self: *const SimpleArchive, io: std.Io, output_dir: []const u8) !void {
         // SECURITY: Open the output directory once to constrain all operations within it
-        var out_dir = try std.fs.cwd().makeOpenPath(output_dir, .{});
-        defer out_dir.close();
+        try std.Io.Dir.cwd().createDirPath(io, output_dir);
+        var out_dir = try std.Io.Dir.cwd().openDir(io, output_dir, .{});
+        defer out_dir.close(io);
 
         for (self.entries.items) |entry| {
             // SECURITY: Validate path to prevent path traversal attacks
@@ -227,7 +243,7 @@ pub const SimpleArchive = struct {
             // SECURITY: Check for ".." path components using proper path parsing
             // This prevents path traversal while allowing filenames containing ".."
             // (e.g., "file..txt" is safe, but "subdir/../../../etc/passwd" is not)
-            var iter = try std.fs.path.componentIterator(entry.name);
+            var iter = std.fs.path.componentIterator(entry.name);
             while (iter.next()) |component| {
                 // Reject if any path component is exactly ".."
                 if (std.mem.eql(u8, component.name, "..")) {
@@ -237,11 +253,11 @@ pub const SimpleArchive = struct {
 
             // Create parent directories if needed (constrained within out_dir)
             if (std.fs.path.dirname(entry.name)) |dir| {
-                try out_dir.makePath(dir);
+                try out_dir.createDirPath(io, dir);
             }
 
             // Write file using the directory handle (stays within output_dir)
-            try out_dir.writeFile(.{ .sub_path = entry.name, .data = entry.data });
+            try out_dir.writeFile(io, .{ .sub_path = entry.name, .data = entry.data });
         }
     }
 
@@ -253,9 +269,10 @@ pub const SimpleArchive = struct {
 };
 
 test "simple archive" {
-    const archive_path = "zig-cache/test.archive";
-    std.fs.cwd().deleteFile(archive_path) catch {};
-    defer std.fs.cwd().deleteFile(archive_path) catch {};
+    const io = std.testing.io;
+    const archive_path = ".zig-cache/test.archive";
+    std.Io.Dir.cwd().deleteFile(io, archive_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, archive_path) catch {};
 
     // Create archive
     {
@@ -265,12 +282,12 @@ test "simple archive" {
         try archive.addFile("file1.txt", "Content of file 1");
         try archive.addFile("file2.txt", "Content of file 2");
 
-        try archive.save(archive_path);
+        try archive.save(io, archive_path);
     }
 
     // Load archive
     {
-        var archive = try SimpleArchive.load(testing.allocator, archive_path);
+        var archive = try SimpleArchive.load(io, testing.allocator, archive_path);
         defer archive.deinit();
 
         try testing.expectEqual(2, archive.entries.items.len);
@@ -282,26 +299,27 @@ test "simple archive" {
 
 // ANCHOR: directory_archive
 /// Archive an entire directory
-pub fn archiveDirectory(allocator: std.mem.Allocator, dir_path: []const u8, archive_path: []const u8) !void {
+pub fn archiveDirectory(io: std.Io, allocator: std.mem.Allocator, dir_path: []const u8, archive_path: []const u8) !void {
     var archive = SimpleArchive.init(allocator);
     defer archive.deinit();
 
-    try addDirectoryToArchive(allocator, &archive, dir_path, "");
+    try addDirectoryToArchive(io, allocator, &archive, dir_path, "");
 
-    try archive.save(archive_path);
+    try archive.save(io, archive_path);
 }
 
 fn addDirectoryToArchive(
+    io: std.Io,
     allocator: std.mem.Allocator,
     archive: *SimpleArchive,
     dir_path: []const u8,
     prefix: []const u8,
 ) !void {
-    var dir = try std.fs.cwd().openDir(dir_path, .{ .iterate = true });
-    defer dir.close();
+    var dir = try std.Io.Dir.cwd().openDir(io, dir_path, .{ .iterate = true });
+    defer dir.close(io);
 
     var iter = dir.iterate();
-    while (try iter.next()) |entry| {
+    while (try iter.next(io)) |entry| {
         const entry_name = if (prefix.len > 0)
             try std.fs.path.join(allocator, &.{ prefix, entry.name })
         else
@@ -313,7 +331,7 @@ fn addDirectoryToArchive(
 
         if (entry.kind == .file) {
             // Use MAX_ENTRY_SIZE constant for consistency
-            const data = try std.fs.cwd().readFileAlloc(allocator, full_path, MAX_ENTRY_SIZE);
+            const data = try std.Io.Dir.cwd().readFileAlloc(io, full_path, allocator, .limited(MAX_ENTRY_SIZE));
             errdefer allocator.free(data);
 
             const stored_entry = ArchiveEntry{
@@ -324,43 +342,44 @@ fn addDirectoryToArchive(
 
             try archive.entries.append(allocator, stored_entry);
         } else if (entry.kind == .directory) {
-            try addDirectoryToArchive(allocator, archive, full_path, entry_name);
+            try addDirectoryToArchive(io, allocator, archive, full_path, entry_name);
         }
     }
 }
 
 test "directory archive" {
-    const test_dir = "zig-cache/test_archive_dir";
-    const archive_path = "zig-cache/test_dir.archive";
-    const extract_dir = "zig-cache/test_extract_dir";
+    const io = std.testing.io;
+    const test_dir = ".zig-cache/test_archive_dir";
+    const archive_path = ".zig-cache/test_dir.archive";
+    const extract_dir = ".zig-cache/test_extract_dir";
 
-    std.fs.cwd().deleteTree(test_dir) catch {};
-    std.fs.cwd().deleteFile(archive_path) catch {};
-    std.fs.cwd().deleteTree(extract_dir) catch {};
-    defer std.fs.cwd().deleteTree(test_dir) catch {};
-    defer std.fs.cwd().deleteFile(archive_path) catch {};
-    defer std.fs.cwd().deleteTree(extract_dir) catch {};
+    std.Io.Dir.cwd().deleteTree(io, test_dir) catch {};
+    std.Io.Dir.cwd().deleteFile(io, archive_path) catch {};
+    std.Io.Dir.cwd().deleteTree(io, extract_dir) catch {};
+    defer std.Io.Dir.cwd().deleteTree(io, test_dir) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, archive_path) catch {};
+    defer std.Io.Dir.cwd().deleteTree(io, extract_dir) catch {};
 
     // Create test directory structure
-    try std.fs.cwd().makePath(test_dir ++ "/subdir");
-    try std.fs.cwd().writeFile(.{ .sub_path = test_dir ++ "/file1.txt", .data = "File 1" });
-    try std.fs.cwd().writeFile(.{ .sub_path = test_dir ++ "/subdir/file2.txt", .data = "File 2" });
+    try std.Io.Dir.cwd().createDirPath(io, test_dir ++ "/subdir");
+    try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = test_dir ++ "/file1.txt", .data = "File 1" });
+    try std.Io.Dir.cwd().writeFile(io, .{ .sub_path = test_dir ++ "/subdir/file2.txt", .data = "File 2" });
 
     // Archive directory
-    try archiveDirectory(testing.allocator, test_dir, archive_path);
+    try archiveDirectory(io, testing.allocator, test_dir, archive_path);
 
     // Extract archive
-    var archive = try SimpleArchive.load(testing.allocator, archive_path);
+    var archive = try SimpleArchive.load(io, testing.allocator, archive_path);
     defer archive.deinit();
 
-    try archive.extract(extract_dir);
+    try archive.extract(io, extract_dir);
 
     // Verify extracted files
-    const content1 = try std.fs.cwd().readFileAlloc(testing.allocator, extract_dir ++ "/file1.txt", 1024);
+    const content1 = try std.Io.Dir.cwd().readFileAlloc(io, extract_dir ++ "/file1.txt", testing.allocator, .limited(1024));
     defer testing.allocator.free(content1);
     try testing.expectEqualStrings("File 1", content1);
 
-    const content2 = try std.fs.cwd().readFileAlloc(testing.allocator, extract_dir ++ "/subdir/file2.txt", 1024);
+    const content2 = try std.Io.Dir.cwd().readFileAlloc(io, extract_dir ++ "/subdir/file2.txt", testing.allocator, .limited(1024));
     defer testing.allocator.free(content2);
     try testing.expectEqualStrings("File 2", content2);
 }
@@ -394,7 +413,7 @@ test "archive utilities" {
     try archive.addFile("file2.txt", "Content 2 is longer");
 
     const size = getArchiveSize(&archive);
-    try testing.expectEqual(28, size);  // 9 + 19 = 28 bytes
+    try testing.expectEqual(28, size); // 9 + 19 = 28 bytes
 
     const entry = findEntry(&archive, "file2.txt");
     try testing.expect(entry != null);
@@ -407,9 +426,10 @@ test "archive utilities" {
 
 // ANCHOR: security_tests
 test "security: reject path traversal attempts" {
-    const test_dir = "zig-cache/security_test";
-    std.fs.cwd().deleteTree(test_dir) catch {};
-    defer std.fs.cwd().deleteTree(test_dir) catch {};
+    const io = std.testing.io;
+    const test_dir = ".zig-cache/security_test";
+    std.Io.Dir.cwd().deleteTree(io, test_dir) catch {};
+    defer std.Io.Dir.cwd().deleteTree(io, test_dir) catch {};
 
     var archive = SimpleArchive.init(testing.allocator);
     defer archive.deinit();
@@ -418,14 +438,15 @@ test "security: reject path traversal attempts" {
     try archive.addFile("../../etc/passwd", "malicious");
 
     // Extraction should fail with InvalidEntryPath
-    const result = archive.extract(test_dir);
+    const result = archive.extract(io, test_dir);
     try testing.expectError(error.InvalidEntryPath, result);
 }
 
 test "security: reject absolute paths" {
-    const test_dir = "zig-cache/security_absolute_test";
-    std.fs.cwd().deleteTree(test_dir) catch {};
-    defer std.fs.cwd().deleteTree(test_dir) catch {};
+    const io = std.testing.io;
+    const test_dir = ".zig-cache/security_absolute_test";
+    std.Io.Dir.cwd().deleteTree(io, test_dir) catch {};
+    defer std.Io.Dir.cwd().deleteTree(io, test_dir) catch {};
 
     var archive = SimpleArchive.init(testing.allocator);
     defer archive.deinit();
@@ -434,14 +455,15 @@ test "security: reject absolute paths" {
     try archive.addFile("/tmp/malicious.txt", "malicious");
 
     // Extraction should fail with InvalidEntryPath
-    const result = archive.extract(test_dir);
+    const result = archive.extract(io, test_dir);
     try testing.expectError(error.InvalidEntryPath, result);
 }
 
 test "security: allow safe relative paths" {
-    const test_dir = "zig-cache/security_safe_test";
-    std.fs.cwd().deleteTree(test_dir) catch {};
-    defer std.fs.cwd().deleteTree(test_dir) catch {};
+    const io = std.testing.io;
+    const test_dir = ".zig-cache/security_safe_test";
+    std.Io.Dir.cwd().deleteTree(io, test_dir) catch {};
+    defer std.Io.Dir.cwd().deleteTree(io, test_dir) catch {};
 
     var archive = SimpleArchive.init(testing.allocator);
     defer archive.deinit();
@@ -451,22 +473,23 @@ test "security: allow safe relative paths" {
     try archive.addFile("subdir/nested.txt", "also safe");
 
     // Extraction should succeed
-    try archive.extract(test_dir);
+    try archive.extract(io, test_dir);
 
     // Verify files were created
-    const content1 = try std.fs.cwd().readFileAlloc(testing.allocator, test_dir ++ "/file.txt", 1024);
+    const content1 = try std.Io.Dir.cwd().readFileAlloc(io, test_dir ++ "/file.txt", testing.allocator, .limited(1024));
     defer testing.allocator.free(content1);
     try testing.expectEqualStrings("safe content", content1);
 
-    const content2 = try std.fs.cwd().readFileAlloc(testing.allocator, test_dir ++ "/subdir/nested.txt", 1024);
+    const content2 = try std.Io.Dir.cwd().readFileAlloc(io, test_dir ++ "/subdir/nested.txt", testing.allocator, .limited(1024));
     defer testing.allocator.free(content2);
     try testing.expectEqualStrings("also safe", content2);
 }
 
 test "security: allow filenames containing dots" {
-    const test_dir = "zig-cache/security_dots_test";
-    std.fs.cwd().deleteTree(test_dir) catch {};
-    defer std.fs.cwd().deleteTree(test_dir) catch {};
+    const io = std.testing.io;
+    const test_dir = ".zig-cache/security_dots_test";
+    std.Io.Dir.cwd().deleteTree(io, test_dir) catch {};
+    defer std.Io.Dir.cwd().deleteTree(io, test_dir) catch {};
 
     var archive = SimpleArchive.init(testing.allocator);
     defer archive.deinit();
@@ -480,122 +503,127 @@ test "security: allow filenames containing dots" {
     try archive.addFile("subdir/config..backup.conf", "dots in nested file");
 
     // Extraction should succeed - these are legitimate filenames
-    try archive.extract(test_dir);
+    try archive.extract(io, test_dir);
 
     // Verify files were created
-    const content1 = try std.fs.cwd().readFileAlloc(testing.allocator, test_dir ++ "/file..txt", 1024);
+    const content1 = try std.Io.Dir.cwd().readFileAlloc(io, test_dir ++ "/file..txt", testing.allocator, .limited(1024));
     defer testing.allocator.free(content1);
     try testing.expectEqualStrings("double dots in filename", content1);
 
-    const content2 = try std.fs.cwd().readFileAlloc(testing.allocator, test_dir ++ "/upload..images.jpg", 1024);
+    const content2 = try std.Io.Dir.cwd().readFileAlloc(io, test_dir ++ "/upload..images.jpg", testing.allocator, .limited(1024));
     defer testing.allocator.free(content2);
     try testing.expectEqualStrings("dots between words", content2);
 
-    const content3 = try std.fs.cwd().readFileAlloc(testing.allocator, test_dir ++ "/subdir/config..backup.conf", 1024);
+    const content3 = try std.Io.Dir.cwd().readFileAlloc(io, test_dir ++ "/subdir/config..backup.conf", testing.allocator, .limited(1024));
     defer testing.allocator.free(content3);
     try testing.expectEqualStrings("dots in nested file", content3);
 }
 
 test "security: reject excessive entry count DoS" {
-    const archive_path = "zig-cache/dos_entry_count.archive";
-    std.fs.cwd().deleteFile(archive_path) catch {};
-    defer std.fs.cwd().deleteFile(archive_path) catch {};
+    const io = std.testing.io;
+    const archive_path = ".zig-cache/dos_entry_count.archive";
+    std.Io.Dir.cwd().deleteFile(io, archive_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, archive_path) catch {};
 
     // Create a malicious archive claiming billions of entries
-    const file = try std.fs.cwd().createFile(archive_path, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().createFile(io, archive_path, .{});
+    defer file.close(io);
 
     var buf: [4]u8 = undefined;
     // Write entry count exceeding MAX_ENTRY_COUNT
     std.mem.writeInt(u32, &buf, MAX_ENTRY_COUNT + 1, .little);
-    try file.writeAll(&buf);
+    try file.writeStreamingAll(io, &buf);
 
     // Attempt to load should fail before allocating any memory
-    const result = SimpleArchive.load(testing.allocator, archive_path);
+    const result = SimpleArchive.load(io, testing.allocator, archive_path);
     try testing.expectError(error.TooManyEntries, result);
 }
 
 test "security: reject excessive name length DoS" {
-    const archive_path = "zig-cache/dos_name_length.archive";
-    std.fs.cwd().deleteFile(archive_path) catch {};
-    defer std.fs.cwd().deleteFile(archive_path) catch {};
+    const io = std.testing.io;
+    const archive_path = ".zig-cache/dos_name_length.archive";
+    std.Io.Dir.cwd().deleteFile(io, archive_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, archive_path) catch {};
 
     // Create a malicious archive with enormous name length claim
-    const file = try std.fs.cwd().createFile(archive_path, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().createFile(io, archive_path, .{});
+    defer file.close(io);
 
     var buf: [4]u8 = undefined;
     // Write 1 entry
     std.mem.writeInt(u32, &buf, 1, .little);
-    try file.writeAll(&buf);
+    try file.writeStreamingAll(io, &buf);
 
     // Write name length exceeding MAX_PATH_LENGTH (e.g., claim 4GB)
     std.mem.writeInt(u32, &buf, MAX_PATH_LENGTH + 1, .little);
-    try file.writeAll(&buf);
+    try file.writeStreamingAll(io, &buf);
     // No actual name data provided - this would cause OOM without validation
 
     // Attempt to load should fail before allocating the massive buffer
-    const result = SimpleArchive.load(testing.allocator, archive_path);
+    const result = SimpleArchive.load(io, testing.allocator, archive_path);
     try testing.expectError(error.PathTooLong, result);
 }
 
 test "security: reject excessive data size DoS" {
-    const archive_path = "zig-cache/dos_data_size.archive";
-    std.fs.cwd().deleteFile(archive_path) catch {};
-    defer std.fs.cwd().deleteFile(archive_path) catch {};
+    const io = std.testing.io;
+    const archive_path = ".zig-cache/dos_data_size.archive";
+    std.Io.Dir.cwd().deleteFile(io, archive_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, archive_path) catch {};
 
     // Create a malicious archive claiming 4GB entry without providing data
-    const file = try std.fs.cwd().createFile(archive_path, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().createFile(io, archive_path, .{});
+    defer file.close(io);
 
     var buf: [4]u8 = undefined;
     // Write 1 entry
     std.mem.writeInt(u32, &buf, 1, .little);
-    try file.writeAll(&buf);
+    try file.writeStreamingAll(io, &buf);
 
     // Write small valid name
     const name = "evil.bin";
     std.mem.writeInt(u32, &buf, @as(u32, @intCast(name.len)), .little);
-    try file.writeAll(&buf);
-    try file.writeAll(name);
+    try file.writeStreamingAll(io, &buf);
+    try file.writeStreamingAll(io, name);
 
     // Write massive data length claim exceeding MAX_ENTRY_SIZE
     std.mem.writeInt(u32, &buf, MAX_ENTRY_SIZE + 1, .little);
-    try file.writeAll(&buf);
+    try file.writeStreamingAll(io, &buf);
     // No actual data provided - this would cause instant OOM without validation
 
     // Attempt to load should fail before allocating 4GB+ buffer
-    const result = SimpleArchive.load(testing.allocator, archive_path);
+    const result = SimpleArchive.load(io, testing.allocator, archive_path);
     try testing.expectError(error.EntryTooLarge, result);
 }
 
 test "security: reject empty path" {
-    const archive_path = "zig-cache/empty_path.archive";
-    std.fs.cwd().deleteFile(archive_path) catch {};
-    defer std.fs.cwd().deleteFile(archive_path) catch {};
+    const io = std.testing.io;
+    const archive_path = ".zig-cache/empty_path.archive";
+    std.Io.Dir.cwd().deleteFile(io, archive_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, archive_path) catch {};
 
     // Create an archive with zero-length path
-    const file = try std.fs.cwd().createFile(archive_path, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().createFile(io, archive_path, .{});
+    defer file.close(io);
 
     var buf: [4]u8 = undefined;
     // Write 1 entry
     std.mem.writeInt(u32, &buf, 1, .little);
-    try file.writeAll(&buf);
+    try file.writeStreamingAll(io, &buf);
 
     // Write zero-length name
     std.mem.writeInt(u32, &buf, 0, .little);
-    try file.writeAll(&buf);
+    try file.writeStreamingAll(io, &buf);
 
     // Attempt to load should fail
-    const result = SimpleArchive.load(testing.allocator, archive_path);
+    const result = SimpleArchive.load(io, testing.allocator, archive_path);
     try testing.expectError(error.EmptyPath, result);
 }
 
 test "security: accept maximum valid sizes" {
-    const archive_path = "zig-cache/max_valid_sizes.archive";
-    std.fs.cwd().deleteFile(archive_path) catch {};
-    defer std.fs.cwd().deleteFile(archive_path) catch {};
+    const io = std.testing.io;
+    const archive_path = ".zig-cache/max_valid_sizes.archive";
+    std.Io.Dir.cwd().deleteFile(io, archive_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, archive_path) catch {};
 
     // Create archive with entries at the maximum allowed sizes
     {
@@ -610,11 +638,11 @@ test "security: accept maximum valid sizes" {
         // Small data to keep test fast
         try archive.addFile(max_name, "data");
 
-        try archive.save(archive_path);
+        try archive.save(io, archive_path);
     }
 
     // Should load successfully since it's within limits
-    var loaded = try SimpleArchive.load(testing.allocator, archive_path);
+    var loaded = try SimpleArchive.load(io, testing.allocator, archive_path);
     defer loaded.deinit();
 
     try testing.expectEqual(1, loaded.entries.items.len);
@@ -622,23 +650,24 @@ test "security: accept maximum valid sizes" {
 }
 
 test "security: reject aggregate memory DoS" {
-    const archive_path = "zig-cache/dos_aggregate.archive";
-    std.fs.cwd().deleteFile(archive_path) catch {};
-    defer std.fs.cwd().deleteFile(archive_path) catch {};
+    const io = std.testing.io;
+    const archive_path = ".zig-cache/dos_aggregate.archive";
+    std.Io.Dir.cwd().deleteFile(io, archive_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, archive_path) catch {};
 
     // Demonstrate aggregate DoS: many entries that individually pass MAX_ENTRY_SIZE
     // but collectively exceed MAX_TOTAL_ARCHIVE_SIZE (512MB).
     // Strategy: 9 entries × 60MB = 540MB (the 9th should trigger error)
     // We write full data to keep file structure valid and test realistic
-    const file = try std.fs.cwd().createFile(archive_path, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().createFile(io, archive_path, .{});
+    defer file.close(io);
 
     var buf: [4]u8 = undefined;
     const num_entries: u32 = 9;
     const entry_size: u32 = 60 * 1024 * 1024; // 60MB per entry (under 100MB limit)
 
     std.mem.writeInt(u32, &buf, num_entries, .little);
-    try file.writeAll(&buf);
+    try file.writeStreamingAll(io, &buf);
 
     // Allocate one 60MB buffer to reuse (avoids repeated allocation)
     const entry_data = try testing.allocator.alloc(u8, entry_size);
@@ -652,17 +681,17 @@ test "security: reject aggregate memory DoS" {
         const name = try std.fmt.bufPrint(&name_buf, "file_{d}.bin", .{i});
 
         std.mem.writeInt(u32, &buf, @as(u32, @intCast(name.len)), .little);
-        try file.writeAll(&buf);
-        try file.writeAll(name);
+        try file.writeStreamingAll(io, &buf);
+        try file.writeStreamingAll(io, name);
 
         std.mem.writeInt(u32, &buf, entry_size, .little);
-        try file.writeAll(&buf);
-        try file.writeAll(entry_data);
+        try file.writeStreamingAll(io, &buf);
+        try file.writeStreamingAll(io, entry_data);
     }
 
     // Loading should fail on the 9th entry when total would be 540MB > 512MB
     // The check prevents allocation, so no OOM crash occurs
-    const result = SimpleArchive.load(testing.allocator, archive_path);
+    const result = SimpleArchive.load(io, testing.allocator, archive_path);
     try testing.expectError(error.ArchiveTooLarge, result);
 }
 // ANCHOR_END: security_tests

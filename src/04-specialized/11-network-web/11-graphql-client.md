@@ -39,6 +39,21 @@ pub const GraphQLQuery = struct {
         };
     }
 
+    pub fn deinit(self: *GraphQLQuery) void {
+        self.allocator.free(self.query);
+
+        if (self.operation_name) |name| {
+            self.allocator.free(name);
+        }
+
+        var it = self.variables.iterator();
+        while (it.next()) |entry| {
+            self.allocator.free(entry.key_ptr.*);
+            self.allocator.free(entry.value_ptr.*);
+        }
+        self.variables.deinit();
+    }
+
     pub fn setOperationName(self: *GraphQLQuery, name: []const u8) !void {
         if (self.operation_name) |old_name| {
             self.allocator.free(old_name);
@@ -60,6 +75,47 @@ pub const GraphQLQuery = struct {
             result.value_ptr.* = owned_value;
         }
     }
+
+    pub fn buildRequest(self: *const GraphQLQuery) ![]const u8 {
+        var buffer = std.ArrayList(u8).empty;
+        defer buffer.deinit(self.allocator);
+
+        try buffer.appendSlice(self.allocator, "{\"query\":\"");
+        try self.escapeAndAppend(&buffer, self.query);
+        try buffer.appendSlice(self.allocator, "\"");
+
+        if (self.variables.count() > 0) {
+            try buffer.appendSlice(self.allocator, ",\"variables\":{");
+            var it = self.variables.iterator();
+            var first = true;
+            while (it.next()) |entry| {
+                if (!first) try buffer.appendSlice(self.allocator, ",");
+                try buffer.appendSlice(self.allocator, "\"");
+                try buffer.appendSlice(self.allocator, entry.key_ptr.*);
+                try buffer.appendSlice(self.allocator, "\":");
+                try buffer.appendSlice(self.allocator, entry.value_ptr.*);
+                first = false;
+            }
+            try buffer.appendSlice(self.allocator, "}");
+        }
+
+        try buffer.appendSlice(self.allocator, "}");
+
+        return buffer.toOwnedSlice(self.allocator);
+    }
+
+    fn escapeAndAppend(self: *const GraphQLQuery, buffer: *std.ArrayList(u8), str: []const u8) !void {
+        for (str) |c| {
+            switch (c) {
+                '\n' => try buffer.appendSlice(self.allocator, "\\n"),
+                '\r' => try buffer.appendSlice(self.allocator, "\\r"),
+                '\t' => try buffer.appendSlice(self.allocator, "\\t"),
+                '"' => try buffer.appendSlice(self.allocator, "\\\""),
+                '\\' => try buffer.appendSlice(self.allocator, "\\\\"),
+                else => try buffer.append(self.allocator, c),
+            }
+        }
+    }
 };
 ```
 
@@ -69,7 +125,7 @@ GraphQL queries are sent as JSON with the query and optional variables:
 
 ```zig
 pub fn buildRequest(self: *const GraphQLQuery) ![]const u8 {
-    var buffer = std.ArrayList(u8){};
+    var buffer = std.ArrayList(u8).empty;
     defer buffer.deinit(self.allocator);
 
     try buffer.appendSlice(self.allocator, "{\"query\":\"");
@@ -137,6 +193,21 @@ pub const GraphQLError = struct {
             .allocator = allocator,
         };
     }
+
+    pub fn deinit(self: *GraphQLError) void {
+        self.allocator.free(self.message);
+
+        if (self.locations) |*locs| {
+            locs.deinit(self.allocator);
+        }
+
+        if (self.path) |*p| {
+            for (p.items) |item| {
+                self.allocator.free(item);
+            }
+            p.deinit(self.allocator);
+        }
+    }
 };
 
 pub const GraphQLResponse = struct {
@@ -144,9 +215,37 @@ pub const GraphQLResponse = struct {
     errors: ?std.ArrayList(GraphQLError),
     allocator: std.mem.Allocator,
 
+    pub fn init(allocator: std.mem.Allocator) GraphQLResponse {
+        return .{
+            .data = null,
+            .errors = null,
+            .allocator = allocator,
+        };
+    }
+
+    pub fn deinit(self: *GraphQLResponse) void {
+        if (self.data) |data| {
+            self.allocator.free(data);
+        }
+
+        if (self.errors) |*errs| {
+            for (errs.items) |*err| {
+                err.deinit();
+            }
+            errs.deinit(self.allocator);
+        }
+    }
+
+    pub fn setData(self: *GraphQLResponse, data: []const u8) !void {
+        if (self.data) |old_data| {
+            self.allocator.free(old_data);
+        }
+        self.data = try self.allocator.dupe(u8, data);
+    }
+
     pub fn addError(self: *GraphQLResponse, error_msg: []const u8) !void {
         if (self.errors == null) {
-            self.errors = std.ArrayList(GraphQLError){};
+            self.errors = std.ArrayList(GraphQLError).empty;
         }
 
         var err = try GraphQLError.init(self.allocator, error_msg);
@@ -184,6 +283,17 @@ pub const GraphQLClient = struct {
         };
     }
 
+    pub fn deinit(self: *GraphQLClient) void {
+        self.allocator.free(self.endpoint);
+
+        var it = self.headers.iterator();
+        while (it.next()) |entry| {
+            self.allocator.free(entry.key_ptr.*);
+            self.allocator.free(entry.value_ptr.*);
+        }
+        self.headers.deinit();
+    }
+
     pub fn setHeader(self: *GraphQLClient, name: []const u8, value: []const u8) !void {
         const owned_value = try self.allocator.dupe(u8, value);
         errdefer self.allocator.free(owned_value);
@@ -200,9 +310,17 @@ pub const GraphQLClient = struct {
     }
 
     pub fn execute(self: *GraphQLClient, query: *const GraphQLQuery) !GraphQLResponse {
-        // In real implementation, use std.http.Client to POST to self.endpoint
+        _ = query;
+        // Simulate GraphQL execution
         var response = GraphQLResponse.init(self.allocator);
         try response.setData("{\"user\":{\"id\":\"123\",\"name\":\"Alice\"}}");
+        return response;
+    }
+
+    pub fn executeWithErrors(self: *GraphQLClient, query: *const GraphQLQuery) !GraphQLResponse {
+        _ = query;
+        var response = GraphQLResponse.init(self.allocator);
+        try response.addError("Field 'unknownField' doesn't exist on type 'User'");
         return response;
     }
 };
@@ -237,8 +355,14 @@ pub const Fragment = struct {
         };
     }
 
+    pub fn deinit(self: *Fragment) void {
+        self.allocator.free(self.name);
+        self.allocator.free(self.on_type);
+        self.allocator.free(self.fields);
+    }
+
     pub fn toGraphQL(self: *const Fragment) ![]const u8 {
-        var buffer = std.ArrayList(u8){};
+        var buffer = std.ArrayList(u8).empty;
         defer buffer.deinit(self.allocator);
 
         try buffer.appendSlice(self.allocator, "fragment ");
@@ -307,11 +431,7 @@ This ensures queries with multi-line strings or special characters are properly 
 Variables are passed separately from the query for security and reusability:
 
 ```zig
-var query = try GraphQLQuery.init(
-    allocator,
-    .query,
-    "query($id: ID!) { user(id: $id) { name } }"
-);
+var query = try GraphQLQuery.init(allocator, .query, "query($id: ID!) { user(id: $id) { name } }");
 defer query.deinit();
 
 try query.addVariable("id", "\"123\"");
@@ -319,6 +439,7 @@ try query.addVariable("id", "\"123\"");
 const request = try query.buildRequest();
 defer allocator.free(request);
 // Results in: {"query":"...","variables":{"id":"123"}}
+
 ```
 
 **Important:** Variable values must be valid JSON (note the quoted string `"\"123\""`).
@@ -330,8 +451,8 @@ The `getOrPut` pattern prevents memory leaks when updating HashMap entries:
 ```zig
 const result = try self.variables.getOrPut(name);
 if (result.found_existing) {
-    self.allocator.free(result.value_ptr.*);  // Free old value
-    result.value_ptr.* = owned_value;         // Store new value
+    self.allocator.free(result.value_ptr.*); // Free old value
+    result.value_ptr.* = owned_value; // Store new value
 } else {
     const owned_name = try self.allocator.dupe(u8, name);
     result.key_ptr.* = owned_name;
@@ -371,11 +492,7 @@ The `GraphQLResponse` struct can hold both data and errors, allowing clients to 
 Mutations use the same structure as queries but with different operation type:
 
 ```zig
-var mutation = try GraphQLQuery.init(
-    allocator,
-    .mutation,
-    "mutation($input: CreateUserInput!) { createUser(input: $input) { id } }"
-);
+var mutation = try GraphQLQuery.init(allocator, .mutation, "mutation($input: CreateUserInput!) { createUser(input: $input) { id } }");
 defer mutation.deinit();
 
 try mutation.addVariable("input", "{\"name\":\"Alice\",\"email\":\"alice@example.com\"}");
@@ -404,62 +521,36 @@ query GetUsers {
 ```
 
 ```zig
-var fragment = try Fragment.init(
-    allocator,
-    "UserFields",
-    "User",
-    "id name email"
-);
+var fragment = try Fragment.init(allocator, "UserFields", "User", "id name email");
 defer fragment.deinit();
 
 const graphql = try fragment.toGraphQL();
 defer allocator.free(graphql);
 // "fragment UserFields on User { id name email }"
+
 ```
 
 ### Real Implementation Considerations
 
-This recipe provides the foundation. A production implementation would:
+The recipe models GraphQL requests and responses. To send a serialized GraphQL JSON document with Zig 0.17.0, use `fetch` with a POST payload:
 
-**Use std.http.Client:**
 ```zig
-pub fn execute(self: *GraphQLClient, query: *const GraphQLQuery) !GraphQLResponse {
-    var client = std.http.Client{ .allocator = self.allocator };
+pub fn postGraphql(io: std.Io, allocator: std.mem.Allocator, endpoint: []const u8, json_payload: []const u8, response: *std.Io.Writer) !std.http.Status {
+    var client: std.http.Client = .{ .allocator = allocator, .io = io };
     defer client.deinit();
-
-    const request_body = try query.buildRequest();
-    defer self.allocator.free(request_body);
-
-    var req = try client.request(.POST, try std.Uri.parse(self.endpoint), .{
-        .extra_headers = &.{
-            .{ .name = "Content-Type", .value = "application/json" },
-        },
-    });
-    defer req.deinit();
-
-    req.transfer_encoding = .{ .content_length = request_body.len };
-    try req.send();
-    try req.writeAll(request_body);
-    try req.finish();
-
-    // Parse response...
+    return (try client.fetch(.{
+        .location = .{ .url = endpoint },
+        .method = .POST,
+        .payload = json_payload,
+        .extra_headers = &.{.{ .name = "content-type", .value = "application/json" }},
+        .response_writer = response,
+    })).status;
 }
 ```
 
-**Parse JSON responses:**
-Use `std.json.parseFromSlice()` to parse the response data into structured types.
+Build `json_payload` with `GraphQLQuery.buildRequest()`, keep it alive until the request finishes, and parse the captured body with `std.json.parseFromSlice`. Check both the HTTP status and the GraphQL `errors` field: a successful HTTP response can contain GraphQL errors. Bound the response writer's capacity and handle DNS, connection, and JSON parsing failures.
 
-**Handle connection errors:**
-- Network timeouts
-- DNS resolution failures
-- HTTP error status codes
-- Invalid JSON responses
-
-**Support introspection:**
-GraphQL supports querying the schema itself for documentation and validation.
-
-**Batch operations:**
-Some GraphQL servers support batching multiple queries in a single request.
+[Recipe 11.1](01-http-requests.md#native-http-requests) tests the same GET/POST transport against a local server. Introspection and batching are GraphQL server features and need application-level handling.
 
 ### Security Considerations
 

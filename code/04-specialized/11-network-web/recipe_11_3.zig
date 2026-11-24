@@ -1,5 +1,5 @@
 // Recipe 11.3: WebSocket Communication
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // Educational demonstration of WebSocket patterns in Zig.
 // Shows WebSocket frame structure, handshake, and message handling patterns.
@@ -40,7 +40,7 @@ pub const FrameHeader = struct {
         _,
 
         pub fn isControl(self: Opcode) bool {
-            return @intFromEnum(self) >= 0x8;
+            return @backingInt(self) >= 0x8;
         }
     };
 };
@@ -98,10 +98,10 @@ pub const HandshakeRequest = struct {
     protocol: ?[]const u8 = null,
 
     pub fn build(self: HandshakeRequest, allocator: std.mem.Allocator) ![]u8 {
-        var result = std.ArrayList(u8){};
-        errdefer result.deinit(allocator);
+        var result = std.Io.Writer.Allocating.init(allocator);
+        errdefer result.deinit();
 
-        const writer = result.writer(allocator);
+        const writer = (&result.writer);
 
         try writer.print("GET {s} HTTP/1.1\r\n", .{self.path});
         try writer.print("Host: {s}\r\n", .{self.host});
@@ -116,7 +116,7 @@ pub const HandshakeRequest = struct {
 
         try writer.writeAll("\r\n");
 
-        return result.toOwnedSlice(allocator);
+        return result.toOwnedSlice();
     }
 };
 
@@ -203,7 +203,7 @@ pub const FrameBuilder = struct {
     pub fn init(allocator: std.mem.Allocator) FrameBuilder {
         return .{
             .allocator = allocator,
-            .buffer = std.ArrayList(u8){},
+            .buffer = std.ArrayList(u8).empty,
         };
     }
 
@@ -228,7 +228,7 @@ pub const FrameBuilder = struct {
     }
 
     pub fn close(self: *FrameBuilder, code: u16, reason: []const u8) !void {
-        var close_data = std.ArrayList(u8){};
+        var close_data = std.ArrayList(u8).empty;
         defer close_data.deinit(self.allocator);
 
         // Close frame payload: 2-byte status code + reason (big-endian)
@@ -247,7 +247,7 @@ pub const FrameBuilder = struct {
         payload: []const u8,
     ) !void {
         // First byte: FIN + RSV + Opcode
-        var byte1: u8 = @intFromEnum(opcode);
+        var byte1: u8 = @backingInt(opcode);
         if (fin) byte1 |= 0x80;
 
         try self.buffer.append(self.allocator, byte1);
@@ -312,7 +312,7 @@ pub const FrameParser = struct {
         const rsv1 = (byte1 & 0x40) != 0;
         const rsv2 = (byte1 & 0x20) != 0;
         const rsv3 = (byte1 & 0x10) != 0;
-        const opcode: FrameHeader.Opcode = @enumFromInt(byte1 & 0x0F);
+        const opcode: FrameHeader.Opcode = @fromBackingInt(@intCast(byte1 & 0x0F));
 
         const masked = (byte2 & 0x80) != 0;
         var payload_length: u64 = byte2 & 0x7F;
@@ -452,7 +452,7 @@ pub const CloseCode = enum(u16) {
 };
 
 test "close codes" {
-    try testing.expectEqual(@as(u16, 1000), @intFromEnum(CloseCode.normal));
+    try testing.expectEqual(@as(u16, 1000), @backingInt(CloseCode.normal));
     try testing.expectEqualStrings("Normal Closure", CloseCode.normal.toString());
     try testing.expectEqualStrings("Protocol Error", CloseCode.protocol_error.toString());
 }
@@ -471,7 +471,7 @@ pub const MessageFragmenter = struct {
         allocator: std.mem.Allocator,
         data: []const u8,
     ) !std.ArrayList([]const u8) {
-        var fragments = std.ArrayList([]const u8){};
+        var fragments = std.ArrayList([]const u8).empty;
         errdefer {
             for (fragments.items) |frag| {
                 allocator.free(frag);
@@ -564,6 +564,6 @@ test "comprehensive websocket patterns" {
     try testing.expect(conn.canSend());
 
     // Close with code
-    try builder.close(@intFromEnum(CloseCode.normal), "Goodbye");
+    try builder.close(@backingInt(CloseCode.normal), "Goodbye");
     try testing.expect(builder.build().len > 0);
 }

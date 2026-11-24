@@ -120,16 +120,29 @@ Generic error handling enables reusable code that works with different error set
 
 **Pattern 1: Layer-Based Organization**
 ```zig
-const DataError = error{NotFound, InvalidFormat};
-const NetworkError = error{Timeout, Refused};
+const DataError = error{ NotFound, InvalidFormat };
+const NetworkError = error{
+    ConnectionRefused,
+    Timeout,
+    HostUnreachable,
+};
 const ApplicationError = DataError || NetworkError;
 ```
 
 **Pattern 2: Fine-Grained Control**
 ```zig
-const ReadError = error{FileNotFound, AccessDenied};
-const WriteError = error{DiskFull, ReadOnly};
-const IoError = ReadError || WriteError;
+const ReadError = error{ FileNotFound, AccessDenied };
+const WriteError = error{ DiskFull, ReadOnly };
+const IoError = error{
+    /// File or directory not found
+    NotFound,
+    /// Insufficient permissions to access resource
+    AccessDenied,
+    /// Disk is full or quota exceeded
+    NoSpaceLeft,
+    /// File or directory already exists
+    AlreadyExists,
+};
 ```
 
 **Pattern 3: Context Enrichment**
@@ -147,23 +160,39 @@ const ErrorWithContext = struct {
 
 ```zig
 // Wrong - too generic
-const AppError = error{Error, Failed, Bad};
+const AppError = error{ Error, Failed, Bad };
 
 // Right - specific and meaningful
-const ValidationError = error{InvalidEmail, InvalidPhone};
-const DatabaseError = error{ConnectionFailed, QueryTimeout};
+const ValidationError = error{
+    InvalidEmail,
+    InvalidPhone,
+    InvalidZipCode,
+};
+const DatabaseError = error{
+    QueryFailed,
+    ConnectionLost,
+    ConstraintViolation,
+};
 ```
 
 **Not using composition**: Avoid duplicating errors across sets:
 
 ```zig
 // Wrong - duplicated NotFound
-const FileError = error{NotFound, AccessDenied};
-const DbError = error{NotFound, QueryFailed};
+const FileError = error{
+    NotFound,
+    PermissionDenied,
+    AlreadyExists,
+};
+const DbError = error{ NotFound, QueryFailed };
 
 // Right - compose from shared errors
 const ResourceError = error{NotFound};
-const FileError = ResourceError || error{AccessDenied};
+const FileError = error{
+    NotFound,
+    PermissionDenied,
+    AlreadyExists,
+};
 const DbError = ResourceError || error{QueryFailed};
 ```
 
@@ -215,7 +244,7 @@ pub const OpenError = error{
 };
 
 // Compose with your own errors
-const MyFileError = std.fs.File.OpenError || error{ConfigInvalid};
+const MyFileError = std.Io.File.OpenError || error{ConfigInvalid};
 ```
 
 ## See Also

@@ -7,23 +7,23 @@ pub const TokenBucket = struct {
     tokens: usize,
     refill_rate: f64, // tokens per second
     last_refill: i64,
-    mutex: std.Thread.Mutex,
+    mutex: std.Io.Mutex,
 
-    pub fn init(capacity: usize, refill_rate: f64) TokenBucket {
+    pub fn init(io: std.Io, capacity: usize, refill_rate: f64) TokenBucket {
         return .{
             .capacity = capacity,
             .tokens = capacity,
             .refill_rate = refill_rate,
-            .last_refill = std.time.timestamp(),
-            .mutex = .{},
+            .last_refill = std.Io.Clock.real.now(io).toSeconds(),
+            .mutex = .init,
         };
     }
 
-    pub fn tryConsume(self: *TokenBucket, tokens: usize) bool {
-        self.mutex.lock();
-        defer self.mutex.unlock();
+    pub fn tryConsume(self: *TokenBucket, io: std.Io, tokens: usize) bool {
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
 
-        self.refill();
+        self.refill(io);
 
         if (self.tokens >= tokens) {
             self.tokens -= tokens;
@@ -32,8 +32,8 @@ pub const TokenBucket = struct {
         return false;
     }
 
-    fn refill(self: *TokenBucket) void {
-        const now = std.time.timestamp();
+    fn refill(self: *TokenBucket, io: std.Io) void {
+        const now = std.Io.Clock.real.now(io).toSeconds();
         const elapsed = @as(f64, @floatFromInt(now - self.last_refill));
 
         if (elapsed <= 0) return; // Guard against negative time or no elapsed time
@@ -53,11 +53,11 @@ pub const TokenBucket = struct {
         }
     }
 
-    pub fn availableTokens(self: *TokenBucket) usize {
-        self.mutex.lock();
-        defer self.mutex.unlock();
+    pub fn availableTokens(self: *TokenBucket, io: std.Io) usize {
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
 
-        self.refill();
+        self.refill(io);
         return self.tokens;
     }
 };
@@ -69,15 +69,15 @@ pub const SlidingWindow = struct {
     max_requests: usize,
     requests: std.ArrayList(i64),
     allocator: std.mem.Allocator,
-    mutex: std.Thread.Mutex,
+    mutex: std.Io.Mutex,
 
     pub fn init(allocator: std.mem.Allocator, window_size_ms: i64, max_requests: usize) SlidingWindow {
         return .{
             .window_size_ms = window_size_ms,
             .max_requests = max_requests,
-            .requests = std.ArrayList(i64){},
+            .requests = std.ArrayList(i64).empty,
             .allocator = allocator,
-            .mutex = .{},
+            .mutex = .init,
         };
     }
 
@@ -85,11 +85,11 @@ pub const SlidingWindow = struct {
         self.requests.deinit(self.allocator);
     }
 
-    pub fn tryRequest(self: *SlidingWindow) !bool {
-        self.mutex.lock();
-        defer self.mutex.unlock();
+    pub fn tryRequest(self: *SlidingWindow, io: std.Io) !bool {
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
 
-        const now = std.time.milliTimestamp();
+        const now = std.Io.Clock.real.now(io).toMilliseconds();
         try self.cleanOldRequests(now);
 
         if (self.requests.items.len < self.max_requests) {
@@ -111,11 +111,11 @@ pub const SlidingWindow = struct {
         }
     }
 
-    pub fn requestCount(self: *SlidingWindow) usize {
-        self.mutex.lock();
-        defer self.mutex.unlock();
+    pub fn requestCount(self: *SlidingWindow, io: std.Io) usize {
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
 
-        const now = std.time.milliTimestamp();
+        const now = std.Io.Clock.real.now(io).toMilliseconds();
         self.cleanOldRequests(now) catch return self.requests.items.len;
         return self.requests.items.len;
     }
@@ -126,35 +126,35 @@ pub const SlidingWindow = struct {
 pub const RateLimiter = struct {
     token_bucket: TokenBucket,
 
-    pub fn init(capacity: usize, refill_rate: f64) RateLimiter {
+    pub fn init(io: std.Io, capacity: usize, refill_rate: f64) RateLimiter {
         return .{
-            .token_bucket = TokenBucket.init(capacity, refill_rate),
+            .token_bucket = TokenBucket.init(io, capacity, refill_rate),
         };
     }
 
-    pub fn checkLimit(self: *RateLimiter, tokens: usize) !bool {
-        return self.token_bucket.tryConsume(tokens);
+    pub fn checkLimit(self: *RateLimiter, io: std.Io, tokens: usize) !bool {
+        return self.token_bucket.tryConsume(io, tokens);
     }
 
-    pub fn waitForTokens(self: *RateLimiter, tokens: usize, timeout_ms: u64) !bool {
-        const start = std.time.milliTimestamp();
+    pub fn waitForTokens(self: *RateLimiter, io: std.Io, tokens: usize, timeout_ms: u64) !bool {
+        const start = std.Io.Clock.real.now(io).toMilliseconds();
         while (true) {
-            if (self.token_bucket.tryConsume(tokens)) {
+            if (self.token_bucket.tryConsume(io, tokens)) {
                 return true;
             }
 
-            const elapsed = @as(u64, @intCast(std.time.milliTimestamp() - start));
+            const elapsed = @as(u64, @intCast(std.Io.Clock.real.now(io).toMilliseconds() - start));
             if (elapsed >= timeout_ms) {
                 return false;
             }
 
-            std.Thread.sleep(10 * std.time.ns_per_ms);
+            io.sleep(.fromNanoseconds(@intCast(10 * std.time.ns_per_ms)), .awake) catch {};
         }
     }
 
-    pub fn getRateLimitHeaders(self: *RateLimiter) RateLimitHeaders {
-        const remaining = self.token_bucket.availableTokens();
-        const reset_time = std.time.timestamp() + 60; // Reset in 1 minute
+    pub fn getRateLimitHeaders(self: *RateLimiter, io: std.Io) RateLimitHeaders {
+        const remaining = self.token_bucket.availableTokens(io);
+        const reset_time = std.Io.Clock.real.now(io).toSeconds() + 60; // Reset in 1 minute
 
         return .{
             .limit = self.token_bucket.capacity,
@@ -224,8 +224,8 @@ pub const Throttler = struct {
         };
     }
 
-    pub fn shouldExecute(self: *Throttler) bool {
-        const now = std.time.milliTimestamp();
+    pub fn shouldExecute(self: *Throttler, io: std.Io) bool {
+        const now = std.Io.Clock.real.now(io).toMilliseconds();
         const last = self.last_execution.load(.monotonic);
         const elapsed = now - last;
 
@@ -246,8 +246,8 @@ pub const Throttler = struct {
         self.last_execution.store(0, .monotonic);
     }
 
-    pub fn timeSinceLastExecution(self: *Throttler) i64 {
-        const now = std.time.milliTimestamp();
+    pub fn timeSinceLastExecution(self: *Throttler, io: std.Io) i64 {
+        const now = std.Io.Clock.real.now(io).toMilliseconds();
         const last = self.last_execution.load(.monotonic);
         if (last == 0) return self.min_interval_ms;
         return now - last;
@@ -257,101 +257,108 @@ pub const Throttler = struct {
 
 // ANCHOR: test_token_bucket
 test "token bucket basic consumption" {
-    var bucket = TokenBucket.init(10, 1.0);
+    const io = std.testing.io;
+    var bucket = TokenBucket.init(io, 10, 1.0);
 
-    try testing.expect(bucket.tryConsume(5));
-    try testing.expectEqual(@as(usize, 5), bucket.availableTokens());
+    try testing.expect(bucket.tryConsume(io, 5));
+    try testing.expectEqual(@as(usize, 5), bucket.availableTokens(io));
 
-    try testing.expect(bucket.tryConsume(5));
-    try testing.expectEqual(@as(usize, 0), bucket.availableTokens());
+    try testing.expect(bucket.tryConsume(io, 5));
+    try testing.expectEqual(@as(usize, 0), bucket.availableTokens(io));
 
-    try testing.expect(!bucket.tryConsume(1));
+    try testing.expect(!bucket.tryConsume(io, 1));
 }
 // ANCHOR_END: test_token_bucket
 
 // ANCHOR: test_token_bucket_refill
 test "token bucket refill" {
-    var bucket = TokenBucket.init(10, 10.0); // 10 tokens per second
+    const io = std.testing.io;
+    var bucket = TokenBucket.init(io, 10, 10.0); // 10 tokens per second
 
-    try testing.expect(bucket.tryConsume(10));
-    try testing.expectEqual(@as(usize, 0), bucket.availableTokens());
+    try testing.expect(bucket.tryConsume(io, 10));
+    try testing.expectEqual(@as(usize, 0), bucket.availableTokens(io));
 
     // Wait for refill (simulate by adjusting last_refill)
     bucket.last_refill -= 1; // Simulate 1 second passed
 
-    const available = bucket.availableTokens();
+    const available = bucket.availableTokens(io);
     try testing.expect(available > 0);
 }
 // ANCHOR_END: test_token_bucket_refill
 
 // ANCHOR: test_sliding_window
 test "sliding window basic" {
+    const io = std.testing.io;
     var window = SlidingWindow.init(testing.allocator, 1000, 5);
     defer window.deinit();
 
     // Should allow 5 requests
-    try testing.expect(try window.tryRequest());
-    try testing.expect(try window.tryRequest());
-    try testing.expect(try window.tryRequest());
-    try testing.expect(try window.tryRequest());
-    try testing.expect(try window.tryRequest());
+    try testing.expect(try window.tryRequest(io));
+    try testing.expect(try window.tryRequest(io));
+    try testing.expect(try window.tryRequest(io));
+    try testing.expect(try window.tryRequest(io));
+    try testing.expect(try window.tryRequest(io));
 
     // Should reject 6th request
-    try testing.expect(!try window.tryRequest());
+    try testing.expect(!try window.tryRequest(io));
 
-    try testing.expectEqual(@as(usize, 5), window.requestCount());
+    try testing.expectEqual(@as(usize, 5), window.requestCount(io));
 }
 // ANCHOR_END: test_sliding_window
 
 // ANCHOR: test_sliding_window_cleanup
 test "sliding window cleanup old requests" {
+    const io = std.testing.io;
     var window = SlidingWindow.init(testing.allocator, 100, 3);
     defer window.deinit();
 
-    try testing.expect(try window.tryRequest());
-    try testing.expect(try window.tryRequest());
-    try testing.expect(try window.tryRequest());
-    try testing.expect(!try window.tryRequest());
+    try testing.expect(try window.tryRequest(io));
+    try testing.expect(try window.tryRequest(io));
+    try testing.expect(try window.tryRequest(io));
+    try testing.expect(!try window.tryRequest(io));
 
     // Simulate time passing
-    std.Thread.sleep(150 * std.time.ns_per_ms);
+    io.sleep(.fromNanoseconds(@intCast(150 * std.time.ns_per_ms)), .awake) catch {};
 
     // Old requests should be cleaned up
-    try testing.expect(try window.tryRequest());
+    try testing.expect(try window.tryRequest(io));
 }
 // ANCHOR_END: test_sliding_window_cleanup
 
 // ANCHOR: test_rate_limiter
 test "rate limiter check limit" {
-    var limiter = RateLimiter.init(10, 1.0);
+    const io = std.testing.io;
+    var limiter = RateLimiter.init(io, 10, 1.0);
 
-    try testing.expect(try limiter.checkLimit(5));
-    try testing.expect(try limiter.checkLimit(5));
-    try testing.expect(!try limiter.checkLimit(1));
+    try testing.expect(try limiter.checkLimit(io, 5));
+    try testing.expect(try limiter.checkLimit(io, 5));
+    try testing.expect(!try limiter.checkLimit(io, 1));
 }
 // ANCHOR_END: test_rate_limiter
 
 // ANCHOR: test_rate_limiter_headers
 test "rate limiter headers" {
-    var limiter = RateLimiter.init(100, 10.0);
+    const io = std.testing.io;
+    var limiter = RateLimiter.init(io, 100, 10.0);
 
-    _ = try limiter.checkLimit(30);
+    _ = try limiter.checkLimit(io, 30);
 
-    const headers = limiter.getRateLimitHeaders();
+    const headers = limiter.getRateLimitHeaders(io);
     try testing.expectEqual(@as(usize, 100), headers.limit);
     try testing.expect(headers.remaining <= 70);
-    try testing.expect(headers.reset > std.time.timestamp());
+    try testing.expect(headers.reset > std.Io.Clock.real.now(io).toSeconds());
 }
 // ANCHOR_END: test_rate_limiter_headers
 
 // ANCHOR: test_rate_limiter_wait
 test "rate limiter wait for tokens" {
-    var limiter = RateLimiter.init(5, 0.1); // Very slow refill
+    const io = std.testing.io;
+    var limiter = RateLimiter.init(io, 5, 0.1); // Very slow refill
 
-    try testing.expect(try limiter.checkLimit(5));
+    try testing.expect(try limiter.checkLimit(io, 5));
 
     // Should timeout since refill rate is very slow
-    try testing.expect(!try limiter.waitForTokens(1, 50));
+    try testing.expect(!try limiter.waitForTokens(io, 1, 50));
 }
 // ANCHOR_END: test_rate_limiter_wait
 
@@ -391,42 +398,45 @@ test "concurrent limiter release" {
 
 // ANCHOR: test_throttler
 test "throttler basic" {
+    const io = std.testing.io;
     var throttler = Throttler.init(100);
 
-    try testing.expect(throttler.shouldExecute());
-    try testing.expect(!throttler.shouldExecute());
+    try testing.expect(throttler.shouldExecute(io));
+    try testing.expect(!throttler.shouldExecute(io));
 
-    std.Thread.sleep(150 * std.time.ns_per_ms);
+    io.sleep(.fromNanoseconds(@intCast(150 * std.time.ns_per_ms)), .awake) catch {};
 
-    try testing.expect(throttler.shouldExecute());
+    try testing.expect(throttler.shouldExecute(io));
 }
 // ANCHOR_END: test_throttler
 
 // ANCHOR: test_throttler_reset
 test "throttler reset" {
+    const io = std.testing.io;
     var throttler = Throttler.init(1000);
 
-    try testing.expect(throttler.shouldExecute());
-    try testing.expect(!throttler.shouldExecute());
+    try testing.expect(throttler.shouldExecute(io));
+    try testing.expect(!throttler.shouldExecute(io));
 
     throttler.reset();
 
-    try testing.expect(throttler.shouldExecute());
+    try testing.expect(throttler.shouldExecute(io));
 }
 // ANCHOR_END: test_throttler_reset
 
 // ANCHOR: test_throttler_time_since
 test "throttler time since last execution" {
+    const io = std.testing.io;
     var throttler = Throttler.init(100);
 
-    const initial_time = throttler.timeSinceLastExecution();
+    const initial_time = throttler.timeSinceLastExecution(io);
     try testing.expectEqual(@as(i64, 100), initial_time);
 
-    try testing.expect(throttler.shouldExecute());
+    try testing.expect(throttler.shouldExecute(io));
 
-    std.Thread.sleep(50 * std.time.ns_per_ms);
+    io.sleep(.fromNanoseconds(@intCast(50 * std.time.ns_per_ms)), .awake) catch {};
 
-    const elapsed = throttler.timeSinceLastExecution();
+    const elapsed = throttler.timeSinceLastExecution(io);
     try testing.expect(elapsed >= 50);
     try testing.expect(elapsed < 100);
 }

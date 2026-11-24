@@ -6,7 +6,7 @@ You need to measure your program's performance, identify bottlenecks, and optimi
 
 ## Solution
 
-Use `std.time.nanoTimestamp()` for high-resolution timing:
+Use `std.Io.Clock.awake.now(io).toNanoseconds()` for high-resolution timing:
 
 ```zig
 {{#include ../../../code/04-specialized/14-testing-debugging/recipe_14_13.zig:basic_timing}}
@@ -108,7 +108,7 @@ Throughput measurements help assess I/O and processing efficiency.
 
 ### Best Practices
 
-1. **Use release builds**: Profile with `-Doptimize=ReleaseFast` for accurate results
+1. **Use release builds**: Profile with `-Doptimize=fast` for accurate results
 2. **Warm up**: Run code multiple times before measuring
 3. **Multiple samples**: Take many measurements and analyze statistics
 4. **Isolate code**: Benchmark specific functions, not entire programs
@@ -120,17 +120,17 @@ Throughput measurements help assess I/O and processing efficiency.
 
 **Step 1: Identify Slow Code**
 ```zig
-var timer = Timer.start("Entire Program");
+var timer = Timer.start(io, "Entire Program");
 // ... program code ...
-_ = timer.stop();
+_ = timer.stop(io);
 ```
 
 **Step 2: Profile Sections**
 ```zig
-var timer = Timer.start("Operations");
-_ = timer.lap("Phase 1");
-_ = timer.lap("Phase 2");
-_ = timer.lap("Phase 3");
+var timer = Timer.start(io, "Operations");
+_ = timer.lap(io, "Phase 1");
+_ = timer.lap(io, "Phase 2");
+_ = timer.lap(io, "Phase 3");
 ```
 
 **Step 3: Benchmark Alternatives**
@@ -152,16 +152,16 @@ std.debug.print("Speedup: {d:.2}x\n", .{before / after});
 
 **Pattern 1: Simple Timing**
 ```zig
-const start = std.time.nanoTimestamp();
+const start = std.Io.Clock.awake.now(io).toNanoseconds();
 operation();
-const elapsed = std.time.nanoTimestamp() - start;
+const elapsed = std.Io.Clock.awake.now(io).toNanoseconds() - start;
 ```
 
 **Pattern 2: Scoped Timing**
 ```zig
 {
-    var timer = Timer.start("Operation");
-    defer _ = timer.stop();
+    var timer = Timer.start(io, "Operation");
+    defer _ = timer.stop(io);
     operation();
 }
 ```
@@ -184,7 +184,7 @@ if (times_a < times_b) {
 // zig test code.zig
 
 // Right - profile optimized code
-// zig test code.zig -Doptimize=ReleaseFast
+// zig test code.zig -Doptimize=fast
 ```
 
 **Cold vs Warm**: Account for warmup:
@@ -214,23 +214,23 @@ stats.analyze();
 
 ### Build Modes and Performance
 
-**Debug** (`-Doptimize=Debug`):
+**Debug** (`-Doptimize=debug`):
 - Slowest execution
 - Full safety checks
 - Easiest debugging
 - Not for profiling
 
-**ReleaseSafe** (`-Doptimize=ReleaseSafe`):
+**Safe** (`-Doptimize=safe`):
 - Fast execution
 - Safety checks enabled
 - Good for production profiling
 
-**ReleaseFast** (`-Doptimize=ReleaseFast`):
+**Fast** (`-Doptimize=fast`):
 - Fastest execution
 - No safety checks
 - Best for benchmarking
 
-**ReleaseSmall** (`-Doptimize=ReleaseSmall`):
+**Small** (`-Doptimize=small`):
 - Optimized for size
 - Useful for embedded systems
 
@@ -253,7 +253,7 @@ stats.analyze();
 
 ```bash
 # Compile with debug symbols
-zig build-exe -Doptimize=ReleaseFast -Ddebug-symbols=true main.zig
+zig build-exe -Doptimize=fast -Ddebug-symbols=true main.zig
 
 # Profile
 perf record ./main
@@ -266,7 +266,7 @@ perf report
 
 **Heap Profiling:**
 ```zig
-var gpa = std.heap.GeneralPurposeAllocator(.{
+var gpa = std.heap.DebugAllocator(.{
     .enable_memory_limit = true,
 }){};
 const allocator = gpa.allocator();
@@ -314,18 +314,18 @@ const actual = measured - overhead;
 
 **Latency**: Time for single operation
 ```zig
-const start = std.time.nanoTimestamp();
+const start = std.Io.Clock.awake.now(io).toNanoseconds();
 singleOperation();
-const latency = std.time.nanoTimestamp() - start;
+const latency = std.Io.Clock.awake.now(io).toNanoseconds() - start;
 ```
 
 **Throughput**: Operations per second
 ```zig
-const start = std.time.nanoTimestamp();
+const start = std.Io.Clock.awake.now(io).toNanoseconds();
 for (0..operations) |_| {
     singleOperation();
 }
-const elapsed = std.time.nanoTimestamp() - start;
+const elapsed = std.Io.Clock.awake.now(io).toNanoseconds() - start;
 const throughput = operations * std.time.ns_per_s / elapsed;
 ```
 

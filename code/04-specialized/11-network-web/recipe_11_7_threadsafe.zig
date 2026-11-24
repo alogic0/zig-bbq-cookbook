@@ -13,7 +13,7 @@ const SessionData = @import("recipe_11_7.zig").SessionData;
 /// multi-threaded HTTP servers where requests are handled in parallel.
 ///
 /// Key Differences from Basic SessionStore:
-/// - std.Thread.Mutex protects all HashMap operations
+/// - std.Io.Mutex protects all HashMap operations
 /// - lock()/unlock() pattern ensures atomic operations
 /// - defer unlock() prevents lock leaks on early returns
 ///
@@ -25,14 +25,14 @@ pub const ThreadSafeSessionStore = struct {
     sessions: std.StringHashMap(Session),
     allocator: std.mem.Allocator,
     default_timeout: i64,
-    mutex: std.Thread.Mutex,
+    mutex: std.Io.Mutex,
 
     pub fn init(allocator: std.mem.Allocator) ThreadSafeSessionStore {
         return .{
             .sessions = std.StringHashMap(Session).init(allocator),
             .allocator = allocator,
             .default_timeout = 3600, // 1 hour default
-            .mutex = .{}, // Zero-initialize mutex
+            .mutex = .init, // Zero-initialize mutex
         };
     }
 
@@ -47,14 +47,14 @@ pub const ThreadSafeSessionStore = struct {
         self.sessions.deinit();
     }
 
-    pub fn create(self: *ThreadSafeSessionStore) ![]const u8 {
+    pub fn create(self: *ThreadSafeSessionStore, io: std.Io) ![]const u8 {
         // Lock before accessing shared HashMap
-        self.mutex.lock();
-        defer self.mutex.unlock();
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
 
         // Generate cryptographically secure session ID
         var random_bytes: [16]u8 = undefined;
-        std.crypto.random.bytes(&random_bytes);
+        io.random(&random_bytes);
 
         // Encode as hex string (32 chars)
         var id_buf: [32]u8 = undefined;
@@ -64,30 +64,30 @@ pub const ThreadSafeSessionStore = struct {
         const owned_id = try self.allocator.dupe(u8, &id_buf);
         errdefer self.allocator.free(owned_id);
 
-        const session = try Session.init(self.allocator, owned_id);
+        const session = try Session.init(io, self.allocator, owned_id);
         try self.sessions.put(owned_id, session);
 
         return owned_id;
     }
 
-    pub fn get(self: *ThreadSafeSessionStore, session_id: []const u8) ?*Session {
+    pub fn get(self: *ThreadSafeSessionStore, io: std.Io, session_id: []const u8) ?*Session {
         // Lock prevents concurrent modification while reading
-        self.mutex.lock();
-        defer self.mutex.unlock();
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
 
         if (self.sessions.getPtr(session_id)) |session| {
-            if (session.isExpired(self.default_timeout)) {
+            if (session.isExpired(io, self.default_timeout)) {
                 return null;
             }
-            session.touch();
+            session.touch(io);
             return session;
         }
         return null;
     }
 
-    pub fn destroy(self: *ThreadSafeSessionStore, session_id: []const u8) void {
-        self.mutex.lock();
-        defer self.mutex.unlock();
+    pub fn destroy(self: *ThreadSafeSessionStore, io: std.Io, session_id: []const u8) void {
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
 
         if (self.sessions.getPtr(session_id)) |session| {
             session.deinit();
@@ -97,16 +97,16 @@ pub const ThreadSafeSessionStore = struct {
         }
     }
 
-    pub fn cleanup(self: *ThreadSafeSessionStore) !void {
-        self.mutex.lock();
-        defer self.mutex.unlock();
+    pub fn cleanup(self: *ThreadSafeSessionStore, io: std.Io) !void {
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
 
-        var to_remove = std.ArrayList([]const u8){};
+        var to_remove = std.ArrayList([]const u8).empty;
         defer to_remove.deinit(self.allocator);
 
         var it = self.sessions.iterator();
         while (it.next()) |entry| {
-            if (entry.value_ptr.isExpired(self.default_timeout)) {
+            if (entry.value_ptr.isExpired(io, self.default_timeout)) {
                 try to_remove.append(self.allocator, entry.key_ptr.*);
             }
         }
@@ -126,12 +126,13 @@ pub const ThreadSafeSessionStore = struct {
 
 // ANCHOR: test_threadsafe_basic
 test "thread-safe session store basic operations" {
+    const io = std.testing.io;
     var store = ThreadSafeSessionStore.init(testing.allocator);
     defer store.deinit();
 
-    const session_id = try store.create();
+    const session_id = try store.create(io);
 
-    const session = store.get(session_id);
+    const session = store.get(io, session_id);
     try testing.expect(session != null);
     try testing.expectEqualStrings(session_id, session.?.id);
 }
@@ -139,6 +140,7 @@ test "thread-safe session store basic operations" {
 
 // ANCHOR: test_concurrent_create
 test "concurrent session creation" {
+    const io = std.testing.io;
     var store = ThreadSafeSessionStore.init(testing.allocator);
     defer store.deinit();
 
@@ -147,7 +149,7 @@ test "concurrent session creation" {
 
     // Spawn threads that create sessions concurrently
     for (&threads) |*thread| {
-        thread.* = try std.Thread.spawn(.{}, createSessionWorker, .{&store});
+        thread.* = try std.Thread.spawn(.{}, createSessionWorker, .{ io, &store });
     }
 
     for (threads) |thread| {
@@ -158,20 +160,21 @@ test "concurrent session creation" {
     try testing.expectEqual(@as(u32, num_threads), store.sessions.count());
 }
 
-fn createSessionWorker(store: *ThreadSafeSessionStore) void {
-    const session_id = store.create() catch return;
-    _ = store.get(session_id);
+fn createSessionWorker(io: std.Io, store: *ThreadSafeSessionStore) void {
+    const session_id = store.create(io) catch return;
+    _ = store.get(io, session_id);
 }
 // ANCHOR_END: test_concurrent_create
 
 // ANCHOR: test_concurrent_access
 test "concurrent read/write operations" {
+    const io = std.testing.io;
     var store = ThreadSafeSessionStore.init(testing.allocator);
     defer store.deinit();
 
     // Create initial sessions
-    const session_id1 = try store.create();
-    const session_id2 = try store.create();
+    const session_id1 = try store.create(io);
+    const session_id2 = try store.create(io);
 
     const Context = struct {
         store: *ThreadSafeSessionStore,
@@ -184,24 +187,24 @@ test "concurrent read/write operations" {
     var threads: [4]std.Thread = undefined;
 
     // Spawn multiple threads accessing sessions
-    threads[0] = try std.Thread.spawn(.{}, accessSessionWorker, .{&ctx1});
-    threads[1] = try std.Thread.spawn(.{}, accessSessionWorker, .{&ctx2});
-    threads[2] = try std.Thread.spawn(.{}, accessSessionWorker, .{&ctx1});
-    threads[3] = try std.Thread.spawn(.{}, accessSessionWorker, .{&ctx2});
+    threads[0] = try std.Thread.spawn(.{}, accessSessionWorker, .{ io, &ctx1 });
+    threads[1] = try std.Thread.spawn(.{}, accessSessionWorker, .{ io, &ctx2 });
+    threads[2] = try std.Thread.spawn(.{}, accessSessionWorker, .{ io, &ctx1 });
+    threads[3] = try std.Thread.spawn(.{}, accessSessionWorker, .{ io, &ctx2 });
 
     for (threads) |thread| {
         thread.join();
     }
 
     // Both sessions should still exist and be valid
-    try testing.expect(store.get(session_id1) != null);
-    try testing.expect(store.get(session_id2) != null);
+    try testing.expect(store.get(io, session_id1) != null);
+    try testing.expect(store.get(io, session_id2) != null);
 }
 
-fn accessSessionWorker(ctx: anytype) void {
+fn accessSessionWorker(io: std.Io, ctx: anytype) void {
     var i: usize = 0;
     while (i < 100) : (i += 1) {
-        if (ctx.store.get(ctx.session_id)) |session| {
+        if (ctx.store.get(io, ctx.session_id)) |session| {
             _ = session.data.get("test");
         }
     }
@@ -210,6 +213,7 @@ fn accessSessionWorker(ctx: anytype) void {
 
 // ANCHOR: test_concurrent_cleanup
 test "concurrent cleanup with active sessions" {
+    const io = std.testing.io;
     var store = ThreadSafeSessionStore.init(testing.allocator);
     defer store.deinit();
 
@@ -218,14 +222,14 @@ test "concurrent cleanup with active sessions" {
     const num_sessions = 20;
     var i: usize = 0;
     while (i < num_sessions) : (i += 1) {
-        _ = try store.create();
+        _ = try store.create(io);
     }
 
     var threads: [2]std.Thread = undefined;
 
     // One thread creates new sessions, another cleans up expired ones
-    threads[0] = try std.Thread.spawn(.{}, createManySessionsWorker, .{&store});
-    threads[1] = try std.Thread.spawn(.{}, cleanupWorker, .{&store});
+    threads[0] = try std.Thread.spawn(.{}, createManySessionsWorker, .{ io, &store });
+    threads[1] = try std.Thread.spawn(.{}, cleanupWorker, .{ io, &store });
 
     for (threads) |thread| {
         thread.join();
@@ -235,27 +239,28 @@ test "concurrent cleanup with active sessions" {
     try testing.expect(true);
 }
 
-fn createManySessionsWorker(store: *ThreadSafeSessionStore) void {
+fn createManySessionsWorker(io: std.Io, store: *ThreadSafeSessionStore) void {
     var i: usize = 0;
     while (i < 10) : (i += 1) {
-        _ = store.create() catch return;
+        _ = store.create(io) catch return;
     }
 }
 
-fn cleanupWorker(store: *ThreadSafeSessionStore) void {
+fn cleanupWorker(io: std.Io, store: *ThreadSafeSessionStore) void {
     var i: usize = 0;
     while (i < 5) : (i += 1) {
-        store.cleanup() catch return;
+        store.cleanup(io) catch return;
     }
 }
 // ANCHOR_END: test_concurrent_cleanup
 
 // ANCHOR: test_destroy_while_reading
 test "destroy session while other thread reads" {
+    const io = std.testing.io;
     var store = ThreadSafeSessionStore.init(testing.allocator);
     defer store.deinit();
 
-    const session_id = try store.create();
+    const session_id = try store.create(io);
 
     const Context = struct {
         store: *ThreadSafeSessionStore,
@@ -272,8 +277,8 @@ test "destroy session while other thread reads" {
     var threads: [2]std.Thread = undefined;
 
     // One thread repeatedly reads, another destroys
-    threads[0] = try std.Thread.spawn(.{}, readSessionWorker, .{&ctx});
-    threads[1] = try std.Thread.spawn(.{}, destroySessionWorker, .{&ctx});
+    threads[0] = try std.Thread.spawn(.{}, readSessionWorker, .{ io, &ctx });
+    threads[1] = try std.Thread.spawn(.{}, destroySessionWorker, .{ io, &ctx });
 
     for (threads) |thread| {
         thread.join();
@@ -283,23 +288,24 @@ test "destroy session while other thread reads" {
     try testing.expect(ctx.attempts.load(.acquire) > 0);
 }
 
-fn readSessionWorker(ctx: anytype) void {
+fn readSessionWorker(io: std.Io, ctx: anytype) void {
     var i: usize = 0;
     while (i < 100) : (i += 1) {
-        _ = ctx.store.get(ctx.session_id);
+        _ = ctx.store.get(io, ctx.session_id);
         _ = ctx.attempts.fetchAdd(1, .release);
     }
 }
 
-fn destroySessionWorker(ctx: anytype) void {
+fn destroySessionWorker(io: std.Io, ctx: anytype) void {
     // Wait a bit then destroy
-    std.Thread.sleep(1 * std.time.ns_per_ms);
-    ctx.store.destroy(ctx.session_id);
+    io.sleep(.fromNanoseconds(@intCast(1 * std.time.ns_per_ms)), .awake) catch {};
+    ctx.store.destroy(io, ctx.session_id);
 }
 // ANCHOR_END: test_destroy_while_reading
 
 // ANCHOR: performance_comparison
 test "performance comparison - single threaded" {
+    const io = std.testing.io;
     // This test demonstrates the mutex overhead
     // In single-threaded scenarios, basic SessionStore is ~100ns faster per operation
     // In multi-threaded scenarios, ThreadSafeSessionStore prevents data corruption
@@ -310,13 +316,13 @@ test "performance comparison - single threaded" {
     const iterations = 100;
     var i: usize = 0;
 
-    const start = std.time.nanoTimestamp();
+    const start = std.Io.Clock.awake.now(io).toNanoseconds();
     while (i < iterations) : (i += 1) {
-        const session_id = try store.create();
-        _ = store.get(session_id);
-        store.destroy(session_id);
+        const session_id = try store.create(io);
+        _ = store.get(io, session_id);
+        store.destroy(io, session_id);
     }
-    const end = std.time.nanoTimestamp();
+    const end = std.Io.Clock.awake.now(io).toNanoseconds();
 
     const elapsed = @as(u64, @intCast(end - start));
     const avg_per_op = elapsed / iterations;

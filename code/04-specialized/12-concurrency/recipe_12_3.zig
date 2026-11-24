@@ -312,13 +312,14 @@ test "atomic pointer operations" {
 
 // ANCHOR: wait_notify
 test "atomic wait and notify" {
+    const io = std.testing.io;
     var ready = Atomic(u32).init(0);
     var result: i32 = 0;
 
-    const worker_thread = try Thread.spawn(.{}, waitWorker, .{ &ready, &result });
+    const worker_thread = try Thread.spawn(.{}, waitWorker, .{ io, &ready, &result });
 
     // Give worker time to start waiting
-    Thread.sleep(10 * std.time.ns_per_ms);
+    io.sleep(.fromNanoseconds(@intCast(10 * std.time.ns_per_ms)), .awake) catch {};
 
     // Do some work
     result = 42;
@@ -331,10 +332,10 @@ test "atomic wait and notify" {
     try testing.expectEqual(@as(i32, 42), result);
 }
 
-fn waitWorker(ready: *Atomic(u32), result: *i32) void {
+fn waitWorker(io: std.Io, ready: *Atomic(u32), result: *i32) void {
     // Wait for signal (simple spin)
     while (ready.load(.acquire) == 0) {
-        Thread.sleep(std.time.ns_per_ms);
+        io.sleep(.fromNanoseconds(@intCast(std.time.ns_per_ms)), .awake) catch {};
     }
 
     // Process result
@@ -345,26 +346,26 @@ fn waitWorker(ready: *Atomic(u32), result: *i32) void {
 // ANCHOR: double_checked_locking
 const LazyInit = struct {
     initialized: Atomic(bool),
-    mutex: Thread.Mutex,
+    mutex: std.Io.Mutex,
     value: ?i32,
 
     fn init() LazyInit {
         return .{
             .initialized = Atomic(bool).init(false),
-            .mutex = .{},
+            .mutex = .init,
             .value = null,
         };
     }
 
-    fn getValue(self: *LazyInit) i32 {
+    fn getValue(self: *LazyInit, io: std.Io) i32 {
         // First check without lock (fast path)
         if (self.initialized.load(.acquire)) {
             return self.value.?;
         }
 
         // Slow path: acquire lock and initialize
-        self.mutex.lock();
-        defer self.mutex.unlock();
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
 
         // Double check after acquiring lock
         if (!self.initialized.load(.monotonic)) {
@@ -381,13 +382,14 @@ fn expensiveComputation() i32 {
 }
 
 test "double-checked locking pattern" {
+    const io = std.testing.io;
     var lazy = LazyInit.init();
 
     var threads: [4]Thread = undefined;
     var results: [4]i32 = undefined;
 
     for (&threads, 0..) |*thread, i| {
-        thread.* = try Thread.spawn(.{}, getLazyValue, .{ &lazy, &results[i] });
+        thread.* = try Thread.spawn(.{}, getLazyValue, .{ io, &lazy, &results[i] });
     }
 
     for (threads) |thread| {
@@ -400,7 +402,7 @@ test "double-checked locking pattern" {
     }
 }
 
-fn getLazyValue(lazy: *LazyInit, result: *i32) void {
-    result.* = lazy.getValue();
+fn getLazyValue(io: std.Io, lazy: *LazyInit, result: *i32) void {
+    result.* = lazy.getValue(io);
 }
 // ANCHOR_END: double_checked_locking

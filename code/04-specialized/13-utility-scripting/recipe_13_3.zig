@@ -9,12 +9,12 @@ const MAX_PASSWORD_LENGTH: usize = 1024;
 
 // ANCHOR: basic_password_prompt
 /// Read password with echo disabled (Unix-like systems)
-fn readPasswordUnix(allocator: std.mem.Allocator, prompt: []const u8) ![]u8 {
+fn readPasswordUnix(io: std.Io, allocator: std.mem.Allocator, prompt: []const u8) ![]u8 {
     if (builtin.os.tag == .windows) {
         return error.UnsupportedPlatform;
     }
 
-    const stdin_file = std.fs.File{ .handle = 0 };
+    const stdin_file = std.Io.File.stdin();
 
     // Display prompt
     std.debug.print("{s}", .{prompt});
@@ -32,22 +32,20 @@ fn readPasswordUnix(allocator: std.mem.Allocator, prompt: []const u8) ![]u8 {
     }
 
     // Read password
-    const reader = stdin_file.reader();
-    var list = std.ArrayList(u8){};
+    var read_buffer: [256]u8 = undefined;
+    var file_reader = stdin_file.readerStreaming(io, &read_buffer);
+    const reader = &file_reader.interface;
+    var list = std.ArrayList(u8).empty;
     errdefer list.deinit(allocator);
 
     var buf: [1]u8 = undefined;
     while (true) {
-        const bytes_read = reader.read(&buf) catch |err| {
-            list.deinit(allocator);
-            return err;
-        };
+        const bytes_read = try reader.readSliceShort(&buf);
         if (bytes_read == 0) break;
         if (buf[0] == '\n' or buf[0] == '\r') break;
 
         // Prevent memory DoS by enforcing maximum length
         if (list.items.len >= MAX_PASSWORD_LENGTH) {
-            list.deinit(allocator);
             return error.PasswordTooLong;
         }
 
@@ -61,7 +59,7 @@ test "password reading API" {
     // We can't test actual terminal interaction, but we verify the function signature
     if (builtin.os.tag != .windows) {
         // On non-Windows, the function exists
-        _ = readPasswordUnix;
+        std.mem.doNotOptimizeAway(&readPasswordUnix);
     }
 }
 // ANCHOR_END: basic_password_prompt
@@ -69,12 +67,12 @@ test "password reading API" {
 // ANCHOR: mock_password_reader
 /// Mock password reader for testing (reads from any reader)
 fn readPasswordMock(allocator: std.mem.Allocator, reader: anytype) ![]u8 {
-    var list = std.ArrayList(u8){};
+    var list = std.ArrayList(u8).empty;
     errdefer list.deinit(allocator);
 
     var buf: [1]u8 = undefined;
     while (true) {
-        const bytes_read = try reader.read(&buf);
+        const bytes_read = try reader.readSliceShort(&buf);
         if (bytes_read == 0) break;
         if (buf[0] == '\n' or buf[0] == '\r') break;
 
@@ -91,9 +89,9 @@ fn readPasswordMock(allocator: std.mem.Allocator, reader: anytype) ![]u8 {
 
 test "mock password reader" {
     const input = "secret123\n";
-    var stream = std.io.fixedBufferStream(input);
+    var stream = std.Io.Reader.fixed(input);
 
-    const password = try readPasswordMock(testing.allocator, stream.reader());
+    const password = try readPasswordMock(testing.allocator, &stream);
     defer testing.allocator.free(password);
 
     try testing.expectEqualStrings("secret123", password);
@@ -105,8 +103,8 @@ test "password length limit - at maximum" {
     @memset(buf[0..MAX_PASSWORD_LENGTH], 'a');
     buf[MAX_PASSWORD_LENGTH] = '\n';
 
-    var stream = std.io.fixedBufferStream(&buf);
-    const password = try readPasswordMock(testing.allocator, stream.reader());
+    var stream = std.Io.Reader.fixed(&buf);
+    const password = try readPasswordMock(testing.allocator, &stream);
     defer testing.allocator.free(password);
 
     try testing.expectEqual(MAX_PASSWORD_LENGTH, password.len);
@@ -118,8 +116,8 @@ test "password length limit - exceeds maximum" {
     @memset(buf[0 .. MAX_PASSWORD_LENGTH + 9], 'a');
     buf[MAX_PASSWORD_LENGTH + 9] = '\n';
 
-    var stream = std.io.fixedBufferStream(&buf);
-    const result = readPasswordMock(testing.allocator, stream.reader());
+    var stream = std.Io.Reader.fixed(&buf);
+    const result = readPasswordMock(testing.allocator, &stream);
 
     try testing.expectError(error.PasswordTooLong, result);
 }
@@ -246,9 +244,9 @@ fn promptWithConfirmation(
 
 test "password confirmation - matching" {
     const input = "secret\nsecret\n";
-    var stream = std.io.fixedBufferStream(input);
+    var stream = std.Io.Reader.fixed(input);
 
-    const password = try promptWithConfirmation(testing.allocator, stream.reader(), 3);
+    const password = try promptWithConfirmation(testing.allocator, &stream, 3);
     defer testing.allocator.free(password);
 
     try testing.expectEqualStrings("secret", password);
@@ -256,9 +254,9 @@ test "password confirmation - matching" {
 
 test "password confirmation - not matching then matching" {
     const input = "secret\nwrong\nsecret\nsecret\n";
-    var stream = std.io.fixedBufferStream(input);
+    var stream = std.Io.Reader.fixed(input);
 
-    const password = try promptWithConfirmation(testing.allocator, stream.reader(), 3);
+    const password = try promptWithConfirmation(testing.allocator, &stream, 3);
     defer testing.allocator.free(password);
 
     try testing.expectEqualStrings("secret", password);
@@ -282,7 +280,7 @@ test "secure password clearing" {
     try testing.expectEqualStrings("secret1234", password);
 
     clearPassword(password);
-    try testing.expectEqualSlices(u8, &[_]u8{0} ** 10, password);
+    try testing.expectEqualSlices(u8, &@as([10]u8, @splat(0)), password);
 }
 // ANCHOR_END: secure_password_clear
 
@@ -320,10 +318,10 @@ fn promptWithValidation(
 
 test "password with validation - valid on first try" {
     const input = "Password123\n";
-    var stream = std.io.fixedBufferStream(input);
+    var stream = std.Io.Reader.fixed(input);
 
     const rules = PasswordRules{};
-    const password = try promptWithValidation(testing.allocator, stream.reader(), rules, 3);
+    const password = try promptWithValidation(testing.allocator, &stream, rules, 3);
     defer testing.allocator.free(password);
 
     try testing.expectEqualStrings("Password123", password);
@@ -331,10 +329,10 @@ test "password with validation - valid on first try" {
 
 test "password with validation - valid after retry" {
     const input = "weak\nPassword123\n";
-    var stream = std.io.fixedBufferStream(input);
+    var stream = std.Io.Reader.fixed(input);
 
     const rules = PasswordRules{};
-    const password = try promptWithValidation(testing.allocator, stream.reader(), rules, 3);
+    const password = try promptWithValidation(testing.allocator, &stream, rules, 3);
     defer testing.allocator.free(password);
 
     try testing.expectEqualStrings("Password123", password);
@@ -417,12 +415,12 @@ test "password strength - strong" {
 // ANCHOR: masked_input
 /// Show masked input (asterisks) for password
 fn readPasswordMasked(allocator: std.mem.Allocator, reader: anytype, mask_char: u8) ![]u8 {
-    var list = std.ArrayList(u8){};
+    var list = std.ArrayList(u8).empty;
     errdefer list.deinit(allocator);
 
     var buf: [1]u8 = undefined;
     while (true) {
-        const bytes_read = try reader.read(&buf);
+        const bytes_read = try reader.readSliceShort(&buf);
         if (bytes_read == 0) break;
         if (buf[0] == '\n' or buf[0] == '\r') break;
 
@@ -441,9 +439,9 @@ fn readPasswordMasked(allocator: std.mem.Allocator, reader: anytype, mask_char: 
 
 test "masked password input" {
     const input = "secret\n";
-    var stream = std.io.fixedBufferStream(input);
+    var stream = std.Io.Reader.fixed(input);
 
-    const password = try readPasswordMasked(testing.allocator, stream.reader(), '*');
+    const password = try readPasswordMasked(testing.allocator, &stream, '*');
     defer testing.allocator.free(password);
 
     try testing.expectEqualStrings("secret", password);
@@ -465,9 +463,9 @@ fn readPasswordWithTimeout(
 
 test "password with timeout" {
     const input = "quickpass\n";
-    var stream = std.io.fixedBufferStream(input);
+    var stream = std.Io.Reader.fixed(input);
 
-    const password = try readPasswordWithTimeout(testing.allocator, stream.reader(), 5000);
+    const password = try readPasswordWithTimeout(testing.allocator, &stream, 5000);
     defer testing.allocator.free(password);
 
     try testing.expectEqualStrings("quickpass", password);

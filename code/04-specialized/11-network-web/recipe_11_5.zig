@@ -4,7 +4,7 @@ const testing = std.testing;
 // ANCHOR: xml_element
 pub const XmlElement = struct {
     name: []const u8,
-    attributes: std.StringArrayHashMap([]const u8),
+    attributes: std.array_hash_map.String([]const u8),
     content: ?[]const u8,
     children: std.ArrayList(*XmlElement),
     allocator: std.mem.Allocator,
@@ -13,9 +13,9 @@ pub const XmlElement = struct {
         const elem = try allocator.create(XmlElement);
         elem.* = .{
             .name = try allocator.dupe(u8, name),
-            .attributes = std.StringArrayHashMap([]const u8).init(allocator),
+            .attributes = std.array_hash_map.String([]const u8).empty,
             .content = null,
-            .children = std.ArrayList(*XmlElement){},
+            .children = std.ArrayList(*XmlElement).empty,
             .allocator = allocator,
         };
         return elem;
@@ -29,7 +29,7 @@ pub const XmlElement = struct {
             self.allocator.free(entry.key_ptr.*);
             self.allocator.free(entry.value_ptr.*);
         }
-        self.attributes.deinit();
+        self.attributes.deinit(self.allocator);
 
         if (self.content) |content| {
             self.allocator.free(content);
@@ -46,7 +46,7 @@ pub const XmlElement = struct {
         const owned_value = try self.allocator.dupe(u8, value);
         errdefer self.allocator.free(owned_value);
 
-        const result = try self.attributes.getOrPut(key);
+        const result = try self.attributes.getOrPut(self.allocator, key);
         if (result.found_existing) {
             // Free old value when overwriting
             self.allocator.free(result.value_ptr.*);
@@ -87,7 +87,7 @@ pub const XmlWriter = struct {
     }
 
     pub fn writeElement(self: *XmlWriter, element: *const XmlElement) ![]const u8 {
-        var buffer = std.ArrayList(u8){};
+        var buffer = std.ArrayList(u8).empty;
         defer buffer.deinit(self.allocator);
 
         try self.writeElementInternal(&buffer, element);
@@ -296,7 +296,7 @@ pub const XmlParser = struct {
     }
 
     fn unescapeXml(self: *XmlParser, text: []const u8) ![]const u8 {
-        var result = std.ArrayList(u8){};
+        var result = std.ArrayList(u8).empty;
         defer result.deinit(self.allocator);
 
         var i: usize = 0;

@@ -184,7 +184,7 @@ test "memory debugging with allocator tracking" {
 // ANCHOR_END: memory_debugging
 
 // ANCHOR: conditional_debugging
-const debug_enabled = builtin.mode == .Debug;
+const debug_enabled = builtin.mode == .debug;
 
 fn debugLog(comptime fmt: []const u8, args: anytype) void {
     if (debug_enabled) {

@@ -148,8 +148,8 @@ Zig's compiler ensures all cases are handled, preventing unexpected crashes.
 
 ### Best Practices
 
-1. **Use debug builds**: Always develop with `-Doptimize=Debug`
-2. **Enable safety checks**: Use `-Doptimize=ReleaseSafe` for production
+1. **Use debug builds**: Always develop with `-Doptimize=debug`
+2. **Enable safety checks**: Use `-Doptimize=safe` for production
 3. **Test with allocators**: Use `testing.allocator` to catch leaks
 4. **Add assertions**: Use `std.debug.assert` liberally during development
 5. **Safe unwrapping**: Prefer `orelse` and `if` over `.?`
@@ -236,20 +236,20 @@ return value;
 
 ### Build Modes and Debugging
 
-**Debug Mode** (`-Doptimize=Debug`):
+**Debug Mode** (`-Doptimize=debug`):
 - Full stack traces
 - Runtime bounds checking
 - Assertions enabled
 - No optimizations
 - Best for development
 
-**ReleaseSafe** (`-Doptimize=ReleaseSafe`):
+**Safe** (`-Doptimize=safe`):
 - Optimizations enabled
 - Runtime safety checks preserved
 - Assertions enabled
 - Good for production with safety priority
 
-**ReleaseFast** (`-Doptimize=ReleaseFast`):
+**Fast** (`-Doptimize=fast`):
 - Maximum performance
 - No safety checks
 - Assertions disabled
@@ -291,7 +291,7 @@ This shows:
 
 ```zig
 test "detect memory leaks" {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
+    var gpa = std.heap.DebugAllocator(.{}){};
     defer {
         const leaked = gpa.deinit();
         if (leaked == .leak) {

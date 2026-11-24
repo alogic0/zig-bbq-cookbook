@@ -167,7 +167,7 @@ const ErrorTracker = struct {
 
     fn init(allocator: std.mem.Allocator) ErrorTracker {
         return .{
-            .errors = std.ArrayList(anyerror){},
+            .errors = std.ArrayList(anyerror).empty,
             .allocator = allocator,
         };
     }

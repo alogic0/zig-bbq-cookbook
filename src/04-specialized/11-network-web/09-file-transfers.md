@@ -4,7 +4,7 @@ You need to transfer files over HTTP with proper progress tracking, support for 
 
 ## Solution
 
-Zig provides file I/O capabilities through `std.fs` and can be combined with HTTP networking to implement file transfers. This recipe demonstrates download management, multipart form uploads, and progress tracking:
+Zig provides file I/O capabilities through `std.Io.Dir` and can be combined with HTTP networking to implement file transfers. This recipe demonstrates download management, multipart form uploads, and progress tracking:
 
 ```zig
 {{#include ../../../code/04-specialized/11-network-web/recipe_11_9.zig:progress_callback}}
@@ -34,12 +34,15 @@ pub const Downloader = struct {
     }
 
     pub fn downloadToMemory(self: *Downloader, url: []const u8) ![]const u8 {
-        var buffer = std.ArrayList(u8){};
+        _ = url;
+        // Simulate download - in real implementation, use std.http.Client
+        var buffer = std.ArrayList(u8).empty;
         defer buffer.deinit(self.allocator);
 
         const test_data = "File contents from server";
         try buffer.appendSlice(self.allocator, test_data);
 
+        // Simulate progress
         if (self.options.progress_callback) |callback| {
             callback(test_data.len, test_data.len);
         }
@@ -47,8 +50,22 @@ pub const Downloader = struct {
         return buffer.toOwnedSlice(self.allocator);
     }
 
+    pub fn downloadToFile(self: *Downloader, io: std.Io, url: []const u8, file_path: []const u8) !void {
+        _ = url;
+        const file = try std.Io.Dir.cwd().createFile(io, file_path, .{});
+        defer file.close(io);
+
+        const test_data = "Downloaded file content";
+        try file.writeStreamingAll(io, test_data);
+
+        if (self.options.progress_callback) |callback| {
+            callback(test_data.len, test_data.len);
+        }
+    }
+
     pub fn downloadChunked(self: *Downloader, url: []const u8) ![]const u8 {
-        var buffer = std.ArrayList(u8){};
+        _ = url;
+        var buffer = std.ArrayList(u8).empty;
         defer buffer.deinit(self.allocator);
 
         // Simulate chunked download
@@ -91,10 +108,16 @@ pub const MultipartForm = struct {
         data: []const u8,
     };
 
-    pub fn init(allocator: std.mem.Allocator) !MultipartForm {
-        var boundary_buf: [32]u8 = undefined;
-        const timestamp = std.time.timestamp();
-        const boundary = try std.fmt.bufPrint(&boundary_buf, "----Boundary{d}", .{timestamp});
+    pub fn init(io: std.Io, allocator: std.mem.Allocator) !MultipartForm {
+        // Generate cryptographically secure boundary
+        // Using random bytes prevents boundary collision attacks where
+        // malicious file content contains the boundary string
+        var random_bytes: [16]u8 = undefined;
+        try io.randomSecure(&random_bytes);
+
+        var boundary_buf: [50]u8 = undefined;
+        const hex = std.fmt.bytesToHex(random_bytes, .lower);
+        const boundary = try std.fmt.bufPrint(&boundary_buf, "----Boundary{s}", .{hex});
 
         const owned_boundary = try allocator.dupe(u8, boundary);
         errdefer allocator.free(owned_boundary);
@@ -102,21 +125,58 @@ pub const MultipartForm = struct {
         return .{
             .boundary = owned_boundary,
             .fields = std.StringHashMap([]const u8).init(allocator),
-            .files = std.ArrayList(FileField){},
+            .files = std.ArrayList(FileField).empty,
             .allocator = allocator,
         };
     }
 
-    pub fn addField(self: *MultipartForm, name: []const u8, value: []const u8) !void {
-        const owned_name = try self.allocator.dupe(u8, name);
-        errdefer self.allocator.free(owned_name);
-        const owned_value = try self.allocator.dupe(u8, value);
-        errdefer self.allocator.free(owned_value);
-        try self.fields.put(owned_name, owned_value);
+    pub fn deinit(self: *MultipartForm) void {
+        self.allocator.free(self.boundary);
+
+        var it = self.fields.iterator();
+        while (it.next()) |entry| {
+            self.allocator.free(entry.key_ptr.*);
+            self.allocator.free(entry.value_ptr.*);
+        }
+        self.fields.deinit();
+
+        for (self.files.items) |file| {
+            self.allocator.free(file.name);
+            self.allocator.free(file.filename);
+            self.allocator.free(file.content_type);
+            self.allocator.free(file.data);
+        }
+        self.files.deinit(self.allocator);
     }
 
-    pub fn addFile(self: *MultipartForm, name: []const u8, filename: []const u8,
-                   content_type: []const u8, data: []const u8) !void {
+    pub fn addField(self: *MultipartForm, name: []const u8, value: []const u8) !void {
+        // HashMap Memory Leak Prevention
+        //
+        // Using getOrPut() instead of put() prevents memory leaks when the same
+        // form field is added multiple times (e.g., updating a field value).
+        //
+        // This is critical for user-facing forms where duplicate field names
+        // could occur due to user error or programmatic mistakes.
+        //
+        // See recipe_11_4.zig HttpResponse.setHeader for reference implementation.
+
+        const owned_value = try self.allocator.dupe(u8, value);
+        errdefer self.allocator.free(owned_value);
+
+        const gop = try self.fields.getOrPut(name);
+        if (gop.found_existing) {
+            // Duplicate field: free old value, reuse existing key
+            self.allocator.free(gop.value_ptr.*);
+            gop.value_ptr.* = owned_value;
+        } else {
+            // New field: allocate key and store both
+            const owned_name = try self.allocator.dupe(u8, name);
+            gop.key_ptr.* = owned_name;
+            gop.value_ptr.* = owned_value;
+        }
+    }
+
+    pub fn addFile(self: *MultipartForm, name: []const u8, filename: []const u8, content_type: []const u8, data: []const u8) !void {
         const owned_name = try self.allocator.dupe(u8, name);
         errdefer self.allocator.free(owned_name);
 
@@ -138,6 +198,58 @@ pub const MultipartForm = struct {
 
         try self.files.append(self.allocator, file);
     }
+
+    pub fn build(self: *const MultipartForm) ![]const u8 {
+        var buffer = std.ArrayList(u8).empty;
+        defer buffer.deinit(self.allocator);
+
+        // Add text fields
+        var it = self.fields.iterator();
+        while (it.next()) |entry| {
+            try buffer.appendSlice(self.allocator, "--");
+            try buffer.appendSlice(self.allocator, self.boundary);
+            try buffer.appendSlice(self.allocator, "\r\n");
+            try buffer.appendSlice(self.allocator, "Content-Disposition: form-data; name=\"");
+            try buffer.appendSlice(self.allocator, entry.key_ptr.*);
+            try buffer.appendSlice(self.allocator, "\"\r\n\r\n");
+            try buffer.appendSlice(self.allocator, entry.value_ptr.*);
+            try buffer.appendSlice(self.allocator, "\r\n");
+        }
+
+        // Add file fields
+        for (self.files.items) |file| {
+            try buffer.appendSlice(self.allocator, "--");
+            try buffer.appendSlice(self.allocator, self.boundary);
+            try buffer.appendSlice(self.allocator, "\r\n");
+            try buffer.appendSlice(self.allocator, "Content-Disposition: form-data; name=\"");
+            try buffer.appendSlice(self.allocator, file.name);
+            try buffer.appendSlice(self.allocator, "\"; filename=\"");
+            try buffer.appendSlice(self.allocator, file.filename);
+            try buffer.appendSlice(self.allocator, "\"\r\n");
+            try buffer.appendSlice(self.allocator, "Content-Type: ");
+            try buffer.appendSlice(self.allocator, file.content_type);
+            try buffer.appendSlice(self.allocator, "\r\n\r\n");
+            try buffer.appendSlice(self.allocator, file.data);
+            try buffer.appendSlice(self.allocator, "\r\n");
+        }
+
+        // Final boundary
+        try buffer.appendSlice(self.allocator, "--");
+        try buffer.appendSlice(self.allocator, self.boundary);
+        try buffer.appendSlice(self.allocator, "--\r\n");
+
+        return buffer.toOwnedSlice(self.allocator);
+    }
+
+    pub fn getContentType(self: *const MultipartForm) ![]const u8 {
+        var buffer = std.ArrayList(u8).empty;
+        defer buffer.deinit(self.allocator);
+
+        try buffer.appendSlice(self.allocator, "multipart/form-data; boundary=");
+        try buffer.appendSlice(self.allocator, self.boundary);
+
+        return buffer.toOwnedSlice(self.allocator);
+    }
 };
 ```
 
@@ -156,11 +268,19 @@ pub const Uploader = struct {
     allocator: std.mem.Allocator,
     options: UploadOptions,
 
-    pub fn uploadFile(self: *Uploader, url: []const u8, file_path: []const u8) !void {
-        const file = try std.fs.cwd().openFile(file_path, .{});
-        defer file.close();
+    pub fn init(allocator: std.mem.Allocator, options: UploadOptions) Uploader {
+        return .{
+            .allocator = allocator,
+            .options = options,
+        };
+    }
 
-        const stat = try file.stat();
+    pub fn uploadFile(self: *Uploader, io: std.Io, url: []const u8, file_path: []const u8) !void {
+        _ = url;
+        const file = try std.Io.Dir.cwd().openFile(io, file_path, .{});
+        defer file.close(io);
+
+        const stat = try file.stat(io);
         const file_size = stat.size;
 
         // Simulate chunked upload
@@ -172,6 +292,13 @@ pub const Uploader = struct {
             if (self.options.progress_callback) |callback| {
                 callback(uploaded, file_size);
             }
+        }
+    }
+
+    pub fn uploadData(self: *Uploader, url: []const u8, data: []const u8) !void {
+        _ = url;
+        if (self.options.progress_callback) |callback| {
+            callback(data.len, data.len);
         }
     }
 };
@@ -204,31 +331,38 @@ pub const ResumeInfo = struct {
         };
     }
 
-    pub fn save(self: *const ResumeInfo, resume_file: []const u8) !void {
-        const file = try std.fs.cwd().createFile(resume_file, .{});
-        defer file.close();
-
-        var buffer = std.ArrayList(u8){};
-        defer buffer.deinit(self.allocator);
-
-        try buffer.writer(self.allocator).print("{d}\n", .{self.bytes_downloaded});
-        if (self.total_bytes) |total| {
-            try buffer.writer(self.allocator).print("{d}\n", .{total});
-        }
-
-        try file.writeAll(buffer.items);
+    pub fn deinit(self: *ResumeInfo) void {
+        self.allocator.free(self.url);
+        self.allocator.free(self.file_path);
     }
 
-    pub fn load(allocator: std.mem.Allocator, resume_file: []const u8,
-                url: []const u8, file_path: []const u8) !ResumeInfo {
-        const file = try std.fs.cwd().openFile(resume_file, .{});
-        defer file.close();
+    pub fn save(self: *const ResumeInfo, io: std.Io, resume_file: []const u8) !void {
+        const file = try std.Io.Dir.cwd().createFile(io, resume_file, .{});
+        defer file.close(io);
+
+        var buffer = std.ArrayList(u8).empty;
+        defer buffer.deinit(self.allocator);
+
+        try buffer.print(self.allocator, "{d}\n", .{self.bytes_downloaded});
+        if (self.total_bytes) |total| {
+            try buffer.print(self.allocator, "{d}\n", .{total});
+        }
+
+        try file.writeStreamingAll(io, buffer.items);
+    }
+
+    pub fn load(io: std.Io, allocator: std.mem.Allocator, resume_file: []const u8, url: []const u8, file_path: []const u8) !ResumeInfo {
+        const file = try std.Io.Dir.cwd().openFile(io, resume_file, .{});
+        defer file.close(io);
 
         var info = try ResumeInfo.init(allocator, url, file_path);
         errdefer info.deinit();
 
         var buf: [1024]u8 = undefined;
-        const bytes_read = try file.readAll(&buf);
+        const bytes_read = try (read_bytes: {
+            var raw_reader = file.readerStreaming(io, &.{});
+            break :read_bytes raw_reader.interface.readSliceShort(&buf);
+        });
         const content = buf[0..bytes_read];
 
         var lines = std.mem.splitScalar(u8, content, '\n');
@@ -283,7 +417,7 @@ pub fn addField(self: *MultipartForm, name: []const u8, value: []const u8) !void
     const owned_name = try self.allocator.dupe(u8, name);
     errdefer self.allocator.free(owned_name);
     const owned_value = try self.allocator.dupe(u8, value);
-    errdefer self.allocator.free(owned_value);  // Prevents leak if put() fails
+    errdefer self.allocator.free(owned_value); // Prevents leak if put() fails
     try self.fields.put(owned_name, owned_value);
 }
 ```
@@ -326,14 +460,26 @@ This is useful for large files over unreliable connections. In a real implementa
 
 This recipe uses simulated transfers for testing. A production implementation would:
 
-**Use std.http.Client**:
-```zig
-var client = std.http.Client{ .allocator = allocator };
-defer client.deinit();
+**Use std.http.Client**: Stream the response into a file writer. This helper performs a complete GET and flushes the file before returning:
 
-var req = try client.request(.GET, uri, headers, .{});
-defer req.deinit();
+```zig
+pub fn downloadHttp(io: std.Io, allocator: std.mem.Allocator, url: []const u8, destination: []const u8) !void {
+    var client: std.http.Client = .{ .allocator = allocator, .io = io };
+    defer client.deinit();
+    const file = try std.Io.Dir.cwd().createFile(io, destination, .{});
+    defer file.close(io);
+    var buffer: [8192]u8 = undefined;
+    var output = file.writer(io, &buffer);
+    const result = try client.fetch(.{
+        .location = .{ .url = url },
+        .response_writer = &output.interface,
+    });
+    if (result.status != .ok) return error.UnexpectedHttpStatus;
+    try output.interface.flush();
+}
 ```
+
+This minimal helper truncates the destination and can leave partial output after an error. A production downloader should write to a temporary file, enforce a size limit, verify the result, and rename it into place after success. Use the lower-level `request`/`receiveHead` API when you must inspect response headers before streaming the body.
 
 **Handle HTTP headers**:
 - `Content-Length` for total size
@@ -353,12 +499,12 @@ defer req.deinit();
 - Verify content types
 - Use HTTPS for sensitive transfers
 
-### Zig 0.15.2 ArrayList API
+### Zig 0.17.0 ArrayList API
 
-This code uses the unmanaged ArrayList pattern in Zig 0.15.2:
+This code uses the unmanaged ArrayList pattern in Zig 0.17.0:
 
 ```zig
-var buffer = std.ArrayList(u8){};
+var buffer = std.ArrayList(u8).empty;
 defer buffer.deinit(allocator);
 
 try buffer.appendSlice(allocator, data);
@@ -397,7 +543,7 @@ If the boundary is predictable, this content can inject fake form fields.
 
 ```zig
 // INSECURE: Timestamp is predictable
-const timestamp = std.time.timestamp();
+const timestamp = std.Io.Clock.real.now(io).toSeconds();
 const boundary = try std.fmt.bufPrint(&boundary_buf, "----Boundary{d}", .{timestamp});
 
 // Attacker can:
@@ -417,15 +563,13 @@ Timestamps are predictable because:
 The updated implementation uses cryptographically random boundaries:
 
 ```zig
-pub fn init(allocator: std.mem.Allocator) !MultipartForm {
+pub fn makeBoundary(io: std.Io, allocator: std.mem.Allocator) ![]u8 {
     // Generate cryptographically secure boundary
     var random_bytes: [16]u8 = undefined;
-    std.crypto.random.bytes(&random_bytes);
+    try io.randomSecure(&random_bytes);
 
-    var boundary_buf: [50]u8 = undefined;
     const hex = std.fmt.bytesToHex(random_bytes, .lower);
-    const boundary = try std.fmt.bufPrint(&boundary_buf, "----Boundary{s}", .{hex});
-    // Result: "----Boundary4a3f9b2e7d8c1a6f..."
+    return std.fmt.allocPrint(allocator, "----Boundary{s}", .{hex});
 }
 ```
 

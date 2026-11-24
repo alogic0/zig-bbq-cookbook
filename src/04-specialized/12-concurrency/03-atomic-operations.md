@@ -65,6 +65,17 @@ A complete lock-free data structure using CAS:
 const LockFreeStack = struct {
     head: Atomic(?*Node),
 
+    const Node = struct {
+        value: i32,
+        next: ?*Node,
+    };
+
+    fn init() LockFreeStack {
+        return .{
+            .head = Atomic(?*Node).init(null),
+        };
+    }
+
     fn push(self: *LockFreeStack, node: *Node) void {
         var current_head = self.head.load(.monotonic);
 
@@ -78,13 +89,37 @@ const LockFreeStack = struct {
                 .release,
                 .monotonic,
             )) |new_head| {
-                // CAS failed, retry
+                // CAS failed, try again
                 current_head = new_head;
             } else {
                 // CAS succeeded
                 break;
             }
         }
+    }
+
+    fn pop(self: *LockFreeStack) ?*Node {
+        var current_head = self.head.load(.monotonic);
+
+        while (current_head) |head| {
+            const next = head.next;
+
+            // Try to swing head to next node
+            if (self.head.cmpxchgWeak(
+                current_head,
+                next,
+                .acquire,
+                .monotonic,
+            )) |new_head| {
+                // CAS failed, try again
+                current_head = new_head;
+            } else {
+                // CAS succeeded
+                return head;
+            }
+        }
+
+        return null;
     }
 };
 ```
@@ -99,14 +134,25 @@ Implement a simple lock using an atomic flag:
 const SpinLock = struct {
     locked: Atomic(bool),
 
+    fn init() SpinLock {
+        return .{
+            .locked = Atomic(bool).init(false),
+        };
+    }
+
     fn lock(self: *SpinLock) void {
         while (self.locked.swap(true, .acquire)) {
-            // Spin until we acquire the lock
+            // Yield to other threads to reduce CPU waste
+            Thread.yield() catch {};
         }
     }
 
     fn unlock(self: *SpinLock) void {
         self.locked.store(false, .release);
+    }
+
+    fn tryLock(self: *SpinLock) bool {
+        return !self.locked.swap(true, .acquire);
     }
 };
 ```
@@ -129,8 +175,9 @@ const old_sub = counter.fetchSub(3, .monotonic);
 // Bitwise operations
 var flags = Atomic(u8).init(0b0000_1111);
 _ = flags.fetchAnd(0b1111_0000, .monotonic); // Clear lower bits
-_ = flags.fetchOr(0b1111_0000, .monotonic);  // Set upper bits
+_ = flags.fetchOr(0b1111_0000, .monotonic); // Set upper bits
 _ = flags.fetchXor(0b1010_1010, .monotonic); // Toggle bits
+
 ```
 
 ### Atomic Pointers
@@ -180,18 +227,26 @@ Optimize lazy initialization with an atomic flag:
 ```zig
 const LazyInit = struct {
     initialized: Atomic(bool),
-    mutex: Mutex,
+    mutex: std.Io.Mutex,
     value: ?i32,
 
-    fn getValue(self: *LazyInit) i32 {
-        // Fast path: already initialized
+    fn init() LazyInit {
+        return .{
+            .initialized = Atomic(bool).init(false),
+            .mutex = .init,
+            .value = null,
+        };
+    }
+
+    fn getValue(self: *LazyInit, io: std.Io) i32 {
+        // First check without lock (fast path)
         if (self.initialized.load(.acquire)) {
             return self.value.?;
         }
 
         // Slow path: acquire lock and initialize
-        self.mutex.lock();
-        defer self.mutex.unlock();
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
 
         // Double check after acquiring lock
         if (!self.initialized.load(.monotonic)) {

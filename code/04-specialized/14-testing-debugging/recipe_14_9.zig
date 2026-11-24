@@ -170,11 +170,11 @@ const EnrichedError = struct {
     timestamp: i64,
     context: []const u8,
 
-    fn fromError(err: anyerror, ctx: []const u8) EnrichedError {
+    fn fromError(io: std.Io, err: anyerror, ctx: []const u8) EnrichedError {
         return .{
             .category = categorizeError(err),
             .original = err,
-            .timestamp = std.time.milliTimestamp(),
+            .timestamp = std.Io.Clock.real.now(io).toMilliseconds(),
             .context = ctx,
         };
     }
@@ -205,9 +205,9 @@ fn performOperation(should_fail: bool) !i32 {
     return 100;
 }
 
-fn wrappedOperation(should_fail: bool) !i32 {
+fn wrappedOperation(io: std.Io, should_fail: bool) !i32 {
     return performOperation(should_fail) catch |err| {
-        const enriched = EnrichedError.fromError(err, "Operation context");
+        const enriched = EnrichedError.fromError(io, err, "Operation context");
         std.debug.print("Enriched error: category={s}, error={s}\n", .{
             @tagName(enriched.category),
             @errorName(enriched.original),
@@ -222,15 +222,16 @@ fn wrappedOperation(should_fail: bool) !i32 {
 }
 
 test "enrich errors with metadata" {
-    try testing.expectEqual(@as(i32, 100), try wrappedOperation(false));
-    try testing.expectError(error.ShouldRetry, wrappedOperation(true));
+    const io = std.testing.io;
+    try testing.expectEqual(@as(i32, 100), try wrappedOperation(io, false));
+    try testing.expectError(error.ShouldRetry, wrappedOperation(io, true));
 }
 // ANCHOR_END: error_enrichment
 
 // ANCHOR: multi_layer_wrapping
-const Layer1Error = error{ L1Failed };
-const Layer2Error = error{ L2Failed };
-const Layer3Error = error{ L3Failed };
+const Layer1Error = error{L1Failed};
+const Layer2Error = error{L2Failed};
+const Layer3Error = error{L3Failed};
 
 fn layer1Operation(fail: bool) Layer1Error!i32 {
     if (fail) return error.L1Failed;
@@ -314,8 +315,8 @@ const ErrorStack = struct {
 
     fn init() ErrorStack {
         return .{
-            .errors = [_]?anyerror{null} ** 10,
-            .contexts = [_][]const u8{""} ** 10,
+            .errors = @as([10]?anyerror, @splat(null)),
+            .contexts = @as([10][]const u8, @splat("")),
             .count = 0,
         };
     }

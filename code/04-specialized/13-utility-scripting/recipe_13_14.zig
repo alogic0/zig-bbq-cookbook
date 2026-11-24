@@ -25,7 +25,7 @@ const windows = if (builtin.os.tag == .windows) struct {
 
     // Convert UTF-8 to UTF-16 for Windows API
     fn toWideString(allocator: std.mem.Allocator, str: []const u8) ![:0]u16 {
-        const len = try std.unicode.utf8ToUtf16LeStringLiteral(allocator, str);
+        const len = try std.unicode.utf8ToUtf16LeAllocZ(allocator, str);
         return len;
     }
 } else struct {};
@@ -35,7 +35,7 @@ const windows = if (builtin.os.tag == .windows) struct {
 /// SECURITY: This function validates URLs and uses platform-specific secure methods
 /// to prevent command injection attacks. On Windows, it uses ShellExecuteW API
 /// instead of cmd.exe to avoid shell metacharacter injection vulnerabilities.
-pub fn openURL(allocator: std.mem.Allocator, url: []const u8) !void {
+pub fn openURL(io: std.Io, allocator: std.mem.Allocator, url: []const u8) !void {
     // SECURITY: Validate URL for shell metacharacters BEFORE opening
     // This prevents injection attacks like: "https://example.com&calc.exe"
     if (!URLValidator.isSafeForShell(url)) {
@@ -74,13 +74,9 @@ pub fn openURL(allocator: std.mem.Allocator, url: []const u8) !void {
             else => unreachable,
         };
 
-        var process = std.process.Child.init(command, allocator);
-        process.stdin_behavior = .Ignore;
-        process.stdout_behavior = .Ignore;
-        process.stderr_behavior = .Ignore;
-
-        try process.spawn();
-        _ = try process.wait();
+        var process = try std.process.spawn(io, .{ .argv = command, .stdin = .ignore, .stdout = .ignore, .stderr = .ignore });
+        defer process.kill(io);
+        _ = try process.wait(io);
     } else {
         return error.UnsupportedPlatform;
     }
@@ -142,7 +138,7 @@ pub const BrowserLauncher = struct {
 
     /// Open URL in browser
     /// SECURITY: Validates URLs and uses secure platform-specific methods
-    pub fn open(self: *const BrowserLauncher, url: []const u8) !void {
+    pub fn open(self: *const BrowserLauncher, io: std.Io, url: []const u8) !void {
         // SECURITY: Validate URL for shell metacharacters
         if (!URLValidator.isSafeForShell(url)) {
             return error.UnsafeURL;
@@ -181,13 +177,9 @@ pub const BrowserLauncher = struct {
                     else => unreachable,
                 };
 
-                var process = std.process.Child.init(command, self.allocator);
-                process.stdin_behavior = .Ignore;
-                process.stdout_behavior = .Ignore;
-                process.stderr_behavior = .Ignore;
-
-                try process.spawn();
-                _ = try process.wait();
+                var process = try std.process.spawn(io, .{ .argv = command, .stdin = .ignore, .stdout = .ignore, .stderr = .ignore });
+                defer process.kill(io);
+                _ = try process.wait(io);
             },
             .unsupported => return error.UnsupportedPlatform,
         }
@@ -217,21 +209,21 @@ pub const SpecificBrowser = enum {
 
     /// Open URL in specific browser
     /// SECURITY: Validates URL and uses direct process execution (not shell)
-    pub fn open(self: SpecificBrowser, allocator: std.mem.Allocator, url: []const u8) !void {
+    pub fn open(self: SpecificBrowser, io: std.Io, allocator: std.mem.Allocator, url: []const u8) !void {
         // SECURITY: Validate URL before opening
         if (!URLValidator.isSafeForShell(url)) {
             return error.UnsafeURL;
         }
 
         switch (builtin.os.tag) {
-            .macos => try self.openMacOS(allocator, url),
-            .linux => try self.openLinux(allocator, url),
-            .windows => try self.openWindows(allocator, url),
+            .macos => try self.openMacOS(io, allocator, url),
+            .linux => try self.openLinux(io, allocator, url),
+            .windows => try self.openWindows(io, allocator, url),
             else => return error.UnsupportedPlatform,
         }
     }
 
-    fn openMacOS(self: SpecificBrowser, allocator: std.mem.Allocator, url: []const u8) !void {
+    fn openMacOS(self: SpecificBrowser, io: std.Io, _: std.mem.Allocator, url: []const u8) !void {
         const app = switch (self) {
             .chrome => "Google Chrome",
             .firefox => "Firefox",
@@ -243,16 +235,12 @@ pub const SpecificBrowser = enum {
         // This prevents shell interpretation of special characters
         const args = [_][]const u8{ "open", "-a", app, url };
 
-        var process = std.process.Child.init(&args, allocator);
-        process.stdin_behavior = .Ignore;
-        process.stdout_behavior = .Ignore;
-        process.stderr_behavior = .Ignore;
-
-        try process.spawn();
-        _ = try process.wait();
+        var process = try std.process.spawn(io, .{ .argv = &args, .stdin = .ignore, .stdout = .ignore, .stderr = .ignore });
+        defer process.kill(io);
+        _ = try process.wait(io);
     }
 
-    fn openLinux(self: SpecificBrowser, allocator: std.mem.Allocator, url: []const u8) !void {
+    fn openLinux(self: SpecificBrowser, io: std.Io, _: std.mem.Allocator, url: []const u8) !void {
         const binary = switch (self) {
             .chrome => "google-chrome",
             .firefox => "firefox",
@@ -263,16 +251,12 @@ pub const SpecificBrowser = enum {
         // SECURITY: Use array of arguments instead of string concatenation
         const args = [_][]const u8{ binary, url };
 
-        var process = std.process.Child.init(&args, allocator);
-        process.stdin_behavior = .Ignore;
-        process.stdout_behavior = .Ignore;
-        process.stderr_behavior = .Ignore;
-
-        try process.spawn();
-        _ = try process.wait();
+        var process = try std.process.spawn(io, .{ .argv = &args, .stdin = .ignore, .stdout = .ignore, .stderr = .ignore });
+        defer process.kill(io);
+        _ = try process.wait(io);
     }
 
-    fn openWindows(self: SpecificBrowser, allocator: std.mem.Allocator, url: []const u8) !void {
+    fn openWindows(self: SpecificBrowser, io: std.Io, _: std.mem.Allocator, url: []const u8) !void {
         const binary = switch (self) {
             .chrome => "chrome.exe",
             .firefox => "firefox.exe",
@@ -283,13 +267,9 @@ pub const SpecificBrowser = enum {
         // SECURITY: Use array of arguments instead of string concatenation
         const args = [_][]const u8{ binary, url };
 
-        var process = std.process.Child.init(&args, allocator);
-        process.stdin_behavior = .Ignore;
-        process.stdout_behavior = .Ignore;
-        process.stderr_behavior = .Ignore;
-
-        try process.spawn();
-        _ = try process.wait();
+        var process = try std.process.spawn(io, .{ .argv = &args, .stdin = .ignore, .stdout = .ignore, .stderr = .ignore });
+        defer process.kill(io);
+        _ = try process.wait(io);
     }
 };
 
@@ -308,7 +288,7 @@ test "specific browser url validation" {
     // SECURITY TEST: Verify that unsafe URLs are rejected
     const unsafe_url = "https://example.com&calc.exe";
 
-    const result = SpecificBrowser.chrome.open(testing.allocator, unsafe_url);
+    const result = SpecificBrowser.chrome.open(testing.io, testing.allocator, unsafe_url);
     try testing.expectError(error.UnsafeURL, result);
 }
 // ANCHOR_END: specific_browser
@@ -357,7 +337,7 @@ pub const URLBuilder = struct {
     }
 
     pub fn build(self: *const URLBuilder) ![]const u8 {
-        var result = std.ArrayList(u8){};
+        var result = std.ArrayList(u8).empty;
         errdefer result.deinit(self.allocator);
 
         try result.appendSlice(self.allocator, self.base);
@@ -517,7 +497,7 @@ pub const URLValidator = struct {
             return try allocator.dupe(u8, url);
         }
 
-        var result = std.ArrayList(u8){};
+        var result = std.ArrayList(u8).empty;
         errdefer result.deinit(allocator);
 
         for (url) |c| {
@@ -591,7 +571,7 @@ pub const BrowserOptions = struct {
     fullscreen: bool = false,
 
     pub fn toArgs(self: BrowserOptions, allocator: std.mem.Allocator, browser: SpecificBrowser) ![]const []const u8 {
-        var args = std.ArrayList([]const u8){};
+        var args = std.ArrayList([]const u8).empty;
         errdefer {
             for (args.items) |arg| {
                 allocator.free(arg);
@@ -674,7 +654,7 @@ pub const SafeBrowserLauncher = struct {
 
     /// Open URL with strict validation
     /// SECURITY: Multiple layers of validation prevent various attack vectors
-    pub fn open(self: *const SafeBrowserLauncher, url: []const u8) !void {
+    pub fn open(self: *const SafeBrowserLauncher, io: std.Io, url: []const u8) !void {
         // SECURITY: Basic URL structure validation
         if (!URLValidator.isValid(url)) {
             return error.InvalidURL;
@@ -703,11 +683,12 @@ pub const SafeBrowserLauncher = struct {
 
         // SECURITY: launcher.open() performs additional shell safety checks
         // and uses platform-specific secure APIs (ShellExecuteW on Windows)
-        try self.launcher.open(url);
+        try self.launcher.open(io, url);
     }
 };
 
 test "safe browser launcher validation" {
+    const io = std.testing.io;
     const allowed_domains = [_][]const u8{ "example.com", "trusted.org" };
     const safe_launcher = SafeBrowserLauncher.init(
         testing.allocator,
@@ -716,15 +697,15 @@ test "safe browser launcher validation" {
     );
 
     // Should reject file URLs
-    const result1 = safe_launcher.open("file:///etc/passwd");
+    const result1 = safe_launcher.open(io, "file:///etc/passwd");
     try testing.expectError(error.FileURLsNotAllowed, result1);
 
     // Should reject non-allowed domains
-    const result2 = safe_launcher.open("https://malicious.com");
+    const result2 = safe_launcher.open(io, "https://malicious.com");
     try testing.expectError(error.DomainNotAllowed, result2);
 
     // Should reject invalid URLs
-    const result3 = safe_launcher.open("not a url");
+    const result3 = safe_launcher.open(io, "not a url");
     try testing.expectError(error.InvalidURL, result3);
 }
 // ANCHOR_END: safe_launcher
@@ -732,9 +713,9 @@ test "safe browser launcher validation" {
 // ANCHOR: html_file_opener
 /// Open local HTML file in browser
 /// SECURITY: Uses secure launcher with validation for file:// URLs
-pub fn openHTMLFile(allocator: std.mem.Allocator, file_path: []const u8) !void {
+pub fn openHTMLFile(io: std.Io, allocator: std.mem.Allocator, file_path: []const u8) !void {
     // Convert to absolute path (validates file exists)
-    const abs_path = try std.fs.cwd().realpathAlloc(allocator, file_path);
+    const abs_path = try std.Io.Dir.cwd().realPathFileAlloc(io, file_path, allocator);
     defer allocator.free(abs_path);
 
     // Create file:// URL
@@ -743,13 +724,14 @@ pub fn openHTMLFile(allocator: std.mem.Allocator, file_path: []const u8) !void {
 
     // SECURITY: Uses BrowserLauncher which validates URLs and uses secure APIs
     const launcher = BrowserLauncher.init(allocator);
-    try launcher.open(url);
+    try launcher.open(io, url);
 }
 
 test "html file opener path construction" {
+    const io = std.testing.io;
     const file_path = "test.html";
 
-    const abs_path = try std.fs.cwd().realpathAlloc(testing.allocator, ".");
+    const abs_path = try std.Io.Dir.cwd().realPathFileAlloc(io, ".", testing.allocator);
     defer testing.allocator.free(abs_path);
 
     const url = try std.fmt.allocPrint(testing.allocator, "file://{s}/{s}", .{ abs_path, file_path });

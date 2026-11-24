@@ -155,14 +155,14 @@ export fn thing_create() ?*Thing {
 export fn thing_operation(thing: ?*Thing) bool {
     const impl: *ThingImpl = @ptrCast(@alignCast(thing orelse return false));
     // ... operation ...
-    return true;  // or false on error
+    return true; // or false on error
 }
 
 // Return error codes
 export fn thing_process(thing: ?*Thing) c_int {
     if (thing == null) return -1;
     // ...
-    return 0;  // Success
+    return 0; // Success
 }
 ```
 

@@ -29,7 +29,7 @@ pub const OAuth2Token = struct {
     issued_at: i64,
     allocator: std.mem.Allocator,
 
-    pub fn init(allocator: std.mem.Allocator, access_token: []const u8, token_type: []const u8) !OAuth2Token {
+    pub fn init(io: std.Io, allocator: std.mem.Allocator, access_token: []const u8, token_type: []const u8) !OAuth2Token {
         const owned_access_token = try allocator.dupe(u8, access_token);
         errdefer allocator.free(owned_access_token);
 
@@ -42,7 +42,7 @@ pub const OAuth2Token = struct {
             .expires_in = null,
             .refresh_token = null,
             .scope = null,
-            .issued_at = std.time.timestamp(),
+            .issued_at = std.Io.Clock.real.now(io).toSeconds(),
             .allocator = allocator,
         };
     }
@@ -74,9 +74,9 @@ pub const OAuth2Token = struct {
         self.scope = try self.allocator.dupe(u8, scope);
     }
 
-    pub fn isExpired(self: *const OAuth2Token) bool {
+    pub fn isExpired(self: *const OAuth2Token, io: std.Io) bool {
         if (self.expires_in) |expires| {
-            const now = std.time.timestamp();
+            const now = std.Io.Clock.real.now(io).toSeconds();
             const elapsed = now - self.issued_at;
             return elapsed >= expires;
         }
@@ -84,7 +84,7 @@ pub const OAuth2Token = struct {
     }
 
     pub fn getAuthorizationHeader(self: *const OAuth2Token) ![]const u8 {
-        var buffer = std.ArrayList(u8){};
+        var buffer = std.ArrayList(u8).empty;
         defer buffer.deinit(self.allocator);
 
         try buffer.appendSlice(self.allocator, self.token_type);
@@ -201,7 +201,7 @@ pub const PKCE = struct {
     code_challenge: []const u8,
     allocator: std.mem.Allocator,
 
-    pub fn init(allocator: std.mem.Allocator) !PKCE {
+    pub fn init(io: std.Io, allocator: std.mem.Allocator) !PKCE {
         // Generate cryptographically random code_verifier per RFC 7636 Section 4.1
         //
         // RFC 7636 Requirements:
@@ -210,12 +210,12 @@ pub const PKCE = struct {
         // - Entropy: Minimum 256 bits recommended (we use 512 bits = 64 random bytes)
         //
         // Implementation:
-        // - std.crypto.random provides cryptographically secure random bytes
+        // - io.randomSecure provides cryptographically secure random bytes
         // - Hex encoding (lowercase) produces characters [a-f][0-9], which are valid
         //   unreserved characters per RFC 3986 and satisfy RFC 7636 requirements
         // - 64 random bytes -> 128 hex characters = 512 bits of entropy (exceeds minimum)
         var verifier_buf: [64]u8 = undefined;
-        std.crypto.random.bytes(&verifier_buf);
+        try io.randomSecure(&verifier_buf);
 
         var encoded_buf: [128]u8 = undefined;
         const verifier = std.fmt.bytesToHex(verifier_buf, .lower);
@@ -286,7 +286,7 @@ pub const OAuth2Client = struct {
     }
 
     pub fn buildAuthorizationUrl(self: *const OAuth2Client, state: ?[]const u8, pkce: ?*const PKCE) ![]const u8 {
-        var buffer = std.ArrayList(u8){};
+        var buffer = std.ArrayList(u8).empty;
         defer buffer.deinit(self.allocator);
 
         try buffer.appendSlice(self.allocator, self.config.authorization_endpoint);
@@ -323,29 +323,30 @@ pub const OAuth2Client = struct {
 
     pub fn exchangeAuthorizationCode(
         self: *const OAuth2Client,
+        io: std.Io,
         code: []const u8,
         pkce: ?*const PKCE,
     ) !OAuth2Token {
         _ = code;
         _ = pkce;
         // Simulate token exchange
-        var token = try OAuth2Token.init(self.allocator, "access_token_12345", "Bearer");
+        var token = try OAuth2Token.init(io, self.allocator, "access_token_12345", "Bearer");
         token.expires_in = 3600;
         try token.setRefreshToken("refresh_token_67890");
         return token;
     }
 
-    pub fn refreshToken(self: *const OAuth2Client, refresh_token: []const u8) !OAuth2Token {
+    pub fn refreshToken(self: *const OAuth2Client, io: std.Io, refresh_token: []const u8) !OAuth2Token {
         _ = refresh_token;
         // Simulate token refresh
-        var token = try OAuth2Token.init(self.allocator, "new_access_token_99999", "Bearer");
+        var token = try OAuth2Token.init(io, self.allocator, "new_access_token_99999", "Bearer");
         token.expires_in = 3600;
         return token;
     }
 
-    pub fn getClientCredentialsToken(self: *const OAuth2Client) !OAuth2Token {
+    pub fn getClientCredentialsToken(self: *const OAuth2Client, io: std.Io) !OAuth2Token {
         // Simulate client credentials flow
-        var token = try OAuth2Token.init(self.allocator, "client_cred_token_11111", "Bearer");
+        var token = try OAuth2Token.init(io, self.allocator, "client_cred_token_11111", "Bearer");
         token.expires_in = 7200;
         return token;
     }
@@ -382,7 +383,8 @@ test "grant type to string" {
 
 // ANCHOR: test_token_basic
 test "create OAuth2 token" {
-    var token = try OAuth2Token.init(testing.allocator, "test_access_token", "Bearer");
+    const io = std.testing.io;
+    var token = try OAuth2Token.init(io, testing.allocator, "test_access_token", "Bearer");
     defer token.deinit();
 
     try testing.expectEqualStrings("test_access_token", token.access_token);
@@ -394,7 +396,8 @@ test "create OAuth2 token" {
 
 // ANCHOR: test_token_refresh_token
 test "token with refresh token" {
-    var token = try OAuth2Token.init(testing.allocator, "access", "Bearer");
+    const io = std.testing.io;
+    var token = try OAuth2Token.init(io, testing.allocator, "access", "Bearer");
     defer token.deinit();
 
     try token.setRefreshToken("refresh_12345");
@@ -406,7 +409,8 @@ test "token with refresh token" {
 
 // ANCHOR: test_token_scope
 test "token with scope" {
-    var token = try OAuth2Token.init(testing.allocator, "access", "Bearer");
+    const io = std.testing.io;
+    var token = try OAuth2Token.init(io, testing.allocator, "access", "Bearer");
     defer token.deinit();
 
     try token.setScope("read write");
@@ -418,22 +422,24 @@ test "token with scope" {
 
 // ANCHOR: test_token_expiration
 test "token expiration check" {
-    var token = try OAuth2Token.init(testing.allocator, "access", "Bearer");
+    const io = std.testing.io;
+    var token = try OAuth2Token.init(io, testing.allocator, "access", "Bearer");
     defer token.deinit();
 
     token.expires_in = 3600; // 1 hour
 
-    try testing.expect(!token.isExpired());
+    try testing.expect(!token.isExpired(io));
 
     // Simulate expired token
     token.issued_at -= 3601;
-    try testing.expect(token.isExpired());
+    try testing.expect(token.isExpired(io));
 }
 // ANCHOR_END: test_token_expiration
 
 // ANCHOR: test_token_authorization_header
 test "get authorization header" {
-    var token = try OAuth2Token.init(testing.allocator, "test_token_123", "Bearer");
+    const io = std.testing.io;
+    var token = try OAuth2Token.init(io, testing.allocator, "test_token_123", "Bearer");
     defer token.deinit();
 
     const header = try token.getAuthorizationHeader();
@@ -495,7 +501,8 @@ test "config with redirect URI" {
 
 // ANCHOR: test_pkce
 test "generate PKCE challenge" {
-    var pkce = try PKCE.init(testing.allocator);
+    const io = std.testing.io;
+    var pkce = try PKCE.init(io, testing.allocator);
     defer pkce.deinit();
 
     try testing.expect(pkce.code_verifier.len > 0);
@@ -545,6 +552,7 @@ test "build authorization URL with state" {
 
 // ANCHOR: test_build_auth_url_with_pkce
 test "build authorization URL with PKCE" {
+    const io = std.testing.io;
     var config = try OAuth2Config.init(
         testing.allocator,
         "my_client_id",
@@ -553,7 +561,7 @@ test "build authorization URL with PKCE" {
     );
     defer config.deinit();
 
-    var pkce = try PKCE.init(testing.allocator);
+    var pkce = try PKCE.init(io, testing.allocator);
     defer pkce.deinit();
 
     var client = OAuth2Client.init(testing.allocator, config);
@@ -568,6 +576,7 @@ test "build authorization URL with PKCE" {
 
 // ANCHOR: test_exchange_code
 test "exchange authorization code for token" {
+    const io = std.testing.io;
     var config = try OAuth2Config.init(
         testing.allocator,
         "my_client_id",
@@ -578,7 +587,7 @@ test "exchange authorization code for token" {
 
     var client = OAuth2Client.init(testing.allocator, config);
 
-    var token = try client.exchangeAuthorizationCode("auth_code_123", null);
+    var token = try client.exchangeAuthorizationCode(io, "auth_code_123", null);
     defer token.deinit();
 
     try testing.expect(token.access_token.len > 0);
@@ -589,6 +598,7 @@ test "exchange authorization code for token" {
 
 // ANCHOR: test_refresh_token
 test "refresh access token" {
+    const io = std.testing.io;
     var config = try OAuth2Config.init(
         testing.allocator,
         "my_client_id",
@@ -599,7 +609,7 @@ test "refresh access token" {
 
     var client = OAuth2Client.init(testing.allocator, config);
 
-    var token = try client.refreshToken("old_refresh_token");
+    var token = try client.refreshToken(io, "old_refresh_token");
     defer token.deinit();
 
     try testing.expect(token.access_token.len > 0);
@@ -609,6 +619,7 @@ test "refresh access token" {
 
 // ANCHOR: test_client_credentials
 test "get client credentials token" {
+    const io = std.testing.io;
     var config = try OAuth2Config.init(
         testing.allocator,
         "my_client_id",
@@ -621,7 +632,7 @@ test "get client credentials token" {
 
     var client = OAuth2Client.init(testing.allocator, config);
 
-    var token = try client.getClientCredentialsToken();
+    var token = try client.getClientCredentialsToken(io);
     defer token.deinit();
 
     try testing.expect(token.access_token.len > 0);

@@ -185,8 +185,10 @@ test "example" {
 
 **Pattern 2: Environment Detection**
 ```zig
-fn shouldSkip() bool {
-    return std.process.getEnvVarOwned(allocator, "SKIP_TEST") catch null != null;
+fn shouldSkip(environ: std.process.Environ) bool {
+    const value = environ.getAlloc(std.testing.allocator, "SKIP_TEST") catch return false;
+    defer std.testing.allocator.free(value);
+    return true;
 }
 ```
 
@@ -226,7 +228,8 @@ grep -r "SkipZigTest" src/
 Organize tests for continuous integration:
 
 ```zig
-const in_ci = std.process.getEnvVarOwned(allocator, "CI") catch null != null;
+// In an application, pass this choice to the code under test.
+const in_ci = init.environ_map.get("CI") != null;
 
 test "interactive test" {
     if (in_ci) {

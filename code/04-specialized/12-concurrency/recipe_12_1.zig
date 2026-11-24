@@ -48,28 +48,29 @@ fn workerWithId(id: usize) void {
 // ANCHOR: shared_counter
 const Counter = struct {
     value: usize,
-    mutex: Thread.Mutex,
+    mutex: std.Io.Mutex,
 
     fn init() Counter {
         return .{
             .value = 0,
-            .mutex = .{},
+            .mutex = .init,
         };
     }
 
-    fn increment(self: *Counter) void {
-        self.mutex.lock();
-        defer self.mutex.unlock();
+    fn increment(self: *Counter, io: std.Io) void {
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
         self.value += 1;
     }
 };
 
 test "threads with shared state" {
+    const io = std.testing.io;
     var counter = Counter.init();
     var threads: [4]Thread = undefined;
 
     for (&threads) |*thread| {
-        thread.* = try Thread.spawn(.{}, incrementCounter, .{&counter});
+        thread.* = try Thread.spawn(.{}, incrementCounter, .{ io, &counter });
     }
 
     for (threads) |thread| {
@@ -79,24 +80,25 @@ test "threads with shared state" {
     try testing.expectEqual(@as(usize, 4), counter.value);
 }
 
-fn incrementCounter(counter: *Counter) void {
-    counter.increment();
+fn incrementCounter(io: std.Io, counter: *Counter) void {
+    counter.increment(io);
 }
 // ANCHOR_END: shared_counter
 
 // ANCHOR: thread_sleep
 test "thread sleep and timing" {
-    const start = time.milliTimestamp();
+    const io = std.testing.io;
+    const start = std.Io.Clock.awake.now(io).toMilliseconds();
 
-    const thread = try Thread.spawn(.{}, sleepWorker, .{100});
+    const thread = try Thread.spawn(.{}, sleepWorker, .{ io, 100 });
     thread.join();
 
-    const elapsed = time.milliTimestamp() - start;
+    const elapsed = std.Io.Clock.awake.now(io).toMilliseconds() - start;
     try testing.expect(elapsed >= 100);
 }
 
-fn sleepWorker(ms: u64) void {
-    Thread.sleep(ms * time.ns_per_ms);
+fn sleepWorker(io: std.Io, ms: u64) void {
+    io.sleep(.fromNanoseconds(@intCast(ms * time.ns_per_ms)), .awake) catch {};
 }
 // ANCHOR_END: thread_sleep
 
@@ -138,27 +140,27 @@ fn errorWorker(result: *?WorkerError) void {
 // ANCHOR: thread_result_channel
 const ResultChannel = struct {
     result: ?i32,
-    mutex: Thread.Mutex,
+    mutex: std.Io.Mutex,
     ready: bool,
 
     fn init() ResultChannel {
         return .{
             .result = null,
-            .mutex = .{},
+            .mutex = .init,
             .ready = false,
         };
     }
 
-    fn send(self: *ResultChannel, value: i32) void {
-        self.mutex.lock();
-        defer self.mutex.unlock();
+    fn send(self: *ResultChannel, io: std.Io, value: i32) void {
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
         self.result = value;
         self.ready = true;
     }
 
-    fn receive(self: *ResultChannel) ?i32 {
-        self.mutex.lock();
-        defer self.mutex.unlock();
+    fn receive(self: *ResultChannel, io: std.Io) ?i32 {
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
         if (self.ready) {
             return self.result;
         }
@@ -167,13 +169,14 @@ const ResultChannel = struct {
 };
 
 test "thread result via channel" {
+    const io = std.testing.io;
     var channel = ResultChannel.init();
 
-    const thread = try Thread.spawn(.{}, computeWorker, .{&channel});
+    const thread = try Thread.spawn(.{}, computeWorker, .{ io, &channel });
 
     // Wait for result
-    while (channel.receive() == null) {
-        Thread.sleep(time.ns_per_ms);
+    while (channel.receive(io) == null) {
+        io.sleep(.fromNanoseconds(@intCast(time.ns_per_ms)), .awake) catch {};
     }
 
     thread.join();
@@ -181,9 +184,9 @@ test "thread result via channel" {
     try testing.expectEqual(@as(i32, 42), channel.result.?);
 }
 
-fn computeWorker(channel: *ResultChannel) void {
-    Thread.sleep(10 * time.ns_per_ms);
-    channel.send(42);
+fn computeWorker(io: std.Io, channel: *ResultChannel) void {
+    io.sleep(.fromNanoseconds(@intCast(10 * time.ns_per_ms)), .awake) catch {};
+    channel.send(io, 42);
 }
 // ANCHOR_END: thread_result_channel
 

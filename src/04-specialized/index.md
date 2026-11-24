@@ -4,7 +4,7 @@ This phase covers domain-specific programming areas where Zig excels.
 
 ## Chapters
 
-11. **Network and Web Programming** - `std.net` and `std.http`
+11. **Network and Web Programming** - `std.Io.net` and `std.http`
 12. **Concurrency** - `std.Thread`, Mutexes, and potentially `async`
 13. **Utility Scripting and System Administration** - Replacing Python glue scripts with performant Zig
 14. **Testing, Debugging, and Exceptions** - `std.testing` and Error Sets

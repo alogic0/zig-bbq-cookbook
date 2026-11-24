@@ -7,16 +7,28 @@ pub const SimpleArgs = struct {
     args: [][]const u8,
     allocator: std.mem.Allocator,
 
-    pub fn parse(allocator: std.mem.Allocator) !SimpleArgs {
-        const args = try std.process.argsAlloc(allocator);
+    pub fn parse(allocator: std.mem.Allocator, process_args: std.process.Args) !SimpleArgs {
+        var iterator = try process_args.iterateAllocator(allocator);
+        defer iterator.deinit();
+        var args: std.ArrayList([]const u8) = .empty;
+        errdefer {
+            for (args.items) |arg| allocator.free(arg);
+            args.deinit(allocator);
+        }
+        while (iterator.next()) |arg| {
+            const copy = try allocator.dupe(u8, arg);
+            errdefer allocator.free(copy);
+            try args.append(allocator, copy);
+        }
         return .{
-            .args = args,
+            .args = try args.toOwnedSlice(allocator),
             .allocator = allocator,
         };
     }
 
     pub fn deinit(self: *SimpleArgs) void {
-        std.process.argsFree(self.allocator, self.args);
+        for (self.args) |arg| self.allocator.free(arg);
+        self.allocator.free(self.args);
     }
 
     pub fn programName(self: *const SimpleArgs) []const u8 {
@@ -107,7 +119,7 @@ pub const OptionParser = struct {
     }
 
     pub fn positionals(self: *const OptionParser) ![][]const u8 {
-        var result = std.ArrayList([]const u8){};
+        var result = std.ArrayList([]const u8).empty;
         errdefer result.deinit(self.allocator);
 
         var i = self.current;
@@ -182,18 +194,18 @@ pub const CommandLine = struct {
         };
     }
 
-    pub fn printHelp(self: *const CommandLine) !void {
-        const stderr = std.fs.File{ .handle = 2 };
+    pub fn printHelp(self: *const CommandLine, io: std.Io) !void {
+        const stderr = std.Io.File.stderr();
 
-        try stderr.writeAll("Usage: ");
-        try stderr.writeAll(self.program_name);
-        try stderr.writeAll(" [OPTIONS]\n\n");
-        try stderr.writeAll(self.description);
-        try stderr.writeAll("\n\nOptions:\n");
+        try stderr.writeStreamingAll(io, "Usage: ");
+        try stderr.writeStreamingAll(io, self.program_name);
+        try stderr.writeStreamingAll(io, " [OPTIONS]\n\n");
+        try stderr.writeStreamingAll(io, self.description);
+        try stderr.writeStreamingAll(io, "\n\nOptions:\n");
 
         for (self.options) |opt| {
             var buf: [256]u8 = undefined;
-            var line = std.ArrayList(u8){};
+            var line = std.ArrayList(u8).empty;
             defer line.deinit(self.allocator);
 
             try line.appendSlice(self.allocator, "  ");
@@ -228,18 +240,18 @@ pub const CommandLine = struct {
 
             try line.append(self.allocator, '\n');
 
-            try stderr.writeAll(line.items);
+            try stderr.writeStreamingAll(io, line.items);
         }
     }
 
-    pub fn parse(self: *const CommandLine, args: [][]const u8) !ParsedArgs {
+    pub fn parse(self: *const CommandLine, io: std.Io, args: [][]const u8) !ParsedArgs {
         var parser = OptionParser.init(self.allocator, args);
         var values = std.StringHashMap([]const u8).init(self.allocator);
         errdefer values.deinit();
 
         // Check for help flag
         if (parser.hasFlag('h', "--help")) {
-            try self.printHelp();
+            try self.printHelp(io);
             return error.HelpRequested;
         }
 
@@ -251,10 +263,10 @@ pub const CommandLine = struct {
             if (value) |v| {
                 try values.put(opt.long, v);
             } else if (opt.required) {
-                const stderr = std.fs.File{ .handle = 2 };
+                const stderr = std.Io.File.stderr();
                 var buf: [256]u8 = undefined;
                 const msg = try std.fmt.bufPrint(&buf, "Error: required option {s} not provided\n", .{opt.long});
-                try stderr.writeAll(msg);
+                try stderr.writeStreamingAll(io, msg);
                 return error.MissingRequiredOption;
             }
         }
@@ -289,6 +301,7 @@ pub const ParsedArgs = struct {
 };
 
 test "command line interface" {
+    const io = std.testing.io;
     const options = [_]CommandLine.Option{
         .{
             .short = 'o',
@@ -309,7 +322,7 @@ test "command line interface" {
     const cli = CommandLine.init(testing.allocator, "myprogram", "A test program", &options);
 
     const args = [_][]const u8{ "myprogram", "--output=out.txt", "input.txt" };
-    var parsed = try cli.parse(@constCast(&args));
+    var parsed = try cli.parse(io, @constCast(&args));
     defer parsed.deinit();
 
     try testing.expectEqualStrings("out.txt", parsed.get("--output").?);
@@ -338,23 +351,23 @@ pub const SubcommandParser = struct {
         };
     }
 
-    pub fn printHelp(self: *const SubcommandParser) !void {
-        const stderr = std.fs.File{ .handle = 2 };
+    pub fn printHelp(self: *const SubcommandParser, io: std.Io) !void {
+        const stderr = std.Io.File.stderr();
 
-        try stderr.writeAll("Usage: ");
-        try stderr.writeAll(self.program_name);
-        try stderr.writeAll(" <command> [args]\n\nCommands:\n");
+        try stderr.writeStreamingAll(io, "Usage: ");
+        try stderr.writeStreamingAll(io, self.program_name);
+        try stderr.writeStreamingAll(io, " <command> [args]\n\nCommands:\n");
 
         for (self.commands) |cmd| {
             var buf: [256]u8 = undefined;
             const line = try std.fmt.bufPrint(&buf, "  {s:<15} {s}\n", .{ cmd.name, cmd.description });
-            try stderr.writeAll(line);
+            try stderr.writeStreamingAll(io, line);
         }
     }
 
-    pub fn execute(self: *const SubcommandParser, args: [][]const u8) !void {
+    pub fn execute(self: *const SubcommandParser, io: std.Io, args: [][]const u8) !void {
         if (args.len < 2) {
-            try self.printHelp();
+            try self.printHelp(io);
             return error.NoCommand;
         }
 
@@ -366,10 +379,10 @@ pub const SubcommandParser = struct {
             }
         }
 
-        const stderr = std.fs.File{ .handle = 2 };
+        const stderr = std.Io.File.stderr();
         var buf: [256]u8 = undefined;
         const msg = try std.fmt.bufPrint(&buf, "Error: unknown command '{s}'\n", .{cmd_name});
-        try stderr.writeAll(msg);
+        try stderr.writeStreamingAll(io, msg);
         return error.UnknownCommand;
     }
 };
@@ -380,6 +393,7 @@ fn testHandler(args: [][]const u8) !void {
 }
 
 test "subcommand parser" {
+    const io = std.testing.io;
     const commands = [_]SubcommandParser.Command{
         .{
             .name = "build",
@@ -396,98 +410,102 @@ test "subcommand parser" {
     const parser = SubcommandParser.init(testing.allocator, "tool", &commands);
 
     const args = [_][]const u8{ "tool", "build", "--release" };
-    try parser.execute(@constCast(&args));
+    try parser.execute(io, @constCast(&args));
 }
 // ANCHOR_END: subcommands
 
 // ANCHOR: arg_validator
 /// Validate arguments
 pub const ArgValidator = struct {
-    pub fn requirePositionals(args: [][]const u8, min: usize) !void {
+    pub fn requirePositionals(io: std.Io, args: [][]const u8, min: usize) !void {
         if (args.len < min) {
-            const stderr = std.fs.File{ .handle = 2 };
+            const stderr = std.Io.File.stderr();
             var buf: [256]u8 = undefined;
             const msg = try std.fmt.bufPrint(&buf, "Error: expected at least {d} arguments, got {d}\n", .{ min, args.len });
-            try stderr.writeAll(msg);
+            try stderr.writeStreamingAll(io, msg);
             return error.TooFewArguments;
         }
     }
 
-    pub fn validateChoice(value: []const u8, choices: []const []const u8) !void {
+    pub fn validateChoice(io: std.Io, value: []const u8, choices: []const []const u8) !void {
         for (choices) |choice| {
             if (std.mem.eql(u8, value, choice)) return;
         }
 
-        const stderr = std.fs.File{ .handle = 2 };
-        try stderr.writeAll("Error: invalid choice '");
-        try stderr.writeAll(value);
-        try stderr.writeAll("'. Valid choices: ");
+        const stderr = std.Io.File.stderr();
+        try stderr.writeStreamingAll(io, "Error: invalid choice '");
+        try stderr.writeStreamingAll(io, value);
+        try stderr.writeStreamingAll(io, "'. Valid choices: ");
 
         for (choices, 0..) |choice, i| {
-            try stderr.writeAll(choice);
+            try stderr.writeStreamingAll(io, choice);
             if (i < choices.len - 1) {
-                try stderr.writeAll(", ");
+                try stderr.writeStreamingAll(io, ", ");
             }
         }
-        try stderr.writeAll("\n");
+        try stderr.writeStreamingAll(io, "\n");
 
         return error.InvalidChoice;
     }
 
-    pub fn validateInteger(value: []const u8, comptime T: type) !T {
+    pub fn validateInteger(io: std.Io, value: []const u8, comptime T: type) !T {
         return std.fmt.parseInt(T, value, 10) catch {
-            const stderr = std.fs.File{ .handle = 2 };
+            const stderr = std.Io.File.stderr();
             var buf: [256]u8 = undefined;
             const msg = try std.fmt.bufPrint(&buf, "Error: '{s}' is not a valid integer\n", .{value});
-            try stderr.writeAll(msg);
+            try stderr.writeStreamingAll(io, msg);
             return error.InvalidInteger;
         };
     }
 
-    pub fn validateRange(value: anytype, min: @TypeOf(value), max: @TypeOf(value)) !void {
+    pub fn validateRange(io: std.Io, value: anytype, min: @TypeOf(value), max: @TypeOf(value)) !void {
         if (value < min or value > max) {
-            const stderr = std.fs.File{ .handle = 2 };
+            const stderr = std.Io.File.stderr();
             var buf: [256]u8 = undefined;
             const msg = try std.fmt.bufPrint(&buf, "Error: value {d} out of range [{d}, {d}]\n", .{ value, min, max });
-            try stderr.writeAll(msg);
+            try stderr.writeStreamingAll(io, msg);
             return error.OutOfRange;
         }
     }
 };
 
 test "arg validator" {
+    const io = std.testing.io;
     const args = [_][]const u8{ "file1.txt", "file2.txt" };
-    try ArgValidator.requirePositionals(@constCast(&args), 2);
+    try ArgValidator.requirePositionals(io, @constCast(&args), 2);
 
     const choices = [_][]const u8{ "fast", "slow", "medium" };
-    try ArgValidator.validateChoice("fast", @constCast(&choices));
+    try ArgValidator.validateChoice(io, "fast", @constCast(&choices));
 
-    const num = try ArgValidator.validateInteger("42", i32);
+    const num = try ArgValidator.validateInteger(io, "42", i32);
     try testing.expectEqual(42, num);
 
-    try ArgValidator.validateRange(50, 0, 100);
+    try ArgValidator.validateRange(io, 50, 0, 100);
 }
 // ANCHOR_END: arg_validator
 
 // ANCHOR: env_fallback
-/// Use environment variables as fallback
-pub fn getArgOrEnv(allocator: std.mem.Allocator, arg_value: ?[]const u8, env_var: []const u8, default: []const u8) ![]const u8 {
+/// Use an explicit environment as fallback; every returned value is allocator-owned.
+pub fn getArgOrEnv(environ: std.process.Environ, allocator: std.mem.Allocator, arg_value: ?[]const u8, env_var: []const u8, default: []const u8) ![]const u8 {
     if (arg_value) |val| {
-        return val;
+        return allocator.dupe(u8, val);
     }
 
-    if (std.process.getEnvVarOwned(allocator, env_var)) |env_val| {
+    if (environ.getAlloc(allocator, env_var)) |env_val| {
         return env_val;
-    } else |_| {
-        return default;
+    } else |err| switch (err) {
+        error.EnvironmentVariableMissing => return allocator.dupe(u8, default),
+        else => return err,
     }
 }
 
 test "arg or env fallback" {
-    const result1 = try getArgOrEnv(testing.allocator, "from_arg", "SOME_VAR", "default");
+    const result1 = try getArgOrEnv(.empty, testing.allocator, "from_arg", "SOME_VAR", "default");
+    defer testing.allocator.free(result1);
     try testing.expectEqualStrings("from_arg", result1);
 
-    const result2 = try getArgOrEnv(testing.allocator, null, "NONEXISTENT_VAR", "default");
+    const result2 = try getArgOrEnv(.empty, testing.allocator, null, "NONEXISTENT_VAR", "default");
+    defer testing.allocator.free(result2);
     try testing.expectEqualStrings("default", result2);
 }
 // ANCHOR_END: env_fallback

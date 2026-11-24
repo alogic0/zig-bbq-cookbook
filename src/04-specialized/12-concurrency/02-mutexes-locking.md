@@ -4,7 +4,7 @@ You need to protect shared mutable data from race conditions when multiple threa
 
 ## Solution
 
-Use `std.Thread.Mutex` to create critical sections where only one thread can execute at a time.
+Use `std.Io.Mutex` to create critical sections where only one thread can execute at a time.
 
 ### Basic Mutex Usage
 
@@ -32,19 +32,19 @@ const BankAccount = struct {
     fn init(initial_balance: i64) BankAccount {
         return .{
             .balance = initial_balance,
-            .mutex = .{},
+            .mutex = .init,
         };
     }
 
-    fn deposit(self: *BankAccount, amount: i64) void {
-        self.mutex.lock();
-        defer self.mutex.unlock();
+    fn deposit(self: *BankAccount, io: std.Io, amount: i64) void {
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
         self.balance += amount;
     }
 
-    fn withdraw(self: *BankAccount, amount: i64) bool {
-        self.mutex.lock();
-        defer self.mutex.unlock();
+    fn withdraw(self: *BankAccount, io: std.Io, amount: i64) bool {
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
 
         if (self.balance >= amount) {
             self.balance -= amount;
@@ -53,9 +53,9 @@ const BankAccount = struct {
         return false;
     }
 
-    fn getBalance(self: *BankAccount) i64 {
-        self.mutex.lock();
-        defer self.mutex.unlock();
+    fn getBalance(self: *BankAccount, io: std.Io) i64 {
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
         return self.balance;
     }
 };
@@ -75,11 +75,19 @@ const SharedBuffer = struct {
     write_index: usize,
     mutex: Mutex,
 
-    fn append(self: *SharedBuffer, value: u8) bool {
-        self.mutex.lock();
-        defer self.mutex.unlock();
+    fn init() SharedBuffer {
+        return .{
+            .data = @as([100]u8, @splat(0)),
+            .write_index = 0,
+            .mutex = .init,
+        };
+    }
 
-        // Critical section: only one thread at a time
+    fn append(self: *SharedBuffer, io: std.Io, value: u8) bool {
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
+
+        // Critical section: only one thread can execute this at a time
         if (self.write_index >= self.data.len) {
             return false;
         }
@@ -87,6 +95,12 @@ const SharedBuffer = struct {
         self.data[self.write_index] = value;
         self.write_index += 1;
         return true;
+    }
+
+    fn size(self: *SharedBuffer, io: std.Io) usize {
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
+        return self.write_index;
     }
 };
 ```
@@ -96,15 +110,16 @@ const SharedBuffer = struct {
 When an operation involves multiple objects, you must lock all of them to ensure atomicity:
 
 ```zig
-fn transfer(from: *BankAccount, to: *BankAccount, amount: i64) !void {
-    from.mutex.lock();
-    defer from.mutex.unlock();
+fn transfer(io: std.Io, from: *BankAccount, to: *BankAccount, amount: i64) TransferError!void {
+    // Lock both accounts to ensure atomic transfer
+    from.mutex.lockUncancelable(io);
+    defer from.mutex.unlock(io);
 
-    to.mutex.lock();
-    defer to.mutex.unlock();
+    to.mutex.lockUncancelable(io);
+    defer to.mutex.unlock(io);
 
     if (from.balance < amount) {
-        return error.InsufficientFunds;
+        return TransferError.InsufficientFunds;
     }
 
     from.balance -= amount;
@@ -120,24 +135,23 @@ Always acquire locks in a consistent order. One approach is to order by memory a
 
 ```zig
 fn safeConcurrentTransfer(
+    io: std.Io,
     account1: *BankAccount,
     account2: *BankAccount,
     amount: i64,
-) !void {
+) TransferError!void {
     // Lock accounts in consistent order based on memory address
-    const first = if (@intFromPtr(account1) < @intFromPtr(account2))
-        account1 else account2;
-    const second = if (@intFromPtr(account1) < @intFromPtr(account2))
-        account2 else account1;
+    const first = if (@intFromPtr(account1) < @intFromPtr(account2)) account1 else account2;
+    const second = if (@intFromPtr(account1) < @intFromPtr(account2)) account2 else account1;
 
-    first.mutex.lock();
-    defer first.mutex.unlock();
+    first.mutex.lockUncancelable(io);
+    defer first.mutex.unlock(io);
 
-    second.mutex.lock();
-    defer second.mutex.unlock();
+    second.mutex.lockUncancelable(io);
+    defer second.mutex.unlock(io);
 
     if (account1.balance < amount) {
-        return error.InsufficientFunds;
+        return TransferError.InsufficientFunds;
     }
 
     account1.balance -= amount;
@@ -153,9 +167,9 @@ Don't call a locked method from another locked method of the same object - this 
 
 ```zig
 // WRONG: This deadlocks!
-fn incrementBy(self: *Counter, amount: i32) void {
-    self.mutex.lock();
-    defer self.mutex.unlock();
+fn incrementBy(self: *Counter, io: std.Io, amount: i32) void {
+    self.mutex.lockUncancelable(io);
+    defer self.mutex.unlock(io);
 
     var i: i32 = 0;
     while (i < amount) : (i += 1) {
@@ -164,9 +178,9 @@ fn incrementBy(self: *Counter, amount: i32) void {
 }
 
 // RIGHT: Duplicate logic or use internal unlocked methods
-fn incrementBy(self: *Counter, amount: i32) void {
-    self.mutex.lock();
-    defer self.mutex.unlock();
+fn incrementBy(self: *Counter, io: std.Io, amount: i32) void {
+    self.mutex.lockUncancelable(io);
+    defer self.mutex.unlock(io);
     self.value += amount;
 }
 ```
@@ -178,22 +192,70 @@ Instead of one global lock, use multiple locks to reduce contention. A concurren
 ```zig
 const ConcurrentHashMap = struct {
     buckets: [16]Bucket,
-    allocator: Allocator,
+    allocator: std.mem.Allocator,
 
     const Bucket = struct {
         items: std.ArrayList(Entry),
         mutex: Mutex,
     };
 
-    fn put(self: *ConcurrentHashMap, key: u32, value: i32) !void {
+    const Entry = struct {
+        key: u32,
+        value: i32,
+    };
+
+    fn init(allocator: std.mem.Allocator) ConcurrentHashMap {
+        var map: ConcurrentHashMap = .{
+            .buckets = undefined,
+            .allocator = allocator,
+        };
+        for (&map.buckets) |*bucket| {
+            bucket.* = .{
+                .items = std.ArrayList(Entry).empty,
+                .mutex = .init,
+            };
+        }
+        return map;
+    }
+
+    fn deinit(self: *ConcurrentHashMap) void {
+        for (&self.buckets) |*bucket| {
+            bucket.items.deinit(self.allocator);
+        }
+    }
+
+    fn put(self: *ConcurrentHashMap, io: std.Io, key: u32, value: i32) !void {
         const bucket_index = key % self.buckets.len;
         var bucket = &self.buckets[bucket_index];
 
-        bucket.mutex.lock();
-        defer bucket.mutex.unlock();
+        bucket.mutex.lockUncancelable(io);
+        defer bucket.mutex.unlock(io);
 
-        // Only this bucket is locked, not the entire map
+        // Check if key exists
+        for (bucket.items.items) |*entry| {
+            if (entry.key == key) {
+                entry.value = value;
+                return;
+            }
+        }
+
+        // Add new entry
         try bucket.items.append(self.allocator, .{ .key = key, .value = value });
+    }
+
+    fn get(self: *ConcurrentHashMap, io: std.Io, key: u32) ?i32 {
+        const bucket_index = key % self.buckets.len;
+        var bucket = &self.buckets[bucket_index];
+
+        bucket.mutex.lockUncancelable(io);
+        defer bucket.mutex.unlock(io);
+
+        for (bucket.items.items) |entry| {
+            if (entry.key == key) {
+                return entry.value;
+            }
+        }
+        return null;
     }
 };
 ```
@@ -224,15 +286,22 @@ const SafeCounter = struct {
     value: i32,
     mutex: Mutex,
 
-    fn add(self: *SafeCounter, amount: i32) void {
-        self.mutex.lock();
-        defer self.mutex.unlock();
+    fn init() SafeCounter {
+        return .{
+            .value = 0,
+            .mutex = .init,
+        };
+    }
+
+    fn add(self: *SafeCounter, io: std.Io, amount: i32) void {
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
         self.value += amount;
     }
 
-    fn get(self: *SafeCounter) i32 {
-        self.mutex.lock();
-        defer self.mutex.unlock();
+    fn get(self: *SafeCounter, io: std.Io) i32 {
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
         return self.value;
     }
 };

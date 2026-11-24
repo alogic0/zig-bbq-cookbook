@@ -131,7 +131,7 @@ Packed structs eliminate padding, reducing memory footprint.
 **Step 1: Profile**
 ```bash
 # Build with optimization and profiling symbols
-zig build-exe -Doptimize=ReleaseFast -Ddebug-symbols=true main.zig
+zig build-exe -Doptimize=fast -Ddebug-symbols=true main.zig
 
 # Profile with perf (Linux) or Instruments (macOS)
 perf record ./main
@@ -257,10 +257,10 @@ const AlignedData = struct {
 
 Enable different optimization levels:
 
-**-Doptimize=Debug**: No optimization (default)
-**-Doptimize=ReleaseSafe**: Optimized with safety checks
-**-Doptimize=ReleaseFast**: Maximum speed, minimal safety
-**-Doptimize=ReleaseSmall**: Optimized for size
+**-Doptimize=debug**: No optimization (default)
+**-Doptimize=safe**: Optimized with safety checks
+**-Doptimize=fast**: Maximum speed, minimal safety
+**-Doptimize=small**: Optimized for size
 
 ### Platform-Specific Optimizations
 
@@ -335,9 +335,10 @@ Prevent regressions with performance tests:
 
 ```zig
 test "performance regression check" {
-    const start = std.time.nanoTimestamp();
+    const io = std.testing.io;
+    const start = std.Io.Clock.awake.now(io).toNanoseconds();
     criticalFunction();
-    const elapsed = std.time.nanoTimestamp() - start;
+    const elapsed = std.Io.Clock.awake.now(io).toNanoseconds() - start;
 
     const max_ns = 1_000_000; // 1ms limit
     try testing.expect(elapsed < max_ns);

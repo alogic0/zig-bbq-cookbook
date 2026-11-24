@@ -150,32 +150,32 @@ Rate limiting prevents flooding logs with duplicate messages. Useful for errors 
 
 ```zig
 pub fn main() !void {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};\n    defer _ = gpa.deinit();
+    var gpa = std.heap.DebugAllocator(.{}){};\n    defer _ = gpa.deinit();
     const allocator = gpa.allocator();
 
     // Create logger
     var logger = SimpleLogger.init(.info);
-    logger.info("Application starting", .{});
+    logger.info(io, "Application starting", .{});
 
     // Process data with logging
     const result = processData(&logger, "input.txt") catch |err| {
-        logger.err("Failed to process data: {}", .{err});
+        logger.err(io, "Failed to process data: {}", .{err});
         return err;
     };
 
-    logger.info("Processed {d} records", .{result.count});
+    logger.info(io, "Processed {d} records", .{result.count});
 }
 
 fn processData(logger: *const SimpleLogger, path: []const u8) !ProcessResult {
-    logger.debug("Opening file: {s}", .{path});
+    logger.debug(io, "Opening file: {s}", .{path});
 
-    const file = std.fs.cwd().openFile(path, .{}) catch |err| {
-        logger.warn("Could not open file {s}: {}", .{ path, err });
+    const file = std.Io.Dir.cwd().openFile(io, path, .{}) catch |err| {
+        logger.warn(io, "Could not open file {s}: {}", .{ path, err });
         return err;
     };
-    defer file.close();
+    defer file.close(io);
 
-    logger.info("Processing file {s}", .{path});
+    logger.info(io, "Processing file {s}", .{path});
 
     // ... process file ...
 
@@ -188,7 +188,7 @@ fn processData(logger: *const SimpleLogger, path: []const u8) !ProcessResult {
 Control logging via environment variables:
 
 ```zig
-const log_level_str = std.process.getEnvVarOwned(allocator, "LOG_LEVEL") catch "info";
+const log_level_str = init.environ_map.get("LOG_LEVEL") orelse "info";
 defer allocator.free(log_level_str);
 
 const level = LogLevel.fromString(log_level_str) orelse .info;
@@ -210,10 +210,10 @@ var general_logger = SimpleLogger.init(.info);
 var debug_logger = SimpleLogger.init(.debug);
 
 // General operations
-general_logger.info("Starting server", .{});
+general_logger.info(io, "Starting server", .{});
 
 // Verbose debugging for specific module
-debug_logger.debug("Parsing config: {s}", .{config_data});
+debug_logger.debug(io, "Parsing config: {s}", .{config_data});
 ```
 
 ### Performance Considerations
@@ -261,19 +261,19 @@ Scripts are usually single-threaded, so full thread safety is not implemented. I
 ```zig
 pub const ThreadSafeLogger = struct {
     base: SimpleLogger,
-    mutex: std.Thread.Mutex,
+    mutex: std.Io.Mutex,
 
     pub fn init(min_level: LogLevel) ThreadSafeLogger {
         return .{
             .base = SimpleLogger.init(min_level),
-            .mutex = .{},
+            .mutex = .init,
         };
     }
 
-    pub fn log(self: *ThreadSafeLogger, level: LogLevel, comptime fmt: []const u8, args: anytype) void {
-        self.mutex.lock();
-        defer self.mutex.unlock();
-        self.base.log(level, fmt, args);
+    pub fn log(self: *ThreadSafeLogger, io: std.Io, level: LogLevel, comptime fmt: []const u8, args: anytype) void {
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
+        self.base.log(io, level, fmt, args);
     }
 };
 ```
@@ -290,18 +290,19 @@ Capture log output in tests:
 
 ```zig
 test "operation logs correctly" {
+    const io = std.testing.io;
     const log_file = "zig-cache/test_logs.txt";
-    defer std.fs.cwd().deleteFile(log_file) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, log_file) catch {};
 
-    const file = try std.fs.cwd().createFile(log_file, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().createFile(io, log_file, .{});
+    defer file.close(io);
 
     var logger = SimpleLogger.initWithFile(.debug, file);
     logger.use_timestamps = false;
 
     doOperation(&logger);
 
-    const content = try std.fs.cwd().readFileAlloc(testing.allocator, log_file, 1024);
+    const content = try std.Io.Dir.cwd().readFileAlloc(testing.allocator, log_file, 1024);
     defer testing.allocator.free(content);
 
     try testing.expect(std.mem.indexOf(u8, content, "[INFO] Operation complete") != null);
@@ -312,8 +313,8 @@ test "operation logs correctly" {
 
 **Logging errors with context:**
 ```zig
-file.write(data) catch |err| {
-    logger.err("Failed to write to {s}: {}", .{ path, err });
+file.writeStreamingAll(io, data) catch |err| {
+    logger.err(io, "Failed to write to {s}: {}", .{ path, err });
     return err;
 };
 ```
@@ -321,15 +322,15 @@ file.write(data) catch |err| {
 **Conditional debug logging:**
 ```zig
 if (logger.min_level == .debug) {
-    logger.debug("Complex state: {any}", .{complex_struct});
+    logger.debug(io, "Complex state: {any}", .{complex_struct});
 }
 ```
 
 **Logging with cleanup:**
 ```zig
-logger.info("Starting operation", .{});
-defer logger.info("Operation complete", .{});
-errdefer logger.err("Operation failed", .{});
+logger.info(io, "Starting operation", .{});
+defer logger.info(io, "Operation complete", .{});
+errdefer logger.err(io, "Operation failed", .{});
 ```
 
 ## See Also

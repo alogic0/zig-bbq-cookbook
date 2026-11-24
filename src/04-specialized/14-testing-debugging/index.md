@@ -17,6 +17,6 @@ Master testing, debugging, and error handling in Zig.
 - Issuing warning messages (`std.log.warn`)
 - Debugging crashes (stack traces, `gdb`/`lldb`)
 - Profiling and timing programs
-- Making programs faster (release modes: `-O ReleaseFast`, `-O ReleaseSafe`)
+- Making programs faster (release modes: `-O fast`, `-O safe`)
 
 See TODO.md for complete recipe list (14 recipes planned).

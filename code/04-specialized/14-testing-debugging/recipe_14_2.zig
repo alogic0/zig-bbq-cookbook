@@ -52,7 +52,7 @@ const RealFileSystem = struct {
     fn readFile(ctx: *anyopaque, path: []const u8, allocator: std.mem.Allocator) ![]const u8 {
         _ = ctx;
         _ = path;
-        // In real code: return std.fs.cwd().readFileAlloc(allocator, path, 1024 * 1024);
+        // In real code: return std.Io.Dir.cwd().readFileAlloc(allocator, path, 1024 * 1024);
         return allocator.dupe(u8, "file contents");
     }
 
@@ -107,7 +107,7 @@ const TestLogger = struct {
 
     fn init(allocator: std.mem.Allocator) TestLogger {
         return .{
-            .messages = std.ArrayList([]const u8){},
+            .messages = std.ArrayList([]const u8).empty,
             .allocator = allocator,
         };
     }

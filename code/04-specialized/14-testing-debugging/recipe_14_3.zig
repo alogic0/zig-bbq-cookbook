@@ -86,7 +86,7 @@ fn validatePassword(password: []const u8) ValidationError!ValidationResult {
 test "password validation errors" {
     try testing.expectError(error.EmptyString, validatePassword(""));
     try testing.expectError(error.TooShort, validatePassword("short"));
-    try testing.expectError(error.TooLong, validatePassword("a" ** 129));
+    try testing.expectError(error.TooLong, validatePassword(&repeat(u8, "a", 129)));
     try testing.expectError(error.InvalidCharacter, validatePassword("pass\x00word"));
 }
 
@@ -278,3 +278,10 @@ test "successful processing" {
     try testing.expectEqualStrings("valid data", result);
 }
 // ANCHOR_END: error_trace
+
+// Construct a repeated array at compile time.
+fn repeat(comptime T: type, comptime pattern: []const T, comptime count: usize) [pattern.len * count]T {
+    var result: [pattern.len * count]T = undefined;
+    for (0..count) |i| @memcpy(result[i * pattern.len ..][0..pattern.len], pattern);
+    return result;
+}

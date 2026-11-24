@@ -26,14 +26,14 @@ var archive = SimpleArchive.init(allocator);
 defer archive.deinit();
 
 try archive.addFile("readme.txt", "This is the readme");
-try archive.addFileFromDisk("config.json");
+try archive.addFileFromDisk(io, "config.json");
 
-try archive.save("myfiles.archive");
+try archive.save(io, "myfiles.archive");
 ```
 
 **Loading archives:**
 ```zig
-var archive = try SimpleArchive.load(allocator, "myfiles.archive");
+var archive = try SimpleArchive.load(io, allocator, "myfiles.archive");
 defer archive.deinit();
 
 // List contents
@@ -42,7 +42,7 @@ archive.list();
 
 **Extracting archives:**
 ```zig
-try archive.extract("output_directory");
+try archive.extract(io, "output_directory");
 ```
 
 ### Archiving Directories
@@ -112,7 +112,7 @@ This simple format is easy to understand but not suitable for production. Use st
 ```zig
 fn extractFile(archive: *const SimpleArchive, name: []const u8, output_path: []const u8) !void {
     const entry = findEntry(archive, name) orelse return error.FileNotFound;
-    try std.fs.cwd().writeFile(.{ .sub_path = output_path, .data = entry.data });
+    try std.Io.Dir.cwd().writeFile(.{ .sub_path = output_path, .data = entry.data });
 }
 ```
 
@@ -121,9 +121,9 @@ fn extractFile(archive: *const SimpleArchive, name: []const u8, output_path: []c
 fn extractMatching(archive: *const SimpleArchive, pattern: []const u8, output_dir: []const u8) !void {
     for (archive.entries.items) |entry| {
         if (std.mem.indexOf(u8, entry.name, pattern)) |_| {
-            const output_path = try std.fs.path.join(allocator, &.{ output_dir, entry.name });
+            const output_path = try std.Io.Dir.path.join(allocator, &.{ output_dir, entry.name });
             defer allocator.free(output_path);
-            try std.fs.cwd().writeFile(.{ .sub_path = output_path, .data = entry.data });
+            try std.Io.Dir.cwd().writeFile(.{ .sub_path = output_path, .data = entry.data });
         }
     }
 }
@@ -131,17 +131,17 @@ fn extractMatching(archive: *const SimpleArchive, pattern: []const u8, output_di
 
 **Progress reporting:**
 ```zig
-fn archiveWithProgress(allocator: std.mem.Allocator, dir_path: []const u8, archive_path: []const u8) !void {
+fn archiveWithProgress(io: std.Io, allocator: std.mem.Allocator, dir_path: []const u8, archive_path: []const u8) !void {
     var archive = SimpleArchive.init(allocator);
     defer archive.deinit();
 
     var file_count: usize = 0;
     // Add files and count
-    try addDirectoryToArchive(allocator, &archive, dir_path, "");
+    try addDirectoryToArchive(io, allocator, &archive, dir_path, "");
 
     std.debug.print("Archiving {d} files...\n", .{archive.entries.items.len});
 
-    try archive.save(archive_path);
+    try archive.save(io, archive_path);
 
     std.debug.print("Created archive: {s}\n", .{archive_path});
 }
@@ -162,7 +162,7 @@ The implementation validates each entry before extraction:
 
 ```zig
 // Security validation in extract function:
-if (std.fs.path.isAbsolute(entry.name)) {
+if (std.Io.Dir.path.isAbsolute(entry.name)) {
     return error.InvalidEntryPath;
 }
 
@@ -179,18 +179,18 @@ See the security tests in the full example:
 
 **File size limits:**
 ```zig
-const MAX_FILE_SIZE = 100 * 1024 * 1024;  // 100 MB
+const MAX_FILE_SIZE = 100 * 1024 * 1024; // 100 MB
 
-fn addFileWithLimit(archive: *SimpleArchive, path: []const u8) !void {
-    const file = try std.fs.cwd().openFile(path, .{});
-    defer file.close();
+fn addFileWithLimit(io: std.Io, archive: *SimpleArchive, path: []const u8) !void {
+    const file = try std.Io.Dir.cwd().openFile(io, path, .{});
+    defer file.close(io);
 
-    const stat = try file.stat();
+    const stat = try file.stat(io);
     if (stat.size > MAX_FILE_SIZE) {
         return error.FileTooLarge;
     }
 
-    const data = try std.fs.cwd().readFileAlloc(archive.allocator, path, MAX_FILE_SIZE);
+    const data = try std.Io.Dir.cwd().readFileAlloc(archive.allocator, path, MAX_FILE_SIZE);
     // ... add to archive
 }
 ```
@@ -206,18 +206,19 @@ fn addFileWithLimit(archive: *SimpleArchive, path: []const u8) !void {
 Complete archive creation and extraction:
 
 ```zig
-pub fn main() !void {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
+pub fn main(init: std.process.Init) !void {
+    const io = init.io;
+    var gpa = std.heap.DebugAllocator(.{}){};
     defer _ = gpa.deinit();
     const allocator = gpa.allocator();
 
     // Create archive from directory
-    try archiveDirectory(allocator, "my_project", "project.archive");
+    try archiveDirectory(io, allocator, "my_project", "project.archive");
 
     std.debug.print("Created archive\n", .{});
 
     // Load and inspect
-    var archive = try SimpleArchive.load(allocator, "project.archive");
+    var archive = try SimpleArchive.load(io, allocator, "project.archive");
     defer archive.deinit();
 
     std.debug.print("Archive contains {d} files:\n", .{archive.entries.items.len});
@@ -227,7 +228,7 @@ pub fn main() !void {
     std.debug.print("Total size: {d} bytes\n", .{size});
 
     // Extract to new directory
-    try archive.extract("extracted_project");
+    try archive.extract(io, "extracted_project");
 
     std.debug.print("Extracted to extracted_project/\n", .{});
 }
@@ -239,22 +240,20 @@ While Zig doesn't have built-in tar/zip support (yet), you can use external tool
 
 **Creating tar archives:**
 ```zig
-const result = try std.process.Child.run(.{
-    .allocator = allocator,
+const result = try std.process.run(allocator, io, .{
     .argv = &[_][]const u8{ "tar", "-czf", "archive.tar.gz", "directory/" },
 });
 defer allocator.free(result.stdout);
 defer allocator.free(result.stderr);
 
-if (result.term.Exited != 0) {
+if (!result.term.success()) {
     return error.TarFailed;
 }
 ```
 
 **Extracting tar archives:**
 ```zig
-const result = try std.process.Child.run(.{
-    .allocator = allocator,
+const result = try std.process.run(allocator, io, .{
     .argv = &[_][]const u8{ "tar", "-xzf", "archive.tar.gz", "-C", "output/" },
 });
 defer allocator.free(result.stdout);
@@ -268,10 +267,10 @@ For large archives, use streaming instead of loading everything into memory:
 ```zig
 // Conceptual example (not implemented above)
 const StreamingArchive = struct {
-    file: std.fs.File,
+    file: std.Io.File,
 
-    pub fn addFileStreaming(self: *StreamingArchive, name: []const u8, data_file: std.fs.File) !void {
-        const stat = try data_file.stat();
+    pub fn addFileStreaming(self: *StreamingArchive, io: std.Io, name: []const u8, data_file: std.Io.File) !void {
+        const stat = try data_file.stat(io);
 
         // Write header
         var buf: [4]u8 = undefined;

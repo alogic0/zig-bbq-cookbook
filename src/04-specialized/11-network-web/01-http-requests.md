@@ -6,7 +6,23 @@ You want to make HTTP requests in Zig, similar to Python's `requests` library. Y
 
 ## Solution
 
-Zig provides `std.http.Client` for production use, but understanding the underlying patterns helps you build robust HTTP clients. This recipe demonstrates the structure and API design for HTTP clients without external dependencies.
+Zig 0.17.0's `std.http.Client` takes both an allocator and a `std.Io` implementation. Its `fetch` method sends a request and streams the response body into a writer supplied by the caller.
+
+### Native HTTP Requests
+
+This helper uses the standard client:
+
+```zig
+{{#include ../../../code/04-specialized/11-network-web/recipe_11_1.zig:native_http_client}}
+```
+
+The following test exercises GET and POST requests against a local HTTP server. A fixed writer bounds the response body; exceeding its capacity fails the request. Use the returned status to distinguish HTTP errors from transport errors.
+
+```zig
+{{#include ../../../code/04-specialized/11-network-web/recipe_11_1.zig:native_http_test}}
+```
+
+The rest of this recipe models request options, responses, and retry policies. Those custom types are teaching examples; their fields are not configuration fields of `std.http.Client`.
 
 ### Basic HTTP Client
 
@@ -171,8 +187,48 @@ pub const Url = struct {
     /// Parses a URL string into components.
     /// Note: Returned Url contains slices into the input string.
     /// The input `url` must remain valid for the lifetime of the returned Url.
+    /// The allocator parameter is currently unused but reserved for future use.
+    ///
+    /// Simplified URL parsing for demonstration purposes.
+    /// Production code should use a robust URL parsing library.
+    /// Missing features: query parsing, fragment parsing, IPv6 support, URL encoding
     pub fn parse(allocator: std.mem.Allocator, url: []const u8) !Url {
-        // Implementation details...
+        _ = allocator;
+
+        // Find scheme (e.g., "https")
+        var scheme_end: usize = 0;
+        if (std.mem.indexOf(u8, url, "://")) |idx| {
+            scheme_end = idx;
+        } else {
+            return error.InvalidUrl;
+        }
+
+        const scheme = url[0..scheme_end];
+        var rest = url[scheme_end + 3 ..];
+
+        // Find path start
+        const path_start = std.mem.indexOfAny(u8, rest, "/?#") orelse rest.len;
+        const host_port = rest[0..path_start];
+
+        var host = host_port;
+        var port: ?u16 = null;
+
+        if (std.mem.indexOf(u8, host_port, ":")) |colon_idx| {
+            host = host_port[0..colon_idx];
+            const port_str = host_port[colon_idx + 1 ..];
+            port = try std.fmt.parseInt(u16, port_str, 10);
+        }
+
+        const path = if (path_start < rest.len) rest[path_start..] else "/";
+
+        return .{
+            .scheme = scheme,
+            .host = host,
+            .port = port,
+            .path = path,
+            .query = null,
+            .fragment = null,
+        };
     }
 };
 ```
@@ -244,6 +300,14 @@ pub const HeaderBuilder = struct {
 
     pub fn setContentType(self: *HeaderBuilder, content_type: []const u8) !void {
         try self.set("Content-Type", content_type);
+    }
+
+    pub fn setAuthorization(self: *HeaderBuilder, auth: []const u8) !void {
+        try self.set("Authorization", auth);
+    }
+
+    pub fn build(self: HeaderBuilder) std.StringHashMap([]const u8) {
+        return self.headers;
     }
 };
 ```
@@ -428,8 +492,7 @@ pub const RetryPolicy = struct {
 
     pub fn getDelay(self: RetryPolicy, attempt: u32) u32 {
         const base_delay: f32 = @floatFromInt(self.retry_delay_ms);
-        const multiplier = std.math.pow(f32, self.backoff_multiplier,
-                                       @as(f32, @floatFromInt(attempt)));
+        const multiplier = std.math.pow(f32, self.backoff_multiplier, @as(f32, @floatFromInt(attempt)));
         const delay = base_delay * multiplier;
 
         // Cap at max u32 value to prevent overflow
@@ -539,6 +602,7 @@ _ = builder.timeout(5000);
 
 const url = try Url.parse(allocator, builder.url);
 // Make request (requires actual network code)...
+
 ```
 
 **Retry Loop:**
@@ -550,7 +614,7 @@ while (attempt < policy.max_retries) : (attempt += 1) {
     const result = makeRequest() catch |err| {
         if (policy.shouldRetry(attempt, err)) {
             const delay = policy.getDelay(attempt);
-            std.time.sleep(delay * std.time.ns_per_ms);
+            try io.sleep(.fromNanoseconds(@intCast(delay * std.time.ns_per_ms)), .awake);
             continue;
         }
         return err;

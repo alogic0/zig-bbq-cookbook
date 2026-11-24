@@ -135,8 +135,8 @@ test "state preserved after error" {
     var obj = Object.init();
     defer obj.deinit();
 
-    _ = obj.operation() catch {};  // May fail
-    try testing.expect(obj.isValid());  // But object still valid
+    _ = obj.operation() catch {}; // May fail
+    try testing.expect(obj.isValid()); // But object still valid
 }
 ```
 

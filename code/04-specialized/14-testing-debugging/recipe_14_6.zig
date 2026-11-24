@@ -46,7 +46,7 @@ test "handle each error differently" {
         expected_error: ?anyerror,
     }{
         .{ .data = "", .expected_error = error.EmptyData },
-        .{ .data = &[_]u8{0} ** 1001, .expected_error = error.DataTooLarge },
+        .{ .data = &@as([1001]u8, @splat(0)), .expected_error = error.DataTooLarge },
         .{ .data = &[_]u8{0}, .expected_error = error.InvalidFormat },
         .{ .data = "valid", .expected_error = null },
     };
@@ -114,7 +114,6 @@ fn loadConfiguration(path: []const u8) !i32 {
                 // Create default config
                 return 0;
             },
-            else => return err,
         }
     };
 
@@ -217,7 +216,7 @@ const ErrorAggregator = struct {
 
     fn init(allocator: std.mem.Allocator) ErrorAggregator {
         return .{
-            .errors = std.ArrayList(anyerror){},
+            .errors = std.ArrayList(anyerror).empty,
             .allocator = allocator,
         };
     }
@@ -320,7 +319,7 @@ const ParallelResult = struct {
 
     fn init() ParallelResult {
         return .{
-            .errors = std.ArrayList(anyerror){},
+            .errors = std.ArrayList(anyerror).empty,
         };
     }
 

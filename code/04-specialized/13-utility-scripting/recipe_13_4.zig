@@ -60,11 +60,11 @@ test "fallback size" {
 
 // ANCHOR: environment_size
 /// Get terminal size from environment variables (LINES and COLUMNS)
-fn getTerminalSizeFromEnv(allocator: std.mem.Allocator) !TerminalSize {
-    const lines_str = std.process.getEnvVarOwned(allocator, "LINES") catch null;
+fn getTerminalSizeFromEnv(environ: std.process.Environ, allocator: std.mem.Allocator) !TerminalSize {
+    const lines_str = environ.getAlloc(allocator, "LINES") catch null;
     defer if (lines_str) |s| allocator.free(s);
 
-    const cols_str = std.process.getEnvVarOwned(allocator, "COLUMNS") catch null;
+    const cols_str = environ.getAlloc(allocator, "COLUMNS") catch null;
     defer if (cols_str) |s| allocator.free(s);
 
     const rows = if (lines_str) |s| try std.fmt.parseInt(u16, s, 10) else return error.EnvVarNotFound;
@@ -88,14 +88,14 @@ test "parse terminal size from values" {
 
 // ANCHOR: adaptive_terminal
 /// Get terminal size with multiple fallback strategies
-fn getTerminalSizeBestEffort(allocator: std.mem.Allocator) TerminalSize {
+fn getTerminalSizeBestEffort(environ: std.process.Environ, allocator: std.mem.Allocator) TerminalSize {
     // Try ioctl first
     if (getTerminalSizeUnix()) |size| {
         return size;
     } else |_| {}
 
     // Try environment variables
-    if (getTerminalSizeFromEnv(allocator)) |size| {
+    if (getTerminalSizeFromEnv(environ, allocator)) |size| {
         return size;
     } else |_| {}
 
@@ -104,7 +104,7 @@ fn getTerminalSizeBestEffort(allocator: std.mem.Allocator) TerminalSize {
 }
 
 test "best effort terminal size" {
-    const size = getTerminalSizeBestEffort(testing.allocator);
+    const size = getTerminalSizeBestEffort(.empty, testing.allocator);
     try testing.expect(size.rows > 0);
     try testing.expect(size.cols > 0);
 }
@@ -113,7 +113,7 @@ test "best effort terminal size" {
 // ANCHOR: responsive_output
 /// Format text to fit terminal width
 fn wrapText(allocator: std.mem.Allocator, text: []const u8, width: usize) ![]const u8 {
-    var lines = std.ArrayList(u8){};
+    var lines = std.ArrayList(u8).empty;
     errdefer lines.deinit(allocator);
 
     var words = std.mem.tokenizeAny(u8, text, " \t\n");
@@ -183,7 +183,7 @@ pub const ColumnFormatter = struct {
     }
 
     pub fn format(self: ColumnFormatter, items: []const []const u8) ![]const u8 {
-        var result = std.ArrayList(u8){};
+        var result = std.ArrayList(u8).empty;
         errdefer result.deinit(self.allocator);
 
         for (items, 0..) |item, i| {
@@ -242,25 +242,25 @@ fn drawProgressBar(
     const filled = (bar_width * current) / total;
     const empty = bar_width - filled;
 
-    var result = std.ArrayList(u8){};
-    errdefer result.deinit(allocator);
+    var result = std.Io.Writer.Allocating.init(allocator);
+    errdefer result.deinit();
 
-    try result.append(allocator, '[');
+    try result.writer.writeByte('[');
 
     var i: usize = 0;
     while (i < filled) : (i += 1) {
-        try result.append(allocator, '=');
+        try result.writer.writeByte('=');
     }
 
     i = 0;
     while (i < empty) : (i += 1) {
-        try result.append(allocator, ' ');
+        try result.writer.writeByte(' ');
     }
 
-    try result.append(allocator, ']');
-    try std.fmt.format(result.writer(allocator), " {d}%", .{percent});
+    try result.writer.writeByte(']');
+    try result.writer.print(" {d}%", .{percent});
 
-    return result.toOwnedSlice(allocator);
+    return result.toOwnedSlice();
 }
 
 test "progress bar" {
@@ -292,7 +292,7 @@ fn truncateToWidth(allocator: std.mem.Allocator, text: []const u8, width: usize)
     }
 
     // Truncate with ellipsis
-    var result = std.ArrayList(u8){};
+    var result = std.ArrayList(u8).empty;
     errdefer result.deinit(allocator);
 
     try result.appendSlice(allocator, text[0 .. width - 3]);
@@ -330,7 +330,7 @@ fn centerText(allocator: std.mem.Allocator, text: []const u8, width: usize) ![]c
     const left_pad = padding / 2;
     const right_pad = padding - left_pad;
 
-    var result = std.ArrayList(u8){};
+    var result = std.ArrayList(u8).empty;
     errdefer result.deinit(allocator);
 
     var i: usize = 0;

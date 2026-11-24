@@ -23,29 +23,29 @@ The bounded queue prevents unbounded memory growth and provides backpressure whe
 Classic pattern for dividing work:
 
 ```zig
-fn producer(queue: *BoundedQueue, count: i32) void {
+fn producer(io: std.Io, queue: *BoundedQueue, count: i32) void {
     var i: i32 = 0;
     while (i < count) : (i += 1) {
-        while (!queue.push(i)) {
-            Thread.sleep(std.time.ns_per_ms); // Wait if queue full
+        while (!queue.push(io, i)) {
+            io.sleep(.fromNanoseconds(@intCast(std.time.ns_per_ms)), .awake) catch {};
         }
     }
 }
 
-fn consumer(queue: *BoundedQueue, result: *std.atomic.Value(i32)) void {
+fn consumer(io: std.Io, queue: *BoundedQueue, result: *std.atomic.Value(i32)) void {
     var sum: i32 = 0;
     var received: i32 = 0;
 
     while (received < 100) {
-        if (queue.pop()) |value| {
+        if (queue.pop(io)) |value| {
             sum += value;
             received += 1;
         } else {
-            Thread.sleep(std.time.ns_per_ms); // Wait if queue empty
+            io.sleep(.fromNanoseconds(@intCast(std.time.ns_per_ms)), .awake) catch {};
         }
     }
 
-    _ = result.fetchAdd(sum, .monotonic);
+    _ = result.fetchAdd(@as(i32, sum), .monotonic);
 }
 ```
 
@@ -61,15 +61,27 @@ const MPSCQueue = struct {
     mutex: Mutex,
     allocator: std.mem.Allocator,
 
-    fn send(self: *MPSCQueue, value: i32) !void {
-        self.mutex.lock();
-        defer self.mutex.unlock();
+    fn init(allocator: std.mem.Allocator) MPSCQueue {
+        return .{
+            .items = std.ArrayList(i32).empty,
+            .mutex = .init,
+            .allocator = allocator,
+        };
+    }
+
+    fn deinit(self: *MPSCQueue) void {
+        self.items.deinit(self.allocator);
+    }
+
+    fn send(self: *MPSCQueue, io: std.Io, value: i32) !void {
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
         try self.items.append(self.allocator, value);
     }
 
-    fn receive(self: *MPSCQueue) ?i32 {
-        self.mutex.lock();
-        defer self.mutex.unlock();
+    fn receive(self: *MPSCQueue, io: std.Io) ?i32 {
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
         if (self.items.items.len == 0) return null;
         return self.items.orderedRemove(0);
     }
@@ -90,14 +102,35 @@ Go-style channels that can be closed:
 ```zig
 const Channel = struct {
     buffer: []i32,
+    head: usize,
+    tail: usize,
+    count: usize,
+    mutex: Mutex,
+    capacity: usize,
     closed: bool,
-    // ... other fields
 
-    fn send(self: *Channel, item: i32) !void {
+    fn init(allocator: std.mem.Allocator, capacity: usize) !Channel {
+        const buffer = try allocator.alloc(i32, capacity);
+        return .{
+            .buffer = buffer,
+            .head = 0,
+            .tail = 0,
+            .count = 0,
+            .mutex = .init,
+            .capacity = capacity,
+            .closed = false,
+        };
+    }
+
+    fn deinit(self: *Channel, allocator: std.mem.Allocator) void {
+        allocator.free(self.buffer);
+    }
+
+    fn send(self: *Channel, io: std.Io, item: i32) !void {
         while (true) {
-            self.mutex.lock();
+            self.mutex.lockUncancelable(io);
             if (self.closed) {
-                self.mutex.unlock();
+                self.mutex.unlock(io);
                 return error.ChannelClosed;
             }
 
@@ -105,18 +138,40 @@ const Channel = struct {
                 self.buffer[self.tail] = item;
                 self.tail = (self.tail + 1) % self.capacity;
                 self.count += 1;
-                self.mutex.unlock();
+                self.mutex.unlock(io);
                 return;
             }
 
-            self.mutex.unlock();
-            Thread.sleep(std.time.ns_per_ms);
+            self.mutex.unlock(io);
+            io.sleep(.fromNanoseconds(@intCast(std.time.ns_per_ms)), .awake) catch {};
         }
     }
 
-    fn close(self: *Channel) void {
-        self.mutex.lock();
-        defer self.mutex.unlock();
+    fn receive(self: *Channel, io: std.Io) ?i32 {
+        while (true) {
+            self.mutex.lockUncancelable(io);
+
+            if (self.count > 0) {
+                const item = self.buffer[self.head];
+                self.head = (self.head + 1) % self.capacity;
+                self.count -= 1;
+                self.mutex.unlock(io);
+                return item;
+            }
+
+            if (self.closed) {
+                self.mutex.unlock(io);
+                return null;
+            }
+
+            self.mutex.unlock(io);
+            io.sleep(.fromNanoseconds(@intCast(std.time.ns_per_ms)), .awake) catch {};
+        }
+    }
+
+    fn close(self: *Channel, io: std.Io) void {
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
         self.closed = true;
     }
 };
@@ -132,14 +187,27 @@ Process high-priority items first:
 const PriorityQueue = struct {
     items: std.ArrayList(PriorityItem),
     mutex: Mutex,
+    allocator: std.mem.Allocator,
 
-    fn push(self: *PriorityQueue, value: i32, priority: u8) !void {
-        self.mutex.lock();
-        defer self.mutex.unlock();
+    fn init(allocator: std.mem.Allocator) PriorityQueue {
+        return .{
+            .items = std.ArrayList(PriorityItem).empty,
+            .mutex = .init,
+            .allocator = allocator,
+        };
+    }
+
+    fn deinit(self: *PriorityQueue) void {
+        self.items.deinit(self.allocator);
+    }
+
+    fn push(self: *PriorityQueue, io: std.Io, value: i32, priority: u8) !void {
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
 
         const item = PriorityItem{ .value = value, .priority = priority };
 
-        // Insert in priority order
+        // Insert in priority order (higher priority first)
         var insert_pos: usize = 0;
         for (self.items.items) |existing| {
             if (priority > existing.priority) break;
@@ -147,6 +215,14 @@ const PriorityQueue = struct {
         }
 
         try self.items.insert(self.allocator, insert_pos, item);
+    }
+
+    fn pop(self: *PriorityQueue, io: std.Io) ?PriorityItem {
+        self.mutex.lockUncancelable(io);
+        defer self.mutex.unlock(io);
+
+        if (self.items.items.len == 0) return null;
+        return self.items.orderedRemove(0);
     }
 };
 ```
@@ -164,6 +240,20 @@ const RingBuffer = struct {
     write_pos: std.atomic.Value(usize),
     capacity: usize,
 
+    fn init(allocator: std.mem.Allocator, capacity: usize) !RingBuffer {
+        const buffer = try allocator.alloc(i32, capacity);
+        return .{
+            .buffer = buffer,
+            .read_pos = std.atomic.Value(usize).init(0),
+            .write_pos = std.atomic.Value(usize).init(0),
+            .capacity = capacity,
+        };
+    }
+
+    fn deinit(self: *RingBuffer, allocator: std.mem.Allocator) void {
+        allocator.free(self.buffer);
+    }
+
     fn write(self: *RingBuffer, value: i32) bool {
         const write_idx = self.write_pos.load(.monotonic);
         const read_idx = self.read_pos.load(.monotonic);
@@ -176,6 +266,19 @@ const RingBuffer = struct {
         self.buffer[write_idx] = value;
         self.write_pos.store(next_write, .release);
         return true;
+    }
+
+    fn read(self: *RingBuffer) ?i32 {
+        const read_idx = self.read_pos.load(.monotonic);
+        const write_idx = self.write_pos.load(.acquire);
+
+        if (read_idx == write_idx) {
+            return null; // Buffer empty
+        }
+
+        const value = self.buffer[read_idx];
+        self.read_pos.store((read_idx + 1) % self.capacity, .release);
+        return value;
     }
 };
 ```
@@ -191,9 +294,16 @@ const BroadcastChannel = struct {
     value: std.atomic.Value(i32),
     version: std.atomic.Value(u64),
 
+    fn init() BroadcastChannel {
+        return .{
+            .value = std.atomic.Value(i32).init(0),
+            .version = std.atomic.Value(u64).init(0),
+        };
+    }
+
     fn broadcast(self: *BroadcastChannel, value: i32) void {
         self.value.store(value, .release);
-        _ = self.version.fetchAdd(1, .release);
+        _ = self.version.fetchAdd(@as(u64, 1), .release);
     }
 
     fn receive(self: *BroadcastChannel, last_version: *u64) ?i32 {

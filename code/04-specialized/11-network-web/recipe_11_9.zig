@@ -38,7 +38,7 @@ pub const Downloader = struct {
     pub fn downloadToMemory(self: *Downloader, url: []const u8) ![]const u8 {
         _ = url;
         // Simulate download - in real implementation, use std.http.Client
-        var buffer = std.ArrayList(u8){};
+        var buffer = std.ArrayList(u8).empty;
         defer buffer.deinit(self.allocator);
 
         const test_data = "File contents from server";
@@ -52,13 +52,13 @@ pub const Downloader = struct {
         return buffer.toOwnedSlice(self.allocator);
     }
 
-    pub fn downloadToFile(self: *Downloader, url: []const u8, file_path: []const u8) !void {
+    pub fn downloadToFile(self: *Downloader, io: std.Io, url: []const u8, file_path: []const u8) !void {
         _ = url;
-        const file = try std.fs.cwd().createFile(file_path, .{});
-        defer file.close();
+        const file = try std.Io.Dir.cwd().createFile(io, file_path, .{});
+        defer file.close(io);
 
         const test_data = "Downloaded file content";
-        try file.writeAll(test_data);
+        try file.writeStreamingAll(io, test_data);
 
         if (self.options.progress_callback) |callback| {
             callback(test_data.len, test_data.len);
@@ -67,7 +67,7 @@ pub const Downloader = struct {
 
     pub fn downloadChunked(self: *Downloader, url: []const u8) ![]const u8 {
         _ = url;
-        var buffer = std.ArrayList(u8){};
+        var buffer = std.ArrayList(u8).empty;
         defer buffer.deinit(self.allocator);
 
         // Simulate chunked download
@@ -114,12 +114,12 @@ pub const MultipartForm = struct {
         data: []const u8,
     };
 
-    pub fn init(allocator: std.mem.Allocator) !MultipartForm {
+    pub fn init(io: std.Io, allocator: std.mem.Allocator) !MultipartForm {
         // Generate cryptographically secure boundary
         // Using random bytes prevents boundary collision attacks where
         // malicious file content contains the boundary string
         var random_bytes: [16]u8 = undefined;
-        std.crypto.random.bytes(&random_bytes);
+        try io.randomSecure(&random_bytes);
 
         var boundary_buf: [50]u8 = undefined;
         const hex = std.fmt.bytesToHex(random_bytes, .lower);
@@ -131,7 +131,7 @@ pub const MultipartForm = struct {
         return .{
             .boundary = owned_boundary,
             .fields = std.StringHashMap([]const u8).init(allocator),
-            .files = std.ArrayList(FileField){},
+            .files = std.ArrayList(FileField).empty,
             .allocator = allocator,
         };
     }
@@ -206,7 +206,7 @@ pub const MultipartForm = struct {
     }
 
     pub fn build(self: *const MultipartForm) ![]const u8 {
-        var buffer = std.ArrayList(u8){};
+        var buffer = std.ArrayList(u8).empty;
         defer buffer.deinit(self.allocator);
 
         // Add text fields
@@ -248,7 +248,7 @@ pub const MultipartForm = struct {
     }
 
     pub fn getContentType(self: *const MultipartForm) ![]const u8 {
-        var buffer = std.ArrayList(u8){};
+        var buffer = std.ArrayList(u8).empty;
         defer buffer.deinit(self.allocator);
 
         try buffer.appendSlice(self.allocator, "multipart/form-data; boundary=");
@@ -271,12 +271,12 @@ pub const Uploader = struct {
         };
     }
 
-    pub fn uploadFile(self: *Uploader, url: []const u8, file_path: []const u8) !void {
+    pub fn uploadFile(self: *Uploader, io: std.Io, url: []const u8, file_path: []const u8) !void {
         _ = url;
-        const file = try std.fs.cwd().openFile(file_path, .{});
-        defer file.close();
+        const file = try std.Io.Dir.cwd().openFile(io, file_path, .{});
+        defer file.close(io);
 
-        const stat = try file.stat();
+        const stat = try file.stat(io);
         const file_size = stat.size;
 
         // Simulate chunked upload
@@ -328,30 +328,33 @@ pub const ResumeInfo = struct {
         self.allocator.free(self.file_path);
     }
 
-    pub fn save(self: *const ResumeInfo, resume_file: []const u8) !void {
-        const file = try std.fs.cwd().createFile(resume_file, .{});
-        defer file.close();
+    pub fn save(self: *const ResumeInfo, io: std.Io, resume_file: []const u8) !void {
+        const file = try std.Io.Dir.cwd().createFile(io, resume_file, .{});
+        defer file.close(io);
 
-        var buffer = std.ArrayList(u8){};
+        var buffer = std.ArrayList(u8).empty;
         defer buffer.deinit(self.allocator);
 
-        try buffer.writer(self.allocator).print("{d}\n", .{self.bytes_downloaded});
+        try buffer.print(self.allocator, "{d}\n", .{self.bytes_downloaded});
         if (self.total_bytes) |total| {
-            try buffer.writer(self.allocator).print("{d}\n", .{total});
+            try buffer.print(self.allocator, "{d}\n", .{total});
         }
 
-        try file.writeAll(buffer.items);
+        try file.writeStreamingAll(io, buffer.items);
     }
 
-    pub fn load(allocator: std.mem.Allocator, resume_file: []const u8, url: []const u8, file_path: []const u8) !ResumeInfo {
-        const file = try std.fs.cwd().openFile(resume_file, .{});
-        defer file.close();
+    pub fn load(io: std.Io, allocator: std.mem.Allocator, resume_file: []const u8, url: []const u8, file_path: []const u8) !ResumeInfo {
+        const file = try std.Io.Dir.cwd().openFile(io, resume_file, .{});
+        defer file.close(io);
 
         var info = try ResumeInfo.init(allocator, url, file_path);
         errdefer info.deinit();
 
         var buf: [1024]u8 = undefined;
-        const bytes_read = try file.readAll(&buf);
+        const bytes_read = try (read_bytes: {
+            var raw_reader = file.readerStreaming(io, &.{});
+            break :read_bytes raw_reader.interface.readSliceShort(&buf);
+        });
         const content = buf[0..bytes_read];
 
         var lines = std.mem.splitScalar(u8, content, '\n');
@@ -378,18 +381,22 @@ test "download to memory" {
 
 // ANCHOR: test_download_to_file
 test "download to file" {
+    const io = std.testing.io;
     var downloader = Downloader.init(testing.allocator, .{});
 
     const test_file = "test_download.txt";
-    defer std.fs.cwd().deleteFile(test_file) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_file) catch {};
 
-    try downloader.downloadToFile("http://example.com/file.txt", test_file);
+    try downloader.downloadToFile(io, "http://example.com/file.txt", test_file);
 
-    const file = try std.fs.cwd().openFile(test_file, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().openFile(io, test_file, .{});
+    defer file.close(io);
 
     var buf: [1024]u8 = undefined;
-    const bytes_read = try file.readAll(&buf);
+    const bytes_read = try (read_bytes: {
+        var raw_reader = file.readerStreaming(io, &.{});
+        break :read_bytes raw_reader.interface.readSliceShort(&buf);
+    });
     try testing.expectEqualStrings("Downloaded file content", buf[0..bytes_read]);
 }
 // ANCHOR_END: test_download_to_file
@@ -431,7 +438,8 @@ test "download with progress callback" {
 
 // ANCHOR: test_multipart_form_creation
 test "create multipart form" {
-    var form = try MultipartForm.init(testing.allocator);
+    const io = std.testing.io;
+    var form = try MultipartForm.init(io, testing.allocator);
     defer form.deinit();
 
     try testing.expect(form.boundary.len > 0);
@@ -441,7 +449,8 @@ test "create multipart form" {
 
 // ANCHOR: test_multipart_add_field
 test "add field to multipart form" {
-    var form = try MultipartForm.init(testing.allocator);
+    const io = std.testing.io;
+    var form = try MultipartForm.init(io, testing.allocator);
     defer form.deinit();
 
     try form.addField("username", "alice");
@@ -456,7 +465,8 @@ test "add field to multipart form" {
 // ANCHOR_END: test_multipart_add_field
 
 test "add duplicate field to multipart form - no memory leak" {
-    var form = try MultipartForm.init(testing.allocator);
+    const io = std.testing.io;
+    var form = try MultipartForm.init(io, testing.allocator);
     defer form.deinit();
 
     // Add same field multiple times - last value should win
@@ -480,7 +490,8 @@ test "add duplicate field to multipart form - no memory leak" {
 
 // ANCHOR: test_multipart_add_file
 test "add file to multipart form" {
-    var form = try MultipartForm.init(testing.allocator);
+    const io = std.testing.io;
+    var form = try MultipartForm.init(io, testing.allocator);
     defer form.deinit();
 
     try form.addFile("avatar", "photo.jpg", "image/jpeg", "fake image data");
@@ -496,7 +507,8 @@ test "add file to multipart form" {
 
 // ANCHOR: test_multipart_build
 test "build multipart form body" {
-    var form = try MultipartForm.init(testing.allocator);
+    const io = std.testing.io;
+    var form = try MultipartForm.init(io, testing.allocator);
     defer form.deinit();
 
     try form.addField("name", "John");
@@ -514,7 +526,8 @@ test "build multipart form body" {
 
 // ANCHOR: test_multipart_content_type
 test "get multipart content type" {
-    var form = try MultipartForm.init(testing.allocator);
+    const io = std.testing.io;
+    var form = try MultipartForm.init(io, testing.allocator);
     defer form.deinit();
 
     const content_type = try form.getContentType();
@@ -526,17 +539,18 @@ test "get multipart content type" {
 
 // ANCHOR: test_upload_file
 test "upload file" {
+    const io = std.testing.io;
     // Create test file
     const test_file = "test_upload.txt";
     {
-        const file = try std.fs.cwd().createFile(test_file, .{});
-        defer file.close();
-        try file.writeAll("Test upload content");
+        const file = try std.Io.Dir.cwd().createFile(io, test_file, .{});
+        defer file.close(io);
+        try file.writeStreamingAll(io, "Test upload content");
     }
-    defer std.fs.cwd().deleteFile(test_file) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_file) catch {};
 
     var uploader = Uploader.init(testing.allocator, .{});
-    try uploader.uploadFile("http://example.com/upload", test_file);
+    try uploader.uploadFile(io, "http://example.com/upload", test_file);
 }
 // ANCHOR_END: test_upload_file
 
@@ -589,8 +603,9 @@ test "create resume info" {
 
 // ANCHOR: test_resume_info_save_load
 test "save and load resume info" {
+    const io = std.testing.io;
     const resume_file = "test_resume.txt";
-    defer std.fs.cwd().deleteFile(resume_file) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, resume_file) catch {};
 
     // Create and save
     {
@@ -604,12 +619,13 @@ test "save and load resume info" {
         info.bytes_downloaded = 12345;
         info.total_bytes = 67890;
 
-        try info.save(resume_file);
+        try info.save(io, resume_file);
     }
 
     // Load and verify
     {
         var info = try ResumeInfo.load(
+            io,
             testing.allocator,
             resume_file,
             "http://example.com/file.zip",

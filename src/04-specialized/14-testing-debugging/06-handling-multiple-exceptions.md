@@ -205,10 +205,7 @@ for (items) |item| {
 
 **Error transformation pipeline**:
 ```zig
-const result = step1()
-    catch |err| transformError(err, .step1)
-    catch step2()
-    catch |err| transformError(err, .step2);
+const result = step1() catch |err| transformError(err, .step1) catch step2() catch |err| transformError(err, .step2);
 ```
 
 **Conditional retries**:

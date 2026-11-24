@@ -82,6 +82,7 @@ const frame = builder.build();
 // Parse incoming frames
 const header = try FrameParser.parse(frame);
 // Handle based on opcode...
+
 ```
 
 Key differences:
@@ -105,10 +106,10 @@ pub const HandshakeRequest = struct {
     protocol: ?[]const u8 = null,
 
     pub fn build(self: HandshakeRequest, allocator: std.mem.Allocator) ![]u8 {
-        var result = std.ArrayList(u8){};
-        errdefer result.deinit(allocator);
+        var result = std.Io.Writer.Allocating.init(allocator);
+        errdefer result.deinit();
 
-        const writer = result.writer(allocator);
+        const writer = (&result.writer);
 
         try writer.print("GET {s} HTTP/1.1\r\n", .{self.path});
         try writer.print("Host: {s}\r\n", .{self.host});
@@ -123,7 +124,7 @@ pub const HandshakeRequest = struct {
 
         try writer.writeAll("\r\n");
 
-        return result.toOwnedSlice(allocator);
+        return result.toOwnedSlice();
     }
 };
 ```
@@ -156,6 +157,36 @@ pub const HandshakeResponse = struct {
     pub fn isValid(self: HandshakeResponse) bool {
         return self.status_code == 101 and self.accept_key != null;
     }
+
+    pub fn parse(allocator: std.mem.Allocator, response: []const u8) !HandshakeResponse {
+        _ = allocator;
+
+        var result = HandshakeResponse{
+            .status_code = 0,
+        };
+
+        var lines = std.mem.splitScalar(u8, response, '\n');
+
+        // Parse status line
+        if (lines.next()) |status_line| {
+            if (std.mem.indexOf(u8, status_line, "101")) |_| {
+                result.status_code = 101;
+            }
+        }
+
+        // Parse headers
+        while (lines.next()) |line| {
+            if (std.mem.trim(u8, line, &std.ascii.whitespace).len == 0) break;
+
+            if (std.mem.indexOf(u8, line, "Sec-WebSocket-Accept:")) |_| {
+                const colon_idx = std.mem.indexOf(u8, line, ":") orelse continue;
+                const value = std.mem.trim(u8, line[colon_idx + 1 ..], &std.ascii.whitespace);
+                result.accept_key = value;
+            }
+        }
+
+        return result;
+    }
 };
 ```
 
@@ -182,7 +213,7 @@ pub const FrameBuilder = struct {
     pub fn init(allocator: std.mem.Allocator) FrameBuilder {
         return .{
             .allocator = allocator,
-            .buffer = std.ArrayList(u8){},
+            .buffer = std.ArrayList(u8).empty,
         };
     }
 
@@ -207,7 +238,7 @@ pub const FrameBuilder = struct {
     }
 
     pub fn close(self: *FrameBuilder, code: u16, reason: []const u8) !void {
-        var close_data = std.ArrayList(u8){};
+        var close_data = std.ArrayList(u8).empty;
         defer close_data.deinit(self.allocator);
 
         // Close frame payload: 2-byte status code + reason (big-endian)
@@ -217,6 +248,44 @@ pub const FrameBuilder = struct {
         try close_data.appendSlice(self.allocator, reason);
 
         try self.writeFrame(.close, true, close_data.items);
+    }
+
+    fn writeFrame(
+        self: *FrameBuilder,
+        opcode: FrameHeader.Opcode,
+        fin: bool,
+        payload: []const u8,
+    ) !void {
+        // First byte: FIN + RSV + Opcode
+        var byte1: u8 = @backingInt(opcode);
+        if (fin) byte1 |= 0x80;
+
+        try self.buffer.append(self.allocator, byte1);
+
+        // Second byte: MASK + Payload length
+        const payload_len = payload.len;
+        var byte2: u8 = 0; // No masking for server-to-client
+
+        if (payload_len < 126) {
+            byte2 |= @as(u8, @intCast(payload_len));
+            try self.buffer.append(self.allocator, byte2);
+        } else if (payload_len <= 0xFFFF) {
+            byte2 |= 126;
+            try self.buffer.append(self.allocator, byte2);
+            var len_bytes: [2]u8 = undefined;
+            std.mem.writeInt(u16, &len_bytes, @intCast(payload_len), .big);
+            try self.buffer.appendSlice(self.allocator, &len_bytes);
+        } else {
+            byte2 |= 127;
+            try self.buffer.append(self.allocator, byte2);
+            // Write 64-bit length in network byte order (big-endian)
+            var len_bytes: [8]u8 = undefined;
+            std.mem.writeInt(u64, &len_bytes, @intCast(payload_len), .big);
+            try self.buffer.appendSlice(self.allocator, &len_bytes);
+        }
+
+        // Payload data
+        try self.buffer.appendSlice(self.allocator, payload);
     }
 
     pub fn build(self: FrameBuilder) []const u8 {
@@ -267,7 +336,7 @@ pub const FrameParser = struct {
         const rsv1 = (byte1 & 0x40) != 0;
         const rsv2 = (byte1 & 0x20) != 0;
         const rsv3 = (byte1 & 0x10) != 0;
-        const opcode: FrameHeader.Opcode = @enumFromInt(byte1 & 0x0F);
+        const opcode: FrameHeader.Opcode = @fromBackingInt(@intCast(byte1 & 0x0F));
 
         const masked = (byte2 & 0x80) != 0;
         var payload_length: u64 = byte2 & 0x7F;
@@ -276,14 +345,13 @@ pub const FrameParser = struct {
 
         if (payload_length == 126) {
             if (data.len < 4) return error.IncompleteFrame;
-            payload_length = (@as(u64, data[2]) << 8) | @as(u64, data[3]);
+            // Read 16-bit length in network byte order (big-endian)
+            payload_length = std.mem.readInt(u16, data[2..4][0..2], .big);
             offset = 4;
         } else if (payload_length == 127) {
             if (data.len < 10) return error.IncompleteFrame;
-            payload_length = 0;
-            for (2..10) |i| {
-                payload_length = (payload_length << 8) | @as(u64, data[i]);
-            }
+            // Read 64-bit length in network byte order (big-endian)
+            payload_length = std.mem.readInt(u64, data[2..10][0..8], .big);
             offset = 10;
         }
 
@@ -350,6 +418,10 @@ pub const WebSocketConnection = struct {
         };
     }
 
+    pub fn deinit(self: *WebSocketConnection) void {
+        _ = self;
+    }
+
     pub fn open(self: *WebSocketConnection) void {
         self.state = .open;
     }
@@ -383,6 +455,7 @@ try testing.expect(conn.canSend());
 conn.close();
 try testing.expect(!conn.isOpen());
 try testing.expect(conn.canSend()); // Can still send close frame
+
 ```
 
 ### Close Codes
@@ -418,7 +491,7 @@ pub const CloseCode = enum(u16) {
 Using close codes:
 
 ```zig
-try builder.close(@intFromEnum(CloseCode.normal), "Goodbye");
+try builder.close(@backingInt(CloseCode.normal), "Goodbye");
 
 // In production, parse close frame to get code and reason
 if (header.opcode == .close) {
@@ -445,7 +518,7 @@ pub const MessageFragmenter = struct {
         allocator: std.mem.Allocator,
         data: []const u8,
     ) !std.ArrayList([]const u8) {
-        var fragments = std.ArrayList([]const u8){};
+        var fragments = std.ArrayList([]const u8).empty;
         errdefer {
             for (fragments.items) |frag| {
                 allocator.free(frag);
@@ -534,6 +607,7 @@ if (!handler.isAlive(6000, 4000)) {
 // When pong received
 handler.receivePong(2000);
 // Connection is alive
+
 ```
 
 ## Production WebSocket Implementation
@@ -598,7 +672,7 @@ var handler = PingPongHandler{};
 var last_ping: i64 = 0;
 
 while (conn.isOpen()) {
-    const now = std.time.milliTimestamp();
+    const now = std.Io.Clock.real.now(io).toMilliseconds();
 
     // Send periodic pings
     if (now - last_ping >= PING_INTERVAL) {
@@ -609,7 +683,7 @@ while (conn.isOpen()) {
 
     // Check if connection is alive
     if (!handler.isAlive(now, PONG_TIMEOUT)) {
-        try builder.close(@intFromEnum(CloseCode.going_away), "Timeout");
+        try builder.close(io, @backingInt(CloseCode.going_away), "Timeout");
         break;
     }
 
@@ -623,11 +697,12 @@ while (conn.isOpen()) {
 var builder = FrameBuilder.init(allocator);
 defer builder.deinit();
 
-try builder.close(@intFromEnum(CloseCode.normal), "Server shutting down");
+try builder.close(@backingInt(CloseCode.normal), "Server shutting down");
 // Send close frame
 
 // Wait for close frame response (with timeout)
 // Then close TCP connection
+
 ```
 
 ## Troubleshooting
