@@ -13,7 +13,10 @@
   function setTheme(value) {
     html.dataset.zigMarkdownTheme = value;
     const select = document.querySelector("#theme-select");
-    if (select) select.value = value;
+    if (select) {
+      select.value = value;
+      select.title = select.selectedOptions[0].title;
+    }
   }
   setTheme(theme);
   document.querySelector("#theme-select")?.addEventListener("change", event => {
@@ -22,7 +25,7 @@
   });
   const mobile = matchMedia("(max-width: 680px)");
   const shell = document.querySelector("#zig-md-shell");
-  const toolbar = document.querySelector(".menu-bar");
+  const toolbar = document.querySelector(".menu-bar, .print-controls");
   if (toolbar) {
     const syncToolbarHeight = () => html.style.setProperty("--book-toolbar-height", toolbar.getBoundingClientRect().height + "px");
     syncToolbarHeight();

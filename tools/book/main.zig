@@ -257,7 +257,7 @@ fn copySourceAssets(a: Allocator, io: std.Io, source: std.Io.Dir, output: std.Io
 fn writeHeader(w: *Writer, config: Config, title: []const u8, prefix: []const u8, print: bool) !void {
     try w.writeAll("<!doctype html>\n<html lang=\"");
     try core.escape(w, config.language);
-    try w.print("\" data-zig-markdown-theme=\"{s}\" data-default-theme=\"{s}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>", .{ config.theme, config.theme });
+    try w.print("\" data-zig-markdown-theme=\"{s}\" data-default-theme=\"{s}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1,interactive-widget=resizes-content\"><title>", .{ config.theme, config.theme });
     try core.escape(w, title);
     try w.writeAll(" - ");
     try core.escape(w, config.title);
@@ -270,7 +270,12 @@ fn writeHeader(w: *Writer, config: Config, title: []const u8, prefix: []const u8
     try w.print("<link rel=\"icon\" href=\"{s}assets/zero_bbq_logo_500px.png\"><script src=\"{s}theme/book.js\" defer></script></head>", .{ prefix, prefix });
     try w.print("<body data-root=\"{s}\" data-copy=\"{}\" data-line-numbers=\"{}\"", .{ prefix, config.copy, config.line_numbers });
     if (print) {
-        try w.writeAll(" class=\"zig-md-page print-view\"><div id=\"zig-md-shell\" class=\"is-centered\"><div class=\"print-controls\"><a href=\"index.html\">← Back to book</a><button id=\"print-button\" type=\"button\">Print / Save PDF</button></div><div id=\"zig-md-main\"><div id=\"zig-md-document\" class=\"content\"><main id=\"content\">");
+        try w.writeAll(" class=\"zig-md-page print-view\"><div id=\"zig-md-shell\" class=\"is-centered\"><div class=\"print-controls\"><a href=\"index.html\" aria-label=\"Back to book\" title=\"Back to book\">");
+        try writeToolbarIcon(w, "<path d=\"m10 5-7 7 7 7M3 12h18\"/>");
+        try w.writeAll("<span>← Back to book</span></a><button id=\"print-button\" type=\"button\" aria-label=\"Print / Save PDF\" title=\"Print / Save PDF\">");
+        try writeToolbarIcon(w, print_icon);
+        try w.writeAll("<span>Print / Save PDF</span></button>");
+        try w.writeAll("</div><div id=\"zig-md-main\"><div id=\"zig-md-document\" class=\"content\"><main id=\"content\">");
     } else try w.writeAll(" class=\"zig-md-page\"><a class=\"skip-link\" href=\"#content\">Skip to content</a><div id=\"zig-md-shell\" class=\"is-centered has-toc\">");
 }
 
@@ -341,12 +346,19 @@ fn writeSidebar(w: *Writer, config: Config, entries: []const core.Entry, current
     try w.writeAll("</nav></aside><button id=\"sidebar-backdrop\" aria-label=\"Close table of contents\" hidden></button><div id=\"zig-md-main\" class=\"page-wrapper\">");
 }
 
+const print_icon = "<path d=\"M6 9V3h12v6M6 17H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2\"/><path d=\"M6 14h12v7H6zM18 12h.01\"/>";
+
 fn writeToolbar(w: *Writer, config: Config, prefix: []const u8) !void {
-    try w.writeAll("<header class=\"menu-bar\"><button id=\"sidebar-toggle\" aria-label=\"Toggle table of contents\" aria-controls=\"zig-md-toc\" aria-expanded=\"true\"><svg viewBox=\"0 0 24 24\" width=\"18\" height=\"18\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg></button><label class=\"theme-label\"><span>Theme</span> <select id=\"theme-select\" aria-label=\"Theme\">");
-    inline for (.{ .{ "auto", "System" }, .{ "light", "Light" }, .{ "dark", "Dark" } }) |theme| {
-        try w.print("<option value=\"{s}\"{s}>{s}</option>", .{ theme[0], if (std.mem.eql(u8, theme[0], config.theme)) " selected" else "", theme[1] });
+    try w.writeAll("<header class=\"menu-bar\"><button id=\"sidebar-toggle\" aria-label=\"Toggle table of contents\" title=\"Toggle table of contents\" aria-controls=\"zig-md-toc\" aria-expanded=\"true\"><svg viewBox=\"0 0 24 24\" width=\"18\" height=\"18\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg></button>");
+    try w.writeAll("<select id=\"theme-select\" aria-label=\"Theme\" title=\"Choose theme\">");
+    inline for (.{
+        .{ "auto", "System theme", "◐" },
+        .{ "light", "Light theme", "☀︎" },
+        .{ "dark", "Dark theme", "☾" },
+    }) |theme| {
+        try w.print("<option value=\"{s}\" aria-label=\"{s}\" title=\"{s}\"{s}>{s}</option>", .{ theme[0], theme[1], theme[1], if (std.mem.eql(u8, theme[0], config.theme)) " selected" else "", theme[2] });
     }
-    try w.writeAll("</select></label>");
+    try w.writeAll("</select>");
     if (config.search) try w.writeAll("<form id=\"search-form\" role=\"search\" hidden><label class=\"sr-only\" for=\"search-input\">Search the book</label><input id=\"search-input\" type=\"search\" placeholder=\"Search the book…\" autocomplete=\"off\"></form>");
     try w.writeAll("<div class=\"toolbar-actions\">");
     if (config.search) {
@@ -356,7 +368,7 @@ fn writeToolbar(w: *Writer, config: Config, prefix: []const u8) !void {
     }
     if (config.print) {
         try w.print("<a class=\"toolbar-icon\" href=\"{s}print.html\" aria-label=\"Print the book\" title=\"Print the book\">", .{prefix});
-        try writeToolbarIcon(w, "<path d=\"M6 9V3h12v6M6 17H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2\"/><path d=\"M6 14h12v7H6zM18 12h.01\"/>");
+        try writeToolbarIcon(w, print_icon);
         try w.writeAll("</a>");
     }
     if (config.repository.len > 0) {

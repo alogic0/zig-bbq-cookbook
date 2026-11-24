@@ -110,8 +110,8 @@ fn browser(runner: Runner, jqz: []const u8, origin: []const u8) !void {
     const home = try std.fmt.allocPrint(runner.arena, "{s}/", .{origin});
     const opened = try runner.save("open.json", try runner.execute(&.{ cdp, "--session", session, "open", home }, 0));
     const desktop = try runner.path("desktop.json");
-    _ = try runner.execute(&.{ cdp, "--session", session, "sequence", "--file", "tools/browser/desktop.json", "--timeout", "30000", "--out", desktop }, 0);
-    _ = try runner.execute(&.{ cdp, "--session", session, "screenshot", try runner.path("desktop.png") }, 0);
+    _ = try runner.execute(&.{ cdp, "--session", session, "sequence", "--file", "tools/browser/desktop.json", "--emulate-viewport", "1280x720", "--timeout", "30000", "--out", desktop }, 0);
+    _ = try runner.execute(&.{ cdp, "--session", session, "screenshot", try runner.path("desktop.png"), "--emulate-viewport", "1280x720" }, 0);
     const dark = try runner.path("dark.json");
     _ = try runner.execute(&.{ cdp, "--session", session, "sequence", "--file", "tools/browser/dark.json", "--out", dark }, 0);
     _ = try runner.execute(&.{ cdp, "--session", session, "screenshot", try runner.path("dark.png") }, 0);
