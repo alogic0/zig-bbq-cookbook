@@ -30,8 +30,7 @@ pub const Config = struct {
     language: []const u8 = "en",
     src: []const u8 = "src",
     output: []const u8 = "book",
-    theme: []const u8 = "rust",
-    dark_theme: []const u8 = "navy",
+    theme: []const u8 = "auto",
     repository: []const u8 = "",
     edit_url: []const u8 = "",
     search: bool = true,
@@ -59,11 +58,10 @@ pub const Config = struct {
             const full = try std.fmt.allocPrint(a, "{s}.{s}", .{ section, key });
             defer a.free(full);
             const strings = .{
-                .{ "book.title", "title" },                            .{ "book.description", "description" },
-                .{ "book.language", "language" },                      .{ "book.src", "src" },
-                .{ "build.build-dir", "output" },                      .{ "output.html.default-theme", "theme" },
-                .{ "output.html.preferred-dark-theme", "dark_theme" }, .{ "output.html.git-repository-url", "repository" },
-                .{ "output.html.edit-url-template", "edit_url" },
+                .{ "book.title", "title" },                          .{ "book.description", "description" },
+                .{ "book.language", "language" },                    .{ "book.src", "src" },
+                .{ "build.build-dir", "output" },                    .{ "output.html.default-theme", "theme" },
+                .{ "output.html.git-repository-url", "repository" }, .{ "output.html.edit-url-template", "edit_url" },
             };
             inline for (strings) |entry| {
                 if (std.mem.eql(u8, full, entry[0])) {
@@ -105,13 +103,11 @@ pub const Config = struct {
         for ([_][]const u8{ result.src, "code", "theme", "assets", "tools", ".github", ".git", ".zig-cache" }) |protected| {
             if (overlap(result.output, protected)) return error.UnsafeOutputDirectory;
         }
-        for ([_][]const u8{ result.theme, result.dark_theme }) |theme| {
-            var valid = false;
-            for ([_][]const u8{ "rust", "navy", "light", "coal", "ayu" }) |known| {
-                valid = valid or std.mem.eql(u8, theme, known);
-            }
-            if (!valid) return error.InvalidTheme;
+        var valid_theme = false;
+        for ([_][]const u8{ "auto", "light", "dark" }) |known| {
+            valid_theme = valid_theme or std.mem.eql(u8, result.theme, known);
         }
+        if (!valid_theme) return error.InvalidTheme;
         return result;
     }
 };

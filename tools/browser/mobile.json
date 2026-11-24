@@ -1,9 +1,9 @@
 {
   "version": 1,
   "steps": [
-    {"command": "wait", "args": ["innerWidth === 390 && getComputedStyle(document.querySelector('#sidebar')).display === 'none'"]},
+    {"command": "wait", "args": ["innerWidth === 390 && getComputedStyle(document.querySelector('#zig-md-toc')).display === 'none'"]},
     {"command": "click", "args": ["#sidebar-toggle"]},
-    {"command": "wait", "args": ["document.body.classList.contains('sidebar-open')"]},
+    {"command": "wait", "args": ["document.body.classList.contains('sidebar-open') && getComputedStyle(document.querySelector('#zig-md-toc')).display === 'block'"]},
     {"command": "click", "args": [".chapter > details:first-of-type > summary"]},
     {"command": "click", "args": [".chapter a[href$='00-bootcamp/03-hello-world.html']"]},
     {"command": "wait", "args": ["location.pathname.endsWith('/03-hello-world.html') && !document.body.classList.contains('sidebar-open')"]},

@@ -21,14 +21,13 @@ The build reads these existing `book.toml` fields:
 
 - Book title, description, language and source directory.
 - Build output directory.
-- Default and preferred dark themes, repository and edit URLs.
+- Default theme (auto, light or dark), repository and edit URLs.
 - Search enablement, result limit and teaser length.
 - Print enablement, code copying and line numbers.
 
-Strings use TOML basic strings compatible with JSON escapes. Other mdBook
-options remain available to an optional legacy mdBook build and are ignored by
-this generator. The new search uses case-insensitive terms combined with AND,
-with title matches ranked first. It indexes whole pages.
+Strings use TOML basic strings compatible with JSON escapes. Unused mdBook
+options are ignored by this generator. Search uses case-insensitive terms
+combined with AND, with title matches ranked first. It indexes whole pages.
 
 SUMMARY links determine sidebar and previous/next order; headings make
 collapsible groups. Unlisted Markdown pages are generated and indexed too.
@@ -82,8 +81,11 @@ To update a dependency, review its native API, update its commit and package
 hash in the manifest, and run the builder and browser checks. For a renderer
 snapshot update, also refresh the files and checksums in `vendor/viewer/`.
 
-The CSS and fonts under `theme/mdbook/` come unchanged from mdBook v0.4.36,
-the version formerly installed by this repository's Pages workflow. They
-retain mdBook's MPL-2.0 license and the bundled font licenses.
-`theme/book.css` adds layout and styles for the native syntax token classes;
-`theme/book.js` supplies browser controls.
+The styles under `theme/viewer/` come from the same zig-markdown-viewer
+revision as the renderer. Its content stylesheet and math font are unchanged;
+the math stylesheet uses a relative font URL for static hosting. See that
+directory's README, checksum ledger, MIT license and font license.
+The HTML uses the viewer's document and sidebar selectors. `theme/book.css`
+adapts book controls, chapter navigation, line numbers and printing;
+`theme/book.js` supplies browser controls and persistent light/dark/system
+theme selection.

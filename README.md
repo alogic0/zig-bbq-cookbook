@@ -92,9 +92,11 @@ zig test code/02-core/01-data-structures/recipe_1_1.zig
 
 The native generator uses the rendering core from
 [zig-markdown-viewer](https://github.com/alogic0/zig-markdown-viewer), with its
-Markdown parser and syntax highlighters. It preserves the book's mdBook
-Rust/Navy colors and bundled fonts. Rust, Cargo and mdBook are no longer
-required to build the documentation.
+Markdown parser and syntax highlighters. This branch also uses the viewer's
+stylesheet: system typography, light/dark palettes, rounded code blocks and
+syntax colors. The default theme follows the system preference; readers can
+choose Light or Dark. Rust, Cargo and mdBook are no longer required to build
+the documentation.
 
 Inputs remain `src/SUMMARY.md`, Markdown under `src/`, anchored code
 under `code/`, `book.toml`, `theme/` and `assets/`.
@@ -121,8 +123,9 @@ With the relevant projects built under `~/prog`:
 ./build.sh check-browser
 ~~~
 
-Browser checks cover desktop and mobile navigation, search, theme persistence,
-code copying, and print anchors. Reports and screenshots are saved beneath
+Browser checks cover desktop and mobile navigation, search, light/dark/system
+themes, theme persistence, code copying, and print anchors. Reports and
+light/dark/mobile screenshots are saved beneath
 `.zig-cache/`. `BOOK_TOOLS_ROOT` can replace `~/prog`; individual
 overrides are `ZIGREP_EXE`, `JQZ_EXE`, `ZIG_FILE_AUDIT_EXE` and
 `ZIG_CDP_EXE`. These tools are optional development checks.
@@ -151,7 +154,7 @@ zig-bbq-cookbook/
 │   ├── 03-advanced/            # Advanced topics code
 │   ├── 04-specialized/         # Specialized topics code
 │   └── 05-zig-paradigms/       # Zig paradigms code
-├── theme/                       # Preserved theme, fonts and browser controls
+├── theme/                       # Viewer styles, math font and book controls
 ├── assets/                      # Images and static assets
 └── book/                        # Built documentation (generated)
 ```
@@ -250,9 +253,8 @@ MIT License - see [LICENSE](LICENSE) for details.
 ## Acknowledgments
 
 Built with:
-- [zig-markdown-viewer](https://github.com/alogic0/zig-markdown-viewer) - Native rendering and highlighting
+- [zig-markdown-viewer](https://github.com/alogic0/zig-markdown-viewer) - Native rendering, highlighting and styles
 - [zig-html-tokenizer](https://github.com/alogic0/zig-html-tokenizer) - HTML attributes and search text
-- [mdBook](https://github.com/rust-lang/mdBook/tree/v0.4.36/src/theme) - Original colors, content styles and fonts
 - [Zig](https://ziglang.org/) - The Zig programming language
 
 Inspired by:

@@ -112,11 +112,15 @@ fn browser(runner: Runner, jqz: []const u8, origin: []const u8) !void {
     const desktop = try runner.path("desktop.json");
     _ = try runner.execute(&.{ cdp, "--session", session, "sequence", "--file", "tools/browser/desktop.json", "--timeout", "30000", "--out", desktop }, 0);
     _ = try runner.execute(&.{ cdp, "--session", session, "screenshot", try runner.path("desktop.png") }, 0);
+    const dark = try runner.path("dark.json");
+    _ = try runner.execute(&.{ cdp, "--session", session, "sequence", "--file", "tools/browser/dark.json", "--out", dark }, 0);
+    _ = try runner.execute(&.{ cdp, "--session", session, "screenshot", try runner.path("dark.png") }, 0);
+    _ = try runner.execute(&.{ cdp, "--session", session, "select", "#theme-select", "light" }, 0);
     _ = try runner.execute(&.{ cdp, "--session", session, "open", home }, 0);
     const mobile = try runner.path("mobile.json");
     _ = try runner.execute(&.{ cdp, "--session", session, "sequence", "--file", "tools/browser/mobile.json", "--emulate-viewport", "390x844", "--timeout", "30000", "--out", mobile }, 0);
     _ = try runner.execute(&.{ cdp, "--session", session, "screenshot", try runner.path("mobile.png"), "--emulate-viewport", "390x844" }, 0);
     const printed = try runner.path("print.json");
     _ = try runner.execute(&.{ cdp, "--session", session, "sequence", "--file", "tools/browser/print.json", "--timeout", "30000", "--out", printed }, 0);
-    _ = try runner.save("verified.json", try runner.execute(&.{ jqz, "-se", "all(., .ok)", opened, desktop, mobile, printed }, 0));
+    _ = try runner.save("verified.json", try runner.execute(&.{ jqz, "-se", "all(., .ok)", opened, desktop, dark, mobile, printed }, 0));
 }

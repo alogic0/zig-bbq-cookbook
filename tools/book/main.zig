@@ -91,7 +91,7 @@ pub fn buildBook(gpa: Allocator, io: std.Io, root: std.Io.Dir) !void {
     defer root.deleteTree(init.io, stage) catch {};
     const output = try root.openDir(init.io, stage, .{});
     defer output.close(init.io);
-    try copyTree(a, init.io, root, "theme/mdbook", output, "theme/mdbook");
+    try copyTree(a, init.io, root, "theme/viewer", output, "theme/viewer");
     try copyTree(a, init.io, root, "assets", output, "assets");
     try copyTree(a, init.io, root, "code", output, "code");
     try copySourceAssets(a, init.io, source_dir, output);
@@ -123,7 +123,7 @@ pub fn buildBook(gpa: Allocator, io: std.Io, root: std.Io.Dir) !void {
         try writeHeader(&html.writer, config, page.title, prefix, false);
         try writeSidebar(&html.writer, config, summary, page.path, prefix, pa);
         try writeToolbar(&html.writer, config, prefix);
-        try html.writer.writeAll("<div class=\"content\"><main id=\"content\" tabindex=\"-1\">");
+        try html.writer.writeAll("<div id=\"zig-md-document\" class=\"content\"><main id=\"content\" tabindex=\"-1\">");
         if (!std.mem.startsWith(u8, core.trim(expanded), "# ")) {
             try html.writer.writeAll("<h1>");
             try core.escape(&html.writer, page.title);
@@ -142,7 +142,7 @@ pub fn buildBook(gpa: Allocator, io: std.Io, root: std.Io.Dir) !void {
             try core.escape(&html.writer, edit);
             try html.writer.writeAll("\">Edit this page</a>");
         }
-        try html.writer.writeAll("</footer></div></div></body></html>\n");
+        try html.writer.writeAll("</footer></div></div></div></body></html>\n");
         try writeFile(init.io, output, page.url, html.written());
         if (config.search) try search.append(a, .{
             .title = page.title,
@@ -177,7 +177,7 @@ pub fn buildBook(gpa: Allocator, io: std.Io, root: std.Io.Dir) !void {
         try writeFile(init.io, output, "search-index.js", try std.fmt.allocPrint(a, "window.BOOK_SEARCH = {s};\n", .{json}));
     }
     if (config.print) {
-        try print.writer.writeAll("</main></div></body></html>\n");
+        try print.writer.writeAll("</main></div></div></div></body></html>\n");
         try writeFile(init.io, output, "print.html", print.written());
     }
     try writeFile(init.io, output, ".nojekyll", "");
@@ -245,28 +245,28 @@ fn copySourceAssets(a: Allocator, io: std.Io, source: std.Io.Dir, output: std.Io
 fn writeHeader(w: *Writer, config: Config, title: []const u8, prefix: []const u8, print: bool) !void {
     try w.writeAll("<!doctype html>\n<html lang=\"");
     try core.escape(w, config.language);
-    try w.print("\" class=\"{s}\" data-default-theme=\"{s}\" data-dark-theme=\"{s}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>", .{ config.theme, config.theme, config.dark_theme });
+    try w.print("\" data-zig-markdown-theme=\"{s}\" data-default-theme=\"{s}\"><head><meta charset=\"utf-8\"><meta name=\"viewport\" content=\"width=device-width,initial-scale=1\"><title>", .{ config.theme, config.theme });
     try core.escape(w, title);
     try w.writeAll(" - ");
     try core.escape(w, config.title);
     try w.writeAll("</title><meta name=\"description\" content=\"");
     try core.escape(w, config.description);
     try w.writeAll("\">");
-    inline for (.{ "theme/mdbook/fonts/fonts.css", "theme/mdbook/css/general.css", "theme/book.css" }) |css| {
+    inline for (.{ "theme/viewer/content.css", "theme/viewer/math.css", "theme/book.css" }) |css| {
         try w.print("<link rel=\"stylesheet\" href=\"{s}{s}\">", .{ prefix, css });
     }
     try w.print("<link rel=\"icon\" href=\"{s}assets/zero_bbq_logo_500px.png\"><script src=\"{s}theme/book.js\" defer></script></head>", .{ prefix, prefix });
     try w.print("<body data-root=\"{s}\" data-copy=\"{}\" data-line-numbers=\"{}\"", .{ prefix, config.copy, config.line_numbers });
     if (print) {
-        try w.writeAll(" class=\"print-view\"><div class=\"print-controls\"><a href=\"index.html\">← Back to book</a><button id=\"print-button\" type=\"button\">Print / Save PDF</button></div><div class=\"content\"><main id=\"content\">");
-    } else try w.writeAll("><a class=\"skip-link\" href=\"#content\">Skip to content</a>");
+        try w.writeAll(" class=\"zig-md-page print-view\"><div id=\"zig-md-shell\" class=\"is-centered\"><div class=\"print-controls\"><a href=\"index.html\">← Back to book</a><button id=\"print-button\" type=\"button\">Print / Save PDF</button></div><div id=\"zig-md-main\"><div id=\"zig-md-document\" class=\"content\"><main id=\"content\">");
+    } else try w.writeAll(" class=\"zig-md-page\"><a class=\"skip-link\" href=\"#content\">Skip to content</a><div id=\"zig-md-shell\" class=\"is-centered has-toc\">");
 }
 
 fn writeSidebar(w: *Writer, config: Config, entries: []const core.Entry, current: []const u8, prefix: []const u8, a: Allocator) !void {
-    try w.writeAll("<nav id=\"sidebar\" class=\"sidebar\" aria-label=\"Table of contents\"><a class=\"book-title\" href=\"");
+    try w.writeAll("<aside id=\"zig-md-toc\" class=\"sidebar\" aria-label=\"Table of contents\"><a class=\"book-title\" href=\"");
     try w.print("{s}index.html\">", .{prefix});
     try core.escape(w, config.title);
-    try w.writeAll("</a><div class=\"chapter\">");
+    try w.writeAll("</a><p class=\"zig-md-toc-heading\">Contents</p><nav class=\"chapter\" aria-label=\"Chapters\">");
     var levels: std.ArrayList(usize) = .empty;
     defer levels.deinit(a);
     for (entries) |entry| {
@@ -275,7 +275,7 @@ fn writeSidebar(w: *Writer, config: Config, entries: []const core.Entry, current
             try w.print("<a href=\"{s}", .{prefix});
             try core.escape(w, url);
             try w.writeAll("\"");
-            if (std.mem.eql(u8, current, path)) try w.writeAll(" class=\"active\" aria-current=\"page\"");
+            if (std.mem.eql(u8, current, path)) try w.writeAll(" class=\"active is-active\" aria-current=\"page\"");
             try w.writeAll(">");
             try core.escape(w, entry.title);
             try w.writeAll("</a>\n");
@@ -291,13 +291,13 @@ fn writeSidebar(w: *Writer, config: Config, entries: []const core.Entry, current
         }
     }
     for (levels.items) |_| try w.writeAll("</div></details>");
-    try w.writeAll("</div></nav><button id=\"sidebar-backdrop\" aria-label=\"Close table of contents\" hidden></button><div class=\"page-wrapper\">");
+    try w.writeAll("</nav></aside><button id=\"sidebar-backdrop\" aria-label=\"Close table of contents\" hidden></button><div id=\"zig-md-main\" class=\"page-wrapper\">");
 }
 
 fn writeToolbar(w: *Writer, config: Config, prefix: []const u8) !void {
-    try w.writeAll("<header class=\"menu-bar\"><button id=\"sidebar-toggle\" aria-label=\"Toggle table of contents\" aria-controls=\"sidebar\" aria-expanded=\"true\">☰</button><label class=\"theme-label\">Theme <select id=\"theme-select\" aria-label=\"Theme\">");
-    inline for (.{ "rust", "navy", "light", "coal", "ayu" }) |theme| {
-        try w.print("<option value=\"{s}\"{s}>{s}</option>", .{ theme, if (std.mem.eql(u8, theme, config.theme)) " selected" else "", theme });
+    try w.writeAll("<header class=\"menu-bar\"><button id=\"sidebar-toggle\" aria-label=\"Toggle table of contents\" aria-controls=\"zig-md-toc\" aria-expanded=\"true\"><svg viewBox=\"0 0 24 24\" width=\"18\" height=\"18\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg></button><label class=\"theme-label\">Theme <select id=\"theme-select\" aria-label=\"Theme\">");
+    inline for (.{ .{ "auto", "System" }, .{ "light", "Light" }, .{ "dark", "Dark" } }) |theme| {
+        try w.print("<option value=\"{s}\"{s}>{s}</option>", .{ theme[0], if (std.mem.eql(u8, theme[0], config.theme)) " selected" else "", theme[1] });
     }
     try w.writeAll("</select></label>");
     if (config.search) try w.writeAll("<form id=\"search-form\" role=\"search\"><label class=\"sr-only\" for=\"search-input\">Search the book</label><input id=\"search-input\" type=\"search\" placeholder=\"Search the book…\" autocomplete=\"off\"><button type=\"submit\">Search</button></form>");

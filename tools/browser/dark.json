@@ -1,0 +1,9 @@
+{
+  "version": 1,
+  "steps": [
+    {"command": "select", "args": ["#theme-select", "dark"]},
+    {"command": "wait", "args": ["getComputedStyle(document.body).backgroundColor === 'rgb(18, 18, 18)' && getComputedStyle(document.querySelector('pre')).backgroundColor === 'rgb(34, 34, 34)' && getComputedStyle(document.querySelector('.syntax-keyword')).color === 'rgb(238, 238, 238)'"]},
+    {"command": "wait", "args": ["getComputedStyle(document.querySelector('.chapter .is-active')).backgroundColor === 'rgb(19, 35, 58)' && document.documentElement.scrollWidth <= innerWidth"]},
+    {"command": "eval", "args": ["window.scrollTo(0, window.scrollY + document.querySelector('pre').getBoundingClientRect().top - 120); true"]}
+  ]
+}

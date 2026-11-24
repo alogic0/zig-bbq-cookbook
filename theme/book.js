@@ -7,25 +7,25 @@
     get(key) { try { return localStorage.getItem(key); } catch { return null; } },
     set(key, value) { try { localStorage.setItem(key, value); } catch {} }
   };
-  const themes = ["rust", "navy", "light", "coal", "ayu"];
-  const saved = storage.get("zig-bbq-theme");
-  const theme = themes.includes(saved) ? saved :
-    (matchMedia("(prefers-color-scheme: dark)").matches ? html.dataset.darkTheme : html.dataset.defaultTheme);
+  const themes = ["auto", "light", "dark"];
+  const saved = storage.get("zig-bbq-viewer-theme");
+  const theme = themes.includes(saved) ? saved : html.dataset.defaultTheme;
   function setTheme(value) {
-    for (const item of themes) html.classList.toggle(item, item === value);
+    html.dataset.zigMarkdownTheme = value;
     const select = document.querySelector("#theme-select");
     if (select) select.value = value;
   }
   setTheme(theme);
   document.querySelector("#theme-select")?.addEventListener("change", event => {
     setTheme(event.target.value);
-    storage.set("zig-bbq-theme", event.target.value);
+    storage.set("zig-bbq-viewer-theme", event.target.value);
   });
-  const mobile = matchMedia("(max-width: 800px)");
+  const mobile = matchMedia("(max-width: 680px)");
+  const shell = document.querySelector("#zig-md-shell");
   const toggle = document.querySelector("#sidebar-toggle");
   function sidebar(open) {
     body.classList.toggle("sidebar-open", mobile.matches && open);
-    body.classList.toggle("sidebar-closed", !mobile.matches && !open);
+    if (!body.classList.contains("print-view")) shell?.classList.toggle("has-toc", open);
     toggle?.setAttribute("aria-expanded", String(open));
   }
   sidebar(!mobile.matches);
@@ -43,9 +43,19 @@
     const code = pre.querySelector("code");
     const text = code.textContent;
     const block = document.createElement("div");
-    block.className = "code-block";
+    block.className = "code-block zig-md-code-block";
     pre.before(block);
     block.append(pre);
+    const language = pre.dataset.language ||
+      [...code.classList].find(name => name.startsWith("language-"))?.slice(9);
+    if (language) {
+      pre.dataset.language = language;
+      block.classList.add("has-language");
+      const label = document.createElement("span");
+      label.className = "zig-md-language";
+      label.textContent = language;
+      block.append(label);
+    }
     if (body.dataset.lineNumbers === "true" && !body.classList.contains("print-view")) {
       const lines = document.createElement("span");
       lines.className = "line-numbers";
@@ -57,7 +67,7 @@
     }
     if (body.dataset.copy === "true" && !body.classList.contains("print-view")) {
       const button = document.createElement("button");
-      button.className = "copy-code";
+      button.className = "copy-code zig-md-copy";
       button.textContent = "Copy";
       button.setAttribute("aria-label", "Copy code to clipboard");
       button.addEventListener("click", async () => {

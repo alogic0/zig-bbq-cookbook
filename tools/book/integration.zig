@@ -5,7 +5,7 @@ const io = testing.io;
 fn fixture() !testing.TmpDir {
     var tmp = testing.tmpDir(.{});
     errdefer tmp.cleanup();
-    for ([_][]const u8{ "src", "code", "theme/mdbook", "assets", "tools/book/vendor/viewer" }) |dir| {
+    for ([_][]const u8{ "src", "code", "theme/viewer", "assets", "tools/book/vendor/viewer" }) |dir| {
         try tmp.dir.createDirPath(io, dir);
     }
     for ([_][]const u8{ "theme/book.css", "theme/book.js", "tools/book/vendor/viewer/LICENSE" }) |file| {

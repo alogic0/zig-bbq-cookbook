@@ -10,8 +10,7 @@ build-dir = "book"
 create-missing = false
 
 [output.html]
-default-theme = "rust"
-preferred-dark-theme = "navy"
+default-theme = "auto"
 mathjax-support = false
 no-section-label = true
 git-repository-url = "https://github.com/whit3rabbit/zig-bbq-cookbook"
