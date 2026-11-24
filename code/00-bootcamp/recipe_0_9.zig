@@ -1,5 +1,5 @@
 // Recipe 0.9: Understanding Pointers and References (CRITICAL)
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This is essential for beginners from garbage-collected languages.
 // Understand when and how to use pointers in Zig.
@@ -198,7 +198,7 @@ test "when to use pointers" {
         }
     };
 
-    var big = BigStruct{ .data = [_]i32{1} ** 1000 };
+    var big = BigStruct{ .data = @as([1000]i32, @splat(1)) };
 
     // Use pointer to avoid copying large struct
     const total = big.sum();
@@ -314,17 +314,11 @@ test "comparing pointers vs comparing values" {
 }
 
 test "avoiding dangling pointers" {
-    // Example of what NOT to do (would cause undefined behavior)
-    _ = struct {
-        fn call() *i32 {
-            var x: i32 = 42;
-            return &x; // BAD: x goes out of scope!
-        }
-    };
-
-    // This would be undefined behavior:
-    // const bad_ptr = getBadPointer();
-    // const value = bad_ptr.*;  // Reading freed memory!
+    // Zig 0.17 diagnoses this at compile time, even in an unused function:
+    // fn bad() *i32 {
+    //     var x: i32 = 42;
+    //     return &x; // error: returning address of expired local variable
+    // }
 
     // Instead, return the value or use an allocator
     const getGoodValue = struct {

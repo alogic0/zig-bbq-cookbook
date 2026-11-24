@@ -1,5 +1,5 @@
 // Recipe 0.5: Primitive Data and Basic Arrays
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates Zig's primitive types (integers, floats, booleans)
 // and basic fixed-size arrays.
@@ -155,12 +155,12 @@ test "array type inference" {
 
 test "array initialization patterns" {
     // All zeros
-    const zeros = [_]i32{0} ** 5; // [0, 0, 0, 0, 0]
+    const zeros = @as([5]i32, @splat(0)); // [0, 0, 0, 0, 0]
     try testing.expectEqual(@as(i32, 0), zeros[0]);
     try testing.expectEqual(@as(i32, 0), zeros[4]);
 
     // Repeat a pattern
-    const pattern = [_]i32{ 1, 2 } ** 3; // [1, 2, 1, 2, 1, 2]
+    const pattern = repeat(i32, &.{ 1, 2 }, 3); // [1, 2, 1, 2, 1, 2]
     try testing.expectEqual(@as(usize, 6), pattern.len);
     try testing.expectEqual(@as(i32, 1), pattern[0]);
     try testing.expectEqual(@as(i32, 2), pattern[1]);
@@ -260,3 +260,10 @@ test "void type" {
 // - Use [_] for size inference
 // - Bounds checking happens in debug mode
 // - String literals are sentinel-terminated byte arrays
+
+// Construct a repeated array at compile time.
+fn repeat(comptime T: type, comptime pattern: []const T, comptime count: usize) [pattern.len * count]T {
+    var result: [pattern.len * count]T = undefined;
+    for (0..count) |i| @memcpy(result[i * pattern.len ..][0..pattern.len], pattern);
+    return result;
+}

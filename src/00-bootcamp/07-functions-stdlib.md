@@ -45,8 +45,8 @@ These features combine to create safe, reusable code without hidden behavior.
 - `std.fmt` - Formatting and printing
 - `std.ArrayList` - Growable arrays
 - `std.HashMap` - Hash maps
-- `std.fs` - File system operations
-- `std.io` - Input/output
+- `std.Io.Dir` - File system operations
+- `std.Io` - Input/output
 - `std.debug` - Debug utilities
 
 ### Part 4: Comptime Basics - Generic Functions
@@ -63,17 +63,19 @@ Type information doesn't exist at runtime in Zig. To work with types, you need `
 
 ```zig
 fn typeInfo(comptime T: type) void {
+    // @typeName returns the name of a type
     const name = @typeName(T);
     std.debug.print("Type: {s}\n", .{name});
 
+    // @sizeOf returns size in bytes
     const size = @sizeOf(T);
     std.debug.print("Size: {d} bytes\n", .{size});
 }
 
 test "type introspection with comptime" {
-    typeInfo(i32);    // Type: i32, Size: 4 bytes
-    typeInfo(f64);    // Type: f64, Size: 8 bytes
-    typeInfo([10]u8); // Type: [10]u8, Size: 10 bytes
+    typeInfo(i32);
+    typeInfo(f64);
+    typeInfo([10]u8);
 }
 ```
 
@@ -86,20 +88,22 @@ test "understanding comptime errors" {
     // This works - comptime known
     const size: usize = 5;
     var arr1: [size]i32 = undefined;
+    _ = &arr1;
 
     // This would NOT work - runtime value:
     // var runtime_size: usize = 5;
-    // var arr2: [runtime_size]i32 = undefined;
-    // error: unable to resolve comptime value
+    // var arr2: [runtime_size]i32 = undefined;  // error: unable to resolve comptime value
 
     // For runtime-sized collections, use ArrayList
-    var list = std.ArrayList(i32){};
+    var list = std.ArrayList(i32).empty;
     defer list.deinit(testing.allocator);
 
     const runtime_size: usize = 5;
     for (0..runtime_size) |_| {
         try list.append(testing.allocator, 0);
     }
+
+    try testing.expectEqual(runtime_size, list.items.len);
 }
 ```
 
@@ -114,6 +118,7 @@ Here's a generic function that combines errors, comptime, and the standard libra
 
 ```zig
 test "putting it all together" {
+    // Define a generic function that handles errors
     const findMax = struct {
         fn call(comptime T: type, items: []const T) !T {
             if (items.len == 0) {
@@ -180,23 +185,24 @@ const result = std.mem.eql(u8, "hello", "hello");
 
 **Forgetting to handle errors:**
 ```zig
-const result = divide(10, 0);  // error: expected type 'i32', found 'anyerror!i32'
-const result = try divide(10, 0);  // fixed
+const result = divide(10, 0); // error: expected type 'i32', found 'anyerror!i32'
+const result = try divide(10, 0); // fixed
 ```
 
 **Using runtime value for comptime parameter:**
 ```zig
 var size: usize = 5;
-var arr: [size]i32 = undefined;  // error: unable to resolve comptime value
+var arr: [size]i32 = undefined; // error: unable to resolve comptime value
 
-const size: usize = 5;  // fixed - const is comptime known
+const size: usize = 5; // fixed - const is comptime known
 var arr: [size]i32 = undefined;
 ```
 
 **Wrong format specifier:**
 ```zig
-std.debug.print("{s}\n", .{42});  // error: {s} is for strings
-std.debug.print("{d}\n", .{42});  // fixed - {d} for integers
+std.debug.print("{s}\n", .{42}); // error: {s} is for strings
+std.debug.print("{d}\n", .{42}); // fixed - {d} for integers
+
 ```
 
 ## See Also

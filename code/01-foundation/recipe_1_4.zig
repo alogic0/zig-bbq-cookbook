@@ -1,5 +1,5 @@
 // Recipe 1.4: When to Pass by Pointer vs Value
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates when to pass arguments by value vs by pointer,
 // covering performance considerations, mutability requirements, and Zig idioms.
@@ -70,8 +70,8 @@ const LargeStruct = struct {
 
     pub fn init() LargeStruct {
         return .{
-            .data = [_]u8{0} ** 1024,
-            .metadata = [_]u8{0} ** 256,
+            .data = @as([1024]u8, @splat(0)),
+            .metadata = @as([256]u8, @splat(0)),
         };
     }
 };
@@ -171,8 +171,8 @@ test "return by value for small types" {
 // ANCHOR: caller_allocated
 // Caller-allocated: pass pointer to receive large result
 fn fillLargeStruct(result: *LargeStruct) void {
-    result.data = [_]u8{42} ** 1024;
-    result.metadata = [_]u8{1} ** 256;
+    result.data = @as([1024]u8, @splat(42));
+    result.metadata = @as([256]u8, @splat(1));
 }
 
 test "caller-allocated pattern" {

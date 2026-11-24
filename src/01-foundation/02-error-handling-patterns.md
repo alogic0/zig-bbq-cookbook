@@ -10,10 +10,11 @@ When a function can fail, its return type is an error union: `!T` means "either 
 
 ```zig
 // This function returns either an error or a u32
-fn parseNumber(text: []const u8) !u32 {
+fn parseNumber(text: []const u8) !i32 {
     if (text.len == 0) return error.EmptyString;
-    // ... parsing logic ...
-    return 42;
+    if (text[0] < '0' or text[0] > '9') return error.InvalidCharacter;
+    // Simplified parsing
+    return @as(i32, text[0] - '0');
 }
 ```
 
@@ -67,7 +68,7 @@ fn getUserName(user_id: u32) []const u8 {
 
 fn processFile(path: []const u8) void {
     const file = openFile(path) catch |err| {
-        std.debug.print("Failed to open {s}: {}\n", .{path, err});
+        std.debug.print("Failed to open {s}: {}\n", .{ path, err });
         return;
     };
     defer file.close();
@@ -102,22 +103,20 @@ You can also handle specific errors:
 Use `errdefer` to clean up resources only when returning an error. This prevents leaks on error paths.
 
 ```zig
-fn createUser(allocator: std.mem.Allocator, name: []const u8) !User {
-    // Allocate memory for the user
-    const user = try allocator.create(User);
-    // If anything below returns an error, clean up the user
-    errdefer allocator.destroy(user);
-
-    // Duplicate the name string
-    user.name = try allocator.dupe(u8, name);
+fn createUser(allocator: std.mem.Allocator, name: []const u8, should_fail: bool) !User {
+    // Allocate memory for name
+    const owned_name = try allocator.dupe(u8, name);
     // If anything below returns an error, clean up the name
-    errdefer allocator.free(user.name);
+    errdefer allocator.free(owned_name);
 
     // This might fail
-    user.id = try generateUserId();
+    const id = try generateUserId(should_fail);
 
-    // Success! The errdefers won't run
-    return user.*;
+    // Success! The errdefer won't run
+    return User{
+        .name = owned_name,
+        .id = id,
+    };
 }
 ```
 
@@ -148,19 +147,19 @@ Define your own error sets for your domain:
 
 ## Error Return Traces
 
-In Debug and ReleaseSafe modes, Zig tracks where errors originate and propagate through your code:
+In Debug and Safe modes, Zig tracks where errors originate and propagate through your code:
 
 ```zig
-fn level3() !void {
-    return error.SomethingWrong;
+fn level3(should_fail: bool) !void {
+    if (should_fail) return error.SomethingWrong;
 }
 
-fn level2() !void {
-    try level3(); // Error propagates through here
+fn level2(should_fail: bool) !void {
+    try level3(should_fail);
 }
 
-fn level1() !void {
-    try level2(); // And through here
+fn level1(should_fail: bool) !void {
+    try level2(should_fail);
 }
 
 pub fn main() !void {
@@ -258,13 +257,13 @@ Wrap errors with context:
 ```zig
 fn processFile(path: []const u8) !void {
     const file = openFile(path) catch |err| {
-        std.log.err("Failed to open {s}: {}", .{path, err});
+        std.log.err("Failed to open {s}: {}", .{ path, err });
         return err;
     };
     defer file.close();
 
     processContents(file) catch |err| {
-        std.log.err("Failed to process {s}: {}", .{path, err});
+        std.log.err("Failed to process {s}: {}", .{ path, err });
         return err;
     };
 }

@@ -1,5 +1,5 @@
 // Recipe 0.7: Functions and the Standard Library (EXPANDED)
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe covers defining functions, working with the standard library,
 // and introduces basic comptime parameters for generic functions.
@@ -134,7 +134,7 @@ test "using standard library for math" {
 
 test "using standard library for collections" {
     // ArrayList - growable array
-    var list = std.ArrayList(i32){};
+    var list = std.ArrayList(i32).empty;
     defer list.deinit(testing.allocator);
 
     try list.append(testing.allocator, 1);
@@ -265,7 +265,7 @@ test "understanding comptime errors" {
     // var arr2: [runtime_size]i32 = undefined;  // error: unable to resolve comptime value
 
     // For runtime-sized collections, use ArrayList
-    var list = std.ArrayList(i32){};
+    var list = std.ArrayList(i32).empty;
     defer list.deinit(testing.allocator);
 
     const runtime_size: usize = 5;

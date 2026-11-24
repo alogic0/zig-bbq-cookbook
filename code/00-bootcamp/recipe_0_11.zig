@@ -1,5 +1,5 @@
 // Recipe 0.11: Optionals, Errors, and Resource Cleanup (EXPANDED)
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe covers optionals (?T), error unions (!T), and resource cleanup
 // with defer and errdefer.
@@ -229,7 +229,7 @@ test "defer for resource cleanup" {
 }
 
 fn createList(allocator: std.mem.Allocator, fail: bool) !std.ArrayList(i32) {
-    var list = std.ArrayList(i32){};
+    var list = std.ArrayList(i32).empty;
     errdefer list.deinit(allocator); // Clean up if initialization fails
 
     try list.append(allocator, 1);
@@ -289,7 +289,7 @@ fn initializeResource(allocator: std.mem.Allocator, stage: u8) !*std.ArrayList(i
     const list = try allocator.create(std.ArrayList(i32));
     errdefer allocator.destroy(list);
 
-    list.* = std.ArrayList(i32){};
+    list.* = std.ArrayList(i32).empty;
     errdefer list.deinit(allocator);
 
     try list.append(allocator, 1);

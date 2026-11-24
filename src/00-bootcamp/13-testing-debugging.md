@@ -45,6 +45,9 @@ Test edge cases and multiple inputs to ensure correctness.
 
 ```zig
 test "test organization" {
+    // Tests are typically organized near the code they test
+    // Or in the same file
+
     const MyStruct = struct {
         value: i32,
 
@@ -89,7 +92,7 @@ Tests can be:
 zig test file.zig
 
 # Run tests with specific build mode
-zig test -O ReleaseSafe file.zig
+zig test -O safe file.zig
 
 # Run tests for entire project
 zig build test
@@ -115,7 +118,7 @@ test "processData with valid input" {
 **Use testing.allocator:**
 ```zig
 test "always use testing allocator" {
-    var list = std.ArrayList(i32){};
+    var list = std.ArrayList(i32).empty;
     defer list.deinit(testing.allocator); // Automatic leak detection
     // ...
 }
@@ -136,23 +139,26 @@ test "edge cases matter" {
 ```zig
 const str1 = "hello";
 const str2 = "hello";
-try testing.expect(str1 == str2);  // Wrong - compares pointers!
-try testing.expect(std.mem.eql(u8, str1, str2));  // Correct
+try testing.expect(str1 == str2); // Wrong - compares pointers!
+try testing.expect(std.mem.eql(u8, str1, str2)); // Correct
+
 ```
 
 **Forgetting defer with allocator:**
 ```zig
-var list = std.ArrayList(i32){};
+var list = std.ArrayList(i32).empty;
 try list.append(testing.allocator, 1);
 // Missing: defer list.deinit(testing.allocator);
 // Test will fail with memory leak!
+
 ```
 
 **Using exact equality for floats:**
 ```zig
 const f: f32 = 0.1 + 0.2;
-try testing.expectEqual(0.3, f);  // May fail due to precision!
-try testing.expectApproxEqAbs(0.3, f, 0.0001);  // Correct
+try testing.expectEqual(0.3, f); // May fail due to precision!
+try testing.expectApproxEqAbs(0.3, f, 0.0001); // Correct
+
 ```
 
 ## See Also

@@ -1,5 +1,5 @@
 // Recipe 0.4: Variables, Constants, and Type Inference
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates how to declare variables and constants,
 // understand mutability, and work with type inference.
@@ -106,7 +106,7 @@ test "when type inference needs help" {
     try testing.expectEqual(@as(usize, 0), arr.len);
 
     // Function calls sometimes need type hints
-    const list = std.ArrayList(i32){}; // Type parameter required
+    const list = std.ArrayList(i32).empty; // Type parameter required
     try testing.expectEqual(@as(usize, 0), list.items.len);
 }
 

@@ -1,5 +1,5 @@
 // Recipe 0.12: Understanding Allocators (CRITICAL)
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This is critical for beginners from garbage-collected languages.
 // Zig requires explicit memory allocation - no hidden allocations.
@@ -18,7 +18,7 @@ test "no default allocator" {
     // var list = std.ArrayList(i32).init();  // error: missing allocator parameter
 
     // You MUST provide an allocator:
-    var list = std.ArrayList(i32){};
+    var list = std.ArrayList(i32).empty;
     defer list.deinit(testing.allocator);
 
     try list.append(testing.allocator, 1);
@@ -82,9 +82,9 @@ test "FixedBufferAllocator - stack memory" {
     try testing.expectError(error.OutOfMemory, result);
 }
 
-test "GeneralPurposeAllocator - safe malloc" {
+test "DebugAllocator - safe malloc" {
     // GPA is like malloc but with leak detection
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
+    var gpa = std.heap.DebugAllocator(.{}){};
     defer {
         const leaked = gpa.deinit();
         if (leaked == .leak) {
@@ -238,7 +238,7 @@ test "choosing the right allocator" {
     temp_data[0] = 2;
     try testing.expectEqual(@as(i32, 2), temp_data[0]);
 
-    // For general use - GeneralPurposeAllocator
+    // For general use - DebugAllocator
     // (or testing.allocator in tests)
     const general_alloc = testing.allocator;
     const general_data = try general_alloc.alloc(f32, 50);
@@ -286,7 +286,7 @@ test "building a dynamic data structure" {
 
     const allocator = arena.allocator();
 
-    var names = std.ArrayList([]const u8){};
+    var names = std.ArrayList([]const u8).empty;
     defer names.deinit(allocator);
 
     // Add strings to list
@@ -338,7 +338,7 @@ test "allocator with errdefer" {
 // - Zig has NO default allocator - you must provide one
 // - std.mem.Allocator is the interface all allocators implement
 // - FixedBufferAllocator: stack memory, no malloc
-// - GeneralPurposeAllocator: safe malloc with leak detection
+// - DebugAllocator: safe malloc with leak detection
 // - ArenaAllocator: batch allocate, free all at once
 // - testing.allocator: for tests, detects leaks
 // - Convention: allocator is first function parameter

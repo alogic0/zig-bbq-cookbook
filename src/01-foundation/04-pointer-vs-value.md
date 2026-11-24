@@ -142,7 +142,7 @@ The performance difference becomes significant for types larger than about 16-32
 - **Medium types (16-100 bytes)**: Consider const pointer if frequently passed
 - **Large types (>100 bytes)**: Always use const pointer
 
-For actual benchmarking, use `std.time.Timer` and run operations in a loop. The compiler optimizes aggressively, so always measure in realistic scenarios.
+For actual benchmarking, use `std.Io.Clock.awake` and run operations in a loop. The compiler optimizes aggressively, so always measure in realistic scenarios.
 
 ### Decision Tree
 

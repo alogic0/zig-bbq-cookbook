@@ -1,102 +1,31 @@
 # Arrays, ArrayLists, and Slices
 
-This is the **#1 confusion point** for Zig beginners. Understanding these three types is critical for writing effective Zig code.
+Choose an array when the length belongs in the type, a slice when a function needs a view of existing elements, and an `ArrayList` when a collection needs to grow.
 
-## The Three Sequence Types
+| Type | What the value describes | Example |
+|------|--------------------------|---------|
+| `[N]T` | Exactly `N` elements stored together | A 64-byte buffer |
+| `[]T` | A pointer and a length | The used portion of a buffer |
+| `std.ArrayList(T)` | A slice of items and space reserved for growth | Lines collected while reading a file |
 
-| Type | Size | Memory | Allocator | Use Case |
-|------|------|--------|-----------|----------|
-| `[N]T` | Compile-time | Stack | No | Fixed-size data |
-| `[]T` | Runtime | Borrowed | No | Function parameters, views |
-| `ArrayList` | Runtime | Heap | Yes | Growing collections |
+## Two buffers, one function
 
-## Part 1: Fixed Arrays `[N]T`
-
-Arrays have compile-time known size. The size is part of the type itself - `[3]i32` and `[5]i32` are completely different types.
+Both calls to `fill` below pass a mutable slice. The first borrows storage from a local array. The second borrows storage the test obtained from an allocator.
 
 ```zig
-{{#include ../../code/00-bootcamp/recipe_0_6.zig:fixed_arrays}}
+{{#include ../../code/00-bootcamp/recipe_0_6.zig:slice_ownership}}
 ```
 
-**Key points:**
-- Size must be known at compile time
-- Lives on the stack (no allocator needed)
-- Cannot grow or shrink
-- Passed by value (copied) unless you use a pointer
+The local array's lifetime ends when the test returns. The call to `alloc` gives the test ownership of a separate allocation, so the test frees it using the same allocator. Inside `fill`, both slices have the same type. The function may write through either slice for the duration of the call.
 
-## Part 2: Slices `[]T`
+An array can be a local variable, a global, or a field of an allocated object. Its location follows the value that contains it. Its length is always part of its type.
 
-Slices are "views" into arrays. They're just a pointer plus a length. Use them when you don't know the size at compile time or want to pass arrays to functions.
+## Grow a collection
 
 ```zig
-{{#include ../../code/00-bootcamp/recipe_0_6.zig:slices_views}}
+{{#include ../../code/00-bootcamp/recipe_0_6.zig:list_example}}
 ```
 
-**Key points:**
-- A slice is `(pointer, length)` - that's it
-- Size known at runtime
-- Doesn't own memory - just borrows it
-- Perfect for function parameters
-- Can slice any array: `array[start..end]`
+`append` can allocate a larger backing buffer and move existing elements. Take a fresh `list.items` slice after an operation that can grow the list. `deinit(allocator)` releases its storage. For read-only parameters use `[]const T` to express that the function will read the elements.
 
-## Part 3: ArrayList - Growable Arrays
-
-When you need to add or remove elements dynamically, use `ArrayList`. This is like Python's `list` or Java's `ArrayList`.
-
-```zig
-{{#include ../../code/00-bootcamp/recipe_0_6.zig:arraylist_growable}}
-```
-
-**Key points:**
-- Requires an allocator (manages heap memory)
-- Can grow and shrink at runtime
-- Must call `deinit()` to free memory
-- Access elements via `.items` (which is a slice)
-
-## Quick Reference
-
-```
-When to use what:
-
-[N]T (Fixed Array)
-  - Know exact size at compile time
-  - Small, fixed data sets
-  - No heap allocation needed
-
-[]T (Slice)
-  - Function parameters (accept any size)
-  - Referencing part of an array
-  - String handling ([]const u8)
-
-ArrayList
-  - Size changes at runtime
-  - Building collections dynamically
-  - Reading unknown amounts of data
-```
-
-## Common Patterns
-
-**Strings are byte slices:**
-```zig
-const name: []const u8 = "hello";  // String slice
-```
-
-**Function that works with any array size:**
-```zig
-fn sum(values: []const i32) i32 { ... }
-```
-
-**Building a string dynamically:**
-```zig
-var buffer = std.ArrayList(u8){};
-defer buffer.deinit(allocator);
-try buffer.appendSlice(allocator, "Hello");
-```
-
-## See Also
-
-- Recipe 0.9: Understanding Pointers and References
-- Recipe 0.12: Understanding Allocators
-- Recipe 1.7: Ordered HashMap (more data structures)
-
-Full compilable example: `code/00-bootcamp/recipe_0_6.zig`
+See [Pointers and references](09-pointers.md) and [Understanding allocators](12-allocators.md).

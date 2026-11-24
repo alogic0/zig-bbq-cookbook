@@ -1,5 +1,5 @@
 // Recipe 1.5: Build Modes and Safety Features
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates Zig's build modes and safety features,
 // showing how different optimization levels affect runtime safety checks.
@@ -12,10 +12,10 @@ const builtin = @import("builtin");
 // Detect current build mode at compile time
 fn getCurrentBuildMode() []const u8 {
     return switch (builtin.mode) {
-        .Debug => "Debug",
-        .ReleaseSafe => "ReleaseSafe",
-        .ReleaseFast => "ReleaseFast",
-        .ReleaseSmall => "ReleaseSmall",
+        .debug => "debug",
+        .safe => "safe",
+        .fast => "fast",
+        .small => "small",
     };
 }
 
@@ -24,18 +24,18 @@ test "detect build mode" {
     std.debug.print("\nCurrent build mode: {s}\n", .{mode});
 
     // In tests, usually run in Debug mode
-    // But can be overridden with -Doptimize=ReleaseSafe etc.
+    // But can be overridden with -Doptimize=safe etc.
     try testing.expect(mode.len > 0);
 }
 // ANCHOR_END: build_mode_detection
 
 // ANCHOR: integer_overflow_safety
-// Integer overflow is caught in Debug and ReleaseSafe
+// Integer overflow is caught in Debug and Safe
 fn wouldOverflowInSafeMode() bool {
-    // In Debug/ReleaseSafe: would panic with "integer overflow"
-    // In ReleaseFast/ReleaseSmall: would wrap to 0
+    // In Debug/Safe: would panic with "integer overflow"
+    // In Fast/Small: unchecked illegal behavior; wrapping is not guaranteed
     // We don't actually trigger overflow in tests (it would panic)
-    return builtin.mode == .Debug or builtin.mode == .ReleaseSafe;
+    return builtin.mode == .debug or builtin.mode == .safe;
 }
 
 test "integer overflow detection" {
@@ -45,8 +45,8 @@ test "integer overflow detection" {
         // In these modes, x + 1 where x = 255 would panic
         std.debug.print("\nOverflow checking is enabled\n", .{});
     } else {
-        // In release modes without safety, overflow wraps
-        std.debug.print("\nOverflow checking is disabled (wraps)\n", .{});
+        // In modes without safety, ordinary overflow is unchecked illegal behavior
+        std.debug.print("\nOverflow checking is disabled; ordinary overflow is illegal\n", .{});
     }
 
     try testing.expect(true);
@@ -95,12 +95,12 @@ test "saturating arithmetic" {
 // ANCHOR_END: saturating_arithmetic
 
 // ANCHOR: bounds_checking
-// Array bounds checking is active in Debug and ReleaseSafe
+// Array bounds checking is active in Debug and Safe
 fn accessArray(index: usize) !i32 {
     const array = [_]i32{ 1, 2, 3, 4, 5 };
 
-    // Bounds check happens at runtime in Debug/ReleaseSafe
-    // Skipped in ReleaseFast/ReleaseSmall for performance
+    // Bounds check happens at runtime in Debug/Safe
+    // Skipped in Fast/Small for performance
     if (index >= array.len) {
         return error.OutOfBounds;
     }
@@ -118,7 +118,7 @@ test "bounds checking" {
 // ANCHOR_END: bounds_checking
 
 // ANCHOR: null_pointer_safety
-// Null pointer dereference is caught in Debug/ReleaseSafe
+// Null pointer dereference is caught in Debug/Safe
 fn dereferenceOptional(ptr: ?*i32) !i32 {
     // Using orelse handles null safely
     const value = ptr orelse return error.NullPointer;
@@ -267,9 +267,9 @@ test "optimization behavior" {
     try testing.expectEqual(@as(u64, 3628800), factorial);
 
     // Debug: No optimizations, full safety
-    // ReleaseSafe: Optimized, full safety
-    // ReleaseFast: Optimized, safety disabled (fastest)
-    // ReleaseSmall: Size-optimized, safety disabled (smallest)
+    // Safe: Optimized, full safety
+    // Fast: Optimized, safety disabled (fastest)
+    // Small: Size-optimized, safety disabled (smallest)
 }
 // ANCHOR_END: optimization_levels
 
@@ -277,15 +277,15 @@ test "optimization behavior" {
 // Compare safety vs performance tradeoffs
 const SafetyLevel = enum {
     debug,
-    release_safe,
-    release_fast,
+    safe,
+    fast,
 };
 
 fn getSafetyInfo(level: SafetyLevel) struct { checks: bool, optimized: bool } {
     return switch (level) {
         .debug => .{ .checks = true, .optimized = false },
-        .release_safe => .{ .checks = true, .optimized = true },
-        .release_fast => .{ .checks = false, .optimized = true },
+        .safe => .{ .checks = true, .optimized = true },
+        .fast => .{ .checks = false, .optimized = true },
     };
 }
 
@@ -294,18 +294,18 @@ test "safety level comparison" {
     try testing.expect(debug.checks);
     try testing.expect(!debug.optimized);
 
-    const safe = getSafetyInfo(.release_safe);
+    const safe = getSafetyInfo(.safe);
     try testing.expect(safe.checks);
     try testing.expect(safe.optimized);
 
-    const fast = getSafetyInfo(.release_fast);
+    const fast = getSafetyInfo(.fast);
     try testing.expect(!fast.checks);
     try testing.expect(fast.optimized);
 }
 // ANCHOR_END: safety_comparison
 
 // ANCHOR: division_by_zero
-// Division by zero is caught in Debug/ReleaseSafe
+// Division by zero is caught in Debug/Safe
 fn safeDivide(a: i32, b: i32) !i32 {
     if (b == 0) {
         return error.DivisionByZero;
@@ -326,7 +326,7 @@ test "division by zero protection" {
 // Panics can be caught and handled differently per build mode
 fn panicOnInvalidInput(value: i32) i32 {
     if (value < 0) {
-        // Panic stops execution in Debug/ReleaseSafe
+        // Panic stops execution in Debug/Safe
         // In tests, we avoid actual panics
         return -1; // Simulate panic return
     }

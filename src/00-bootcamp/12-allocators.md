@@ -16,7 +16,7 @@ Zig requires **explicit memory allocation** - you must choose where memory comes
 
 Common allocators:
 - `FixedBufferAllocator` - Stack memory, no malloc
-- `GeneralPurposeAllocator` - Safe malloc with leak detection
+- `DebugAllocator` - General allocation with checks for leaks and misuse
 - `ArenaAllocator` - Batch allocate, free all at once
 - `testing.allocator` - For tests, detects leaks automatically
 
@@ -54,6 +54,7 @@ Allocations can fail - always be prepared:
 
 ```zig
 test "handling allocation failures" {
+    // Allocations can fail - plan for it
     const tryAllocate = struct {
         fn call(allocator: std.mem.Allocator, size: usize) ![]u8 {
             const data = allocator.alloc(u8, size) catch |err| {
@@ -67,6 +68,8 @@ test "handling allocation failures" {
     // This will likely succeed
     const data = try tryAllocate(testing.allocator, 100);
     defer testing.allocator.free(data);
+
+    try testing.expectEqual(@as(usize, 100), data.len);
 
     // FixedBufferAllocator can run out of space
     var buffer: [10]u8 = undefined;
@@ -120,12 +123,13 @@ Building a dynamic data structure:
 
 ```zig
 test "building a dynamic data structure" {
+    // Realistic example: building a list of strings
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
 
     const allocator = arena.allocator();
 
-    var names = std.ArrayList([]const u8){};
+    var names = std.ArrayList([]const u8).empty;
     defer names.deinit(allocator);
 
     // Add strings to list
@@ -139,6 +143,7 @@ test "building a dynamic data structure" {
 
     try testing.expectEqual(@as(usize, 4), names.items.len);
     try testing.expect(std.mem.eql(u8, names.items[0], "Alice"));
+    try testing.expect(std.mem.eql(u8, names.items[3], "David"));
 
     // arena.deinit() frees everything
 }
@@ -151,7 +156,7 @@ test "building a dynamic data structure" {
 - Writing tests? → `testing.allocator`
 - Small, temporary, stack allocation? → `FixedBufferAllocator`
 - Many allocations, free all at once? → `ArenaAllocator`
-- General purpose, long-lived? → `GeneralPurposeAllocator`
+- General purpose, with allocation diagnostics? → `DebugAllocator`
 
 **Should I store the allocator in my struct?**
 
@@ -177,6 +182,7 @@ fn deinit(self: *@This()) void {
 var arena = std.heap.ArenaAllocator.init(parent_allocator);
 defer arena.deinit();
 // ... use arena.allocator() ...
+
 ```
 
 **Passing allocator through call chain:**
@@ -195,8 +201,8 @@ fn middleLevel(allocator: std.mem.Allocator) !void {
 
 **Forgetting to pass allocator:**
 ```zig
-var list = std.ArrayList(i32){};
-list.append(1);  // error: no allocator provided
+var list = std.ArrayList(i32).empty;
+list.append(1); // error: no allocator provided
 // Fixed:
 try list.append(allocator, 1);
 ```
@@ -210,7 +216,8 @@ const data = try allocator.alloc(u8, 100);
 **Using wrong allocator for deinit:**
 ```zig
 const data = try allocator1.alloc(u8, 100);
-allocator2.free(data);  // Wrong! Must use same allocator
+allocator2.free(data); // Wrong! Must use same allocator
+
 ```
 
 **Not handling OutOfMemory:**

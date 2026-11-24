@@ -1,5 +1,5 @@
 // Recipe 0.6: Arrays, ArrayLists, and Slices (CRITICAL)
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This is the #1 confusion point for Zig beginners!
 // This recipe clarifies the three fundamental sequence types in Zig.
@@ -25,7 +25,7 @@ test "fixed arrays have compile-time size" {
     try testing.expectEqual(@as(usize, 5), arr2.len);
 }
 
-test "arrays live on the stack" {
+test "pass an array by value" {
     // No allocator needed - arrays are value types
     const numbers = [_]i32{ 10, 20, 30, 40 };
 
@@ -114,7 +114,7 @@ test "mutable slices" {
     try testing.expectEqual(@as(i32, 99), array[0]);
 }
 
-test "slices don't own memory" {
+test "borrow an array as a slice" {
     const array = [_]i32{ 1, 2, 3 };
     const slice: []const i32 = &array;
 
@@ -124,15 +124,34 @@ test "slices don't own memory" {
 }
 // ANCHOR_END: slices_views
 
+// ANCHOR: slice_ownership
+fn fill(bytes: []u8) void {
+    @memset(bytes, 'Z');
+}
+
+test "pass local and allocated storage to the same function" {
+    var local: [64]u8 = undefined;
+    fill(&local);
+
+    const allocator = testing.allocator;
+    const owned = try allocator.alloc(u8, 64);
+    defer allocator.free(owned);
+    fill(owned);
+
+    try testing.expectEqualSlices(u8, &local, owned);
+}
+// ANCHOR_END: slice_ownership
+
 // ANCHOR: arraylist_growable
 // Part 3: ArrayList - Growable Arrays
 //
 // When you need to add/remove elements, use ArrayList
 // This is like Python's list or Java's ArrayList
 
+// ANCHOR: list_example
 test "ArrayList needs an allocator" {
     // ArrayList requires an allocator to manage memory
-    var list = std.ArrayList(i32){};
+    var list = std.ArrayList(i32).empty;
     defer list.deinit(testing.allocator);
 
     // Can grow dynamically
@@ -143,6 +162,7 @@ test "ArrayList needs an allocator" {
     try testing.expectEqual(@as(usize, 3), list.items.len);
     try testing.expectEqual(@as(i32, 1), list.items[0]);
 }
+// ANCHOR_END: list_example
 
 test "ArrayList vs fixed array" {
     // Fixed array - size known at compile time
@@ -150,7 +170,7 @@ test "ArrayList vs fixed array" {
     _ = fixed;
 
     // ArrayList - size known at runtime, can grow
-    var list = std.ArrayList(i32){};
+    var list = std.ArrayList(i32).empty;
     defer list.deinit(testing.allocator);
 
     try list.append(testing.allocator, 1);
@@ -163,7 +183,7 @@ test "ArrayList vs fixed array" {
 }
 
 test "ArrayList operations" {
-    var list = std.ArrayList(i32){};
+    var list = std.ArrayList(i32).empty;
     defer list.deinit(testing.allocator);
 
     // Append items
@@ -184,7 +204,7 @@ test "ArrayList operations" {
 }
 
 test "ArrayList .items is a slice" {
-    var list = std.ArrayList(i32){};
+    var list = std.ArrayList(i32).empty;
     defer list.deinit(testing.allocator);
 
     try list.append(testing.allocator, 5);
@@ -230,7 +250,7 @@ test "strings as slices" {
 
 test "building strings with ArrayList" {
     // For dynamic strings, use ArrayList(u8)
-    var string = std.ArrayList(u8){};
+    var string = std.ArrayList(u8).empty;
     defer string.deinit(testing.allocator);
 
     try string.appendSlice(testing.allocator, "Hello");
@@ -246,7 +266,7 @@ test "comparing the three types" {
     // 1. Fixed Array [N]T
     const fixed: [3]i32 = [_]i32{ 1, 2, 3 };
     // - Size known at compile time
-    // - Lives on stack
+    // - Storage follows the variable's lifetime
     // - Cannot grow
     // - No allocator needed
     try testing.expectEqual(@as(usize, 3), fixed.len);
@@ -260,7 +280,7 @@ test "comparing the three types" {
     try testing.expectEqual(@as(usize, 3), slice_view.len);
 
     // 3. ArrayList
-    var dynamic = std.ArrayList(i32){};
+    var dynamic = std.ArrayList(i32).empty;
     defer dynamic.deinit(testing.allocator);
     try dynamic.append(testing.allocator, 1);
     try dynamic.append(testing.allocator, 2);
@@ -273,9 +293,9 @@ test "comparing the three types" {
 }
 
 // Summary:
-// [N]T      - Fixed size, compile-time, stack, no allocator
-// []T       - View/pointer, runtime size, doesn't own memory
-// ArrayList - Growable, heap, needs allocator, owns memory
+// [N]T      - The length is part of the type.
+// []T       - Pointer and length. The producing API defines ownership.
+// ArrayList - Growable storage supplied by the chosen allocator.
 //
 // When to use what:
 // - Know size at compile time? Use [N]T

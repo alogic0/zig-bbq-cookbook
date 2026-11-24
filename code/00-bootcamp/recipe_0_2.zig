@@ -1,5 +1,5 @@
 // Recipe 0.2: Installing Zig and Verifying Your Toolchain
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates how to verify your Zig installation and use
 // basic toolchain commands. These examples assume Zig is already installed.
@@ -29,15 +29,9 @@ test "check Zig version info" {
     // You can access version information through builtin
     const version = builtin.zig_version;
 
-    // Verify we're using a reasonable version (not ancient)
-    try testing.expect(version.major >= 0);
-    try testing.expect(version.minor >= 11); // At least 0.11+
-
-    // The version is available at compile time
-    if (version.major == 0 and version.minor == 15) {
-        // We're on 0.15.x
-        try testing.expect(true);
-    }
+    try testing.expectEqual(0, version.major);
+    try testing.expectEqual(17, version.minor);
+    try testing.expectEqual(0, version.patch);
 }
 // ANCHOR_END: verify_version
 
@@ -83,22 +77,22 @@ test "check optimization mode" {
     // Zig has different build modes
     const mode = builtin.mode;
 
-    // Modes: .Debug, .ReleaseSafe, .ReleaseFast, .ReleaseSmall
+    // Modes: .debug, .safe, .fast, .small
     switch (mode) {
-        .Debug => {
+        .debug => {
             // This is the default for `zig test`
             // Includes safety checks, slower but safer
             try testing.expect(true);
         },
-        .ReleaseSafe => {
+        .safe => {
             // Safety checks enabled, but optimized
             try testing.expect(true);
         },
-        .ReleaseFast => {
+        .fast => {
             // Maximum speed, some safety checks disabled
             try testing.expect(true);
         },
-        .ReleaseSmall => {
+        .small => {
             // Optimized for binary size
             try testing.expect(true);
         },

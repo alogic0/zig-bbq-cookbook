@@ -1,5 +1,5 @@
 // Recipe 0.10: Structs, Enums, and Simple Data Models
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe covers creating custom types with structs, enums,
 // and tagged unions for simple data modeling.
@@ -134,11 +134,11 @@ test "enums with explicit values" {
     const code: StatusCode = .ok;
 
     // Convert to integer
-    const value = @intFromEnum(code);
+    const value = @backingInt(code);
     try testing.expectEqual(@as(u16, 200), value);
 
     // Convert from integer
-    const from_int = @as(StatusCode, @enumFromInt(404));
+    const from_int = @as(StatusCode, @fromBackingInt(@intCast(404)));
     try testing.expect(from_int == .not_found);
 }
 

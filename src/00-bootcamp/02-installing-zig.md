@@ -44,35 +44,34 @@ scoop install zig
 choco install zig
 ```
 
-After installing via package manager, skip to **Step 3: Verify Installation**.
+Package managers may install a different Zig release. Continue to **Step 3: Verify Installation** and use the manual download if the result is not 0.17.0.
 
 ---
 
 ### Option B: Manual Download
 
-If you need a specific version (like 0.15.2 for this cookbook) or your package manager doesn't have Zig, download it manually.
+If you need a specific version (like 0.17.0 for this cookbook) or your package manager doesn't have Zig, download it manually.
 
 #### Step 1: Download Zig
 
 Visit [https://ziglang.org/download/](https://ziglang.org/download/) and choose:
 
-- **0.15.2** (stable - recommended for this cookbook)
-- Or the latest development build if you want cutting-edge features
+- **0.17.0**, the version used by this cookbook. Other releases and development builds may require API changes.
 
 Download the archive for your platform:
-- **macOS**: `zig-macos-aarch64-0.15.2.tar.xz` (Apple Silicon) or `zig-macos-x86_64-0.15.2.tar.xz` (Intel)
-- **Linux**: `zig-linux-x86_64-0.15.2.tar.xz` or your architecture
-- **Windows**: `zig-windows-x86_64-0.15.2.zip`
+- **macOS**: `zig-aarch64-macos-0.17.0.tar.xz` (Apple Silicon) or `zig-x86_64-macos-0.17.0.tar.xz` (Intel)
+- **Linux**: `zig-x86_64-linux-0.17.0.tar.xz` or your architecture
+- **Windows**: `zig-x86_64-windows-0.17.0.zip`
 
 #### Step 2: Extract and Add to PATH
 
 **macOS/Linux:**
 ```bash
 # Extract
-tar xf zig-macos-aarch64-0.15.2.tar.xz
+tar xf zig-aarch64-macos-0.17.0.tar.xz
 
 # Move to a permanent location
-sudo mv zig-macos-aarch64-0.15.2 /usr/local/zig
+sudo mv zig-aarch64-macos-0.17.0 /usr/local/zig
 
 # Add to PATH (add this to your ~/.zshrc or ~/.bashrc)
 export PATH="/usr/local/zig:$PATH"
@@ -95,7 +94,7 @@ Run these commands to verify Zig is installed correctly:
 ```bash
 # Check version
 zig version
-# Should output: 0.15.2 (or your installed version)
+# Must output: 0.17.0 for these examples
 
 # Check environment
 zig env
@@ -123,7 +122,7 @@ If you see "All 1 tests passed", you're ready to go!
 
 When you run `zig version`, you'll see output like:
 ```
-0.15.2
+0.17.0
 ```
 
 This tells you exactly which version of Zig you're running. This matters because Zig is still evolving, and different versions have different features and APIs.
@@ -138,7 +137,7 @@ The `zig env` command shows your environment configuration:
   "lib_dir": "/usr/local/zig/lib",
   "std_dir": "/usr/local/zig/lib/std",
   "global_cache_dir": "/Users/you/.cache/zig",
-  "version": "0.15.2"
+  "version": "0.17.0"
 }
 ```
 
@@ -193,9 +192,9 @@ Zig has four build modes that you can check at compile time:
 ```
 
 - **Debug**: Default mode, all safety checks, easier debugging
-- **ReleaseSafe**: Optimized but keeps safety checks
-- **ReleaseFast**: Maximum speed, some safety disabled
-- **ReleaseSmall**: Smallest binary size
+- **Safe**: Optimized but keeps safety checks
+- **Fast**: Maximum speed, some safety disabled
+- **Small**: Smallest binary size
 
 For learning, stick with Debug mode (the default).
 
@@ -219,8 +218,8 @@ zig test file.zig        # Run tests
 
 # Build system
 zig build                # Run build.zig script
-zig init-exe             # Create a new executable project
-zig init-lib             # Create a new library project
+zig init             # Create a new executable project
+zig init             # Create a new library project
 ```
 
 ### Troubleshooting
@@ -232,7 +231,7 @@ zig init-lib             # Create a new library project
 - **Solution**: You have multiple Zig installations. Check `which zig` (Unix) or `where zig` (Windows) to see which one is being used.
 
 **Problem**: Tests fail with weird errors
-- **Solution**: Make sure you're using Zig 0.15.2. Earlier versions have different APIs.
+- **Solution**: Make sure you're using Zig 0.17.0. Earlier versions have different APIs.
 
 **Problem**: Editor doesn't recognize Zig
 - **Solution**: Install the Zig Language Server (ZLS) for your editor. See [zigtools.org](https://zigtools.org/) for setup.

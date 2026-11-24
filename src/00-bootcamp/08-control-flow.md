@@ -111,8 +111,9 @@ test "combining control flow" {
 **Using non-bool in conditions:**
 ```zig
 const x: i32 = 1;
-if (x) { }  // error: expected bool, found i32
-if (x != 0) { }  // fixed
+if (x) {} // error: expected bool, found i32
+if (x != 0) {} // fixed
+
 ```
 
 **Forgetting else in switch:**
@@ -128,8 +129,9 @@ const result = switch (x) {
 
 **Using % with signed integers:**
 ```zig
-if (x % 2 == 0) { }  // error
-if (@rem(x, 2) == 0) { }  // fixed
+if (x % 2 == 0) {} // error
+if (@rem(x, 2) == 0) {} // fixed
+
 ```
 
 **Wrong for loop syntax:**

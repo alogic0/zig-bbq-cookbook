@@ -1,5 +1,5 @@
 // Testing Strategy Examples
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This file demonstrates all testing patterns covered in the foundation guide.
 // Run: zig test code/01-foundation/testing_examples.zig
@@ -228,7 +228,7 @@ const StringBuffer = struct {
 
     pub fn init(allocator: std.mem.Allocator) StringBuffer {
         return .{
-            .data = std.ArrayList(u8){},
+            .data = std.ArrayList(u8).empty,
             .allocator = allocator,
         };
     }
@@ -356,7 +356,7 @@ test "findFirst edge cases" {
 test "ArrayList append and pop" {
     const allocator = testing.allocator;
 
-    var list = std.ArrayList(i32){};
+    var list = std.ArrayList(i32).empty;
     defer list.deinit(allocator);
 
     // Test append
@@ -373,7 +373,7 @@ test "ArrayList append and pop" {
 test "ArrayList multiple operations" {
     const allocator = testing.allocator;
 
-    var list = std.ArrayList([]const u8){};
+    var list = std.ArrayList([]const u8).empty;
     defer list.deinit(allocator);
 
     try list.append(allocator, "first");

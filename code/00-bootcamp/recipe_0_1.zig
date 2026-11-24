@@ -1,5 +1,5 @@
 // Recipe 0.1: Understanding Zig's Philosophy
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates the core principles that make Zig different from
 // other languages. These examples show why Zig makes the choices it does.
@@ -18,7 +18,7 @@ const testing = std.testing;
 
 test "explicit memory allocation" {
     // You must provide an allocator - no magic memory
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
+    var gpa = std.heap.DebugAllocator(.{}){};
     defer {
         const leaked = gpa.deinit();
         if (leaked == .leak) {
@@ -29,7 +29,7 @@ test "explicit memory allocation" {
     const allocator = gpa.allocator();
 
     // Create a dynamic list - you see exactly where memory comes from
-    var numbers = std.ArrayList(i32){};
+    var numbers = std.ArrayList(i32).empty;
     defer numbers.deinit(allocator); // You control when it's freed
 
     try numbers.append(allocator, 1);
@@ -45,7 +45,7 @@ test "stack vs heap allocation" {
     // You can see it's fixed size just by looking at the type: [3]i32
 
     // For variable-size data, you must use an allocator
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
+    var gpa = std.heap.DebugAllocator(.{}){};
     defer {
         const leaked = gpa.deinit();
         if (leaked == .leak) {
@@ -116,7 +116,7 @@ test "no operator overloading" {
 // Zig forces you to handle edge cases explicitly:
 
 test "out of memory is an error, not a crash" {
-    var gpa = std.heap.GeneralPurposeAllocator(.{}){};
+    var gpa = std.heap.DebugAllocator(.{}){};
     defer {
         const leaked = gpa.deinit();
         if (leaked == .leak) {

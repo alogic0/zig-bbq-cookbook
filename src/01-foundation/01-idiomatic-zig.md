@@ -12,7 +12,7 @@ Zig has no hidden control flow. Everything is visible and intentional.
 
 ```zig
 // Good: Explicit allocation
-const list = try std.ArrayList(i32).init(allocator);
+const list = std.ArrayList(i32).empty;
 
 // Bad: (This doesn't exist in Zig - no hidden allocations!)
 // const list = ArrayList(i32).new();  // Where does memory come from?
@@ -41,14 +41,15 @@ These ensure cleanup happens automatically, even when errors occur.
 
 ```zig
 // Good: Cleanup is guaranteed
-pub fn processFile(allocator: std.mem.Allocator, path: []const u8) !void {
-    const file = try std.fs.cwd().openFile(path, .{});
-    defer file.close(); // Always runs when function exits
+pub fn processFile(io: std.Io, allocator: std.mem.Allocator, path: []const u8) !void {
+    const file = try std.Io.Dir.cwd().openFile(io, path, .{});
+    defer file.close(io); // Always runs when function exits
 
     const buffer = try allocator.alloc(u8, 4096);
     errdefer allocator.free(buffer); // Only runs if an error is returned after this point
 
-    const bytes_read = try file.readAll(buffer);
+    var file_reader = file.readerStreaming(io, &.{});
+    const bytes_read = try file_reader.interface.readSliceShort(buffer);
     // ... process data ...
     allocator.free(buffer);
 }
@@ -86,7 +87,7 @@ fn max(comptime T: type, a: T, b: T) T {
 }
 
 // Usage - type is known at compile time
-const result = max(i32, 5, 10);  // returns 10
+const result = max(i32, 5, 10); // returns 10
 ```
 
 ## Naming Conventions
@@ -115,13 +116,14 @@ const result = max(i32, 5, 10);  // returns 10
 Resource Acquisition Is Initialization works beautifully with `defer`:
 
 ```zig
-pub fn readConfig(allocator: std.mem.Allocator, path: []const u8) !Config {
+pub fn readConfig(io: std.Io, allocator: std.mem.Allocator, path: []const u8) !Config {
     // Open file
-    const file = try std.fs.cwd().openFile(path, .{});
-    defer file.close(); // Guaranteed cleanup
+    const file = try std.Io.Dir.cwd().openFile(io, path, .{});
+    defer file.close(io); // Guaranteed cleanup
 
     // Allocate buffer
-    const contents = try file.readToEndAlloc(allocator, 1024 * 1024);
+    var file_reader = file.reader(io, &.{});
+    const contents = try file_reader.interface.allocRemaining(allocator, .limited(1024 * 1024));
     defer allocator.free(contents); // Guaranteed cleanup
 
     // Parse and return (might error!)

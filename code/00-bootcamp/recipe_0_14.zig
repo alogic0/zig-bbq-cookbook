@@ -1,5 +1,5 @@
 // Recipe 0.14: Projects, Modules, and Dependencies
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe covers project structure, modules, and the build system.
 
@@ -20,7 +20,7 @@ test "importing std library" {
     _ = std.HashMap;
     _ = std.mem;
     _ = std.testing;
-    _ = std.io;
+    _ = std.Io;
 }
 
 test "module structure" {
@@ -180,7 +180,7 @@ test "common build commands" {
     // zig build run         - Build and run
     // zig build test        - Run tests
     // zig build install     - Install to zig-out/
-    // zig build -Doptimize=ReleaseFast  - Release build
+    // zig build -Doptimize=fast  - Release build
 
     try testing.expect(true); // Documentation test
 }

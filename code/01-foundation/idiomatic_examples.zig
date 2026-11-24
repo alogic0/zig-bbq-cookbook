@@ -1,5 +1,5 @@
 // Idiomatic Zig Examples
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This file demonstrates all the idiomatic patterns covered in the foundation guide.
 // Run: zig test code/01-foundation/idiomatic_examples.zig
@@ -19,13 +19,13 @@ pub const UserAccount = struct {
     createdAt: i64,
 
     // Function: camelCase, allocator first
-    pub fn init(allocator: std.mem.Allocator, username: []const u8) !UserAccount {
+    pub fn init(allocator: std.mem.Allocator, io: std.Io, username: []const u8) !UserAccount {
         const owned_name = try allocator.dupe(u8, username);
         errdefer allocator.free(owned_name);
 
         return UserAccount{
             .username = owned_name,
-            .createdAt = std.time.timestamp(),
+            .createdAt = std.Io.Clock.real.now(io).toSeconds(),
         };
     }
 
@@ -38,7 +38,7 @@ pub const UserAccount = struct {
 test "naming conventions - UserAccount" {
     const allocator = testing.allocator;
 
-    var account = try UserAccount.init(allocator, "alice");
+    var account = try UserAccount.init(allocator, testing.io, "alice");
     defer account.deinit(allocator);
 
     try testing.expectEqualStrings("alice", account.username);
@@ -58,7 +58,7 @@ fn Stack(comptime T: type) type {
 
         pub fn init(allocator: std.mem.Allocator) Self {
             return .{
-                .items = std.ArrayList(T){},
+                .items = std.ArrayList(T).empty,
                 .allocator = allocator,
             };
         }

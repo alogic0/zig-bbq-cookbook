@@ -1,5 +1,5 @@
 // Error Handling Patterns
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This file demonstrates all error handling patterns covered in the foundation guide.
 // Run: zig test code/01-foundation/error_handling.zig
@@ -120,7 +120,7 @@ const Config = struct {
     }
 };
 
-fn loadConfigFromFile(path: []const u8) !Config {
+fn loadConfigFromFile(path: []const u8) error{ FileNotFound, AccessDenied }!Config {
     _ = path;
     return error.FileNotFound;
 }

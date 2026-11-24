@@ -1,5 +1,5 @@
 // Recipe 0.8: Control Flow and Iteration
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates Zig's control flow constructs: if, switch, while, for,
 // and how to use break, continue, and labeled blocks.

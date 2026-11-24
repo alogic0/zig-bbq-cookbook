@@ -175,7 +175,7 @@ Use `@import("builtin")` to conditionally select platform-specific code.
 
 **Create a new executable project:**
 ```bash
-zig init-exe
+zig init
 ```
 
 This generates:
@@ -185,7 +185,7 @@ This generates:
 
 **Create a new library project:**
 ```bash
-zig init-lib
+zig init
 ```
 
 This generates:

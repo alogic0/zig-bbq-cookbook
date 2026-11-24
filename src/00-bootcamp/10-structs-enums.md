@@ -76,6 +76,9 @@ test "public vs private members" {
     var counter = Counter{};
     counter.increment();
     try testing.expectEqual(@as(i32, 1), counter.get());
+
+    counter.resetPublic();
+    try testing.expectEqual(@as(i32, 0), counter.get());
 }
 ```
 
@@ -168,6 +171,9 @@ test "putting it all together" {
 
     try testing.expectEqual(true, admin.role.canDelete());
     try testing.expectEqual(false, user.role.canDelete());
+
+    admin.describe();
+    user.describe();
 }
 ```
 
@@ -178,10 +184,7 @@ This pattern is idiomatic Zig: nested types, explicit initialization, methods th
 **Instead of inheritance, use composition:**
 ```zig
 const Engine = struct { horsepower: u32 };
-const Car = struct {
-    engine: Engine,
-    brand: []const u8
-};
+const Car = struct { engine: Engine, brand: []const u8 };
 ```
 
 **Instead of interfaces, use function pointers or generic functions:**
@@ -220,7 +223,7 @@ const config = Config{ .port = 3000 }; // Override only what you need
 const State = union(enum) {
     idle,
     running: struct { progress: f32 },
-    error: []const u8,
+    @"error": []const u8,
 };
 ```
 
@@ -228,17 +231,17 @@ const State = union(enum) {
 
 **Forgetting field names:**
 ```zig
-const p = Point{ 10, 20 };  // error
-const p = Point{ .x = 10, .y = 20 };  // fixed
+const p = Point{ 10, 20 }; // error
+const p = Point{ .x = 10, .y = 20 }; // fixed
 ```
 
 **Using wrong self parameter:**
 ```zig
-fn modify(self: @This()) void {  // Can't modify - passed by value
-    self.field = 10;  // error
+fn modify(self: @This()) void { // Can't modify - passed by value
+    self.field = 10; // error
 }
 
-fn modify(self: *@This()) void {  // Fixed - use pointer
+fn modify(self: *@This()) void { // Fixed - use pointer
     self.field = 10;
 }
 ```

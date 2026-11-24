@@ -136,28 +136,28 @@ test "scope and local declarations" {
 
 **Using var when const would work:**
 ```zig
-var x = 42;  // Unnecessary var
-const y = 42;  // Better - communicates intent
+var x = 42; // Unnecessary var
+const y = 42; // Better - communicates intent
 ```
 
 **Forgetting type annotations when needed:**
 ```zig
-const arr = [_]i32{};  // error: can't infer empty array type
-const arr: [0]i32 = [_]i32{};  // Fixed
+const arr = [_]i32{}; // error: can't infer empty array type
+const arr: [0]i32 = [_]i32{}; // Fixed
 ```
 
 **Trying to use implicit conversions:**
 ```zig
 const x: i32 = 10;
 const y: i64 = 20;
-const sum = x + y;  // error: mismatched types!
-const sum = @as(i64, x) + y;  // Fixed
+const sum = x + y; // error: mismatched types!
+const sum = @as(i64, x) + y; // Fixed
 ```
 
 **Reading undefined values:**
 ```zig
 var x: i32 = undefined;
-const y = x;  // Undefined behavior!
+const y = x; // Undefined behavior!
 ```
 
 ## See Also

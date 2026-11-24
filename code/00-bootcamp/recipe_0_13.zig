@@ -1,5 +1,5 @@
 // Recipe 0.13: Testing and Debugging Fundamentals
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe covers creating tests, using std.testing, and debugging techniques.
 
@@ -81,7 +81,7 @@ test "testing with allocators" {
     // Always use testing.allocator in tests
     // It detects memory leaks automatically
 
-    var list = std.ArrayList(i32){};
+    var list = std.ArrayList(i32).empty;
     defer list.deinit(testing.allocator);
 
     try list.append(testing.allocator, 1);
@@ -220,7 +220,7 @@ test "conditional debug output" {
     // Use comptime to completely remove debug code in release builds
     const comptime_debug = struct {
         fn log(comptime fmt: []const u8, args: anytype) void {
-            if (@import("builtin").mode == .Debug) {
+            if (@import("builtin").mode == .debug) {
                 std.debug.print(fmt, args);
             }
         }
@@ -233,7 +233,7 @@ test "assertions" {
     const x: i32 = 42;
 
     // std.debug.assert panics if condition is false
-    // Only in Debug/ReleaseSafe builds - removed in ReleaseFast/ReleaseSmall
+    // Only in Debug/Safe builds - removed in Fast/Small
     std.debug.assert(x == 42);
 
     // Always runs, even in release:
@@ -247,7 +247,8 @@ test "logging levels" {
     std.log.debug("This is a debug message", .{});
     std.log.info("This is an info message", .{});
     std.log.warn("This is a warning", .{});
-    std.log.err("This is an error", .{});
+    // In application code: std.log.err("This is an error", .{});
+    // The standard test runner counts error-level logs as test failures.
 
     // Log with context
     const value: i32 = 100;
@@ -257,7 +258,7 @@ test "logging levels" {
 fn debugHelper(x: i32) void {
     std.debug.print("debugHelper called with {d}\n", .{x});
     std.debug.print("Stack trace:\n", .{});
-    std.debug.dumpCurrentStackTrace(@returnAddress());
+    std.debug.dumpCurrentStackTrace(.{ .first_address = @returnAddress() });
 }
 
 test "stack traces" {

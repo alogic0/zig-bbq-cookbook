@@ -8,7 +8,7 @@ Testing is built into Zig. No external frameworks, no complex setup. Just write 
 
 - **Every recipe includes a test block** using `std.testing`
 - **Tests live alongside code** in the same file
-- **All code must be compilable** with Zig v0.15.2
+- **All code must be compilable** with Zig v0.17.0
 - **Tests ensure recipes don't break** on Zig version updates
 
 ## Basic Testing
@@ -161,14 +161,14 @@ Use descriptive names that explain what you're testing:
 
 ```zig
 // Good: Clear what's being tested
-test "Stack.pop returns null when empty" { }
-test "User.init validates email format" { }
-test "Config.load uses defaults when file missing" { }
+test "Stack.pop returns null when empty" {}
+test "User.init validates email format" {}
+test "Config.load uses defaults when file missing" {}
 
 // Avoid: Too vague
-test "test1" { }
-test "it works" { }
-test "check" { }
+test "test1" {}
+test "it works" {}
+test "check" {}
 ```
 
 ### Testing Private Functions
@@ -183,10 +183,12 @@ fn validateEmail(email: []const u8) bool {
 
 test "validateEmail accepts valid emails" {
     try testing.expect(validateEmail("user@example.com"));
+    try testing.expect(validateEmail("test@test.org"));
 }
 
 test "validateEmail rejects invalid emails" {
     try testing.expect(!validateEmail("notanemail"));
+    try testing.expect(!validateEmail("missing.at"));
 }
 ```
 
@@ -225,12 +227,13 @@ fn parseAge(text: []const u8) !u8 {
 test "parseAge success cases" {
     try testing.expectEqual(@as(u8, 25), try parseAge("25"));
     try testing.expectEqual(@as(u8, 0), try parseAge("0"));
+    try testing.expectEqual(@as(u8, 100), try parseAge("100"));
 }
 
 test "parseAge error cases" {
     try testing.expectError(error.InvalidCharacter, parseAge("abc"));
     try testing.expectError(error.InvalidAge, parseAge("200"));
-    try testing.expectError(error.InvalidCharacter, parseAge(""));
+    try testing.expectError(error.Overflow, parseAge("999"));
 }
 ```
 
@@ -265,8 +268,16 @@ const Counter = struct {
         self.value += 1;
     }
 
+    pub fn decrement(self: *Counter) void {
+        self.value -= 1;
+    }
+
     pub fn reset(self: *Counter) void {
         self.value = 0;
+    }
+
+    pub fn getValue(self: Counter) i32 {
+        return self.value;
     }
 };
 
@@ -278,9 +289,9 @@ test "Counter.init starts at zero" {
 test "Counter.increment increases value" {
     var counter = Counter.init();
     counter.increment();
-    try testing.expectEqual(@as(i32, 1), counter.value);
+    try testing.expectEqual(@as(i32, 1), counter.getValue());
     counter.increment();
-    try testing.expectEqual(@as(i32, 2), counter.value);
+    try testing.expectEqual(@as(i32, 2), counter.getValue());
 }
 
 test "Counter.reset returns to zero" {
@@ -288,7 +299,7 @@ test "Counter.reset returns to zero" {
     counter.increment();
     counter.increment();
     counter.reset();
-    try testing.expectEqual(@as(i32, 0), counter.value);
+    try testing.expectEqual(@as(i32, 0), counter.getValue());
 }
 ```
 
@@ -320,11 +331,11 @@ zig test my_code.zig --summary all
 # Debug mode (default) - includes safety checks
 zig test my_code.zig
 
-# ReleaseSafe - optimized but keeps safety checks
-zig test my_code.zig -O ReleaseSafe
+# Safe - optimized but keeps safety checks
+zig test my_code.zig -O safe
 
-# ReleaseFast - maximum speed, no safety checks
-zig test my_code.zig -O ReleaseFast
+# Fast - maximum speed, no safety checks
+zig test my_code.zig -O fast
 ```
 
 ## Testing Best Practices
@@ -334,7 +345,7 @@ zig test my_code.zig -O ReleaseFast
 ```zig
 // Good: Each test focuses on one behavior
 test "ArrayList.append adds item to end" {
-    var list = std.ArrayList(i32).init(testing.allocator);
+    var list = std.ArrayList(i32).empty;
     defer list.deinit(testing.allocator);
     try list.append(testing.allocator, 42);
     try testing.expectEqual(@as(usize, 1), list.items.len);
@@ -342,10 +353,10 @@ test "ArrayList.append adds item to end" {
 }
 
 test "ArrayList.pop removes last item" {
-    var list = std.ArrayList(i32).init(testing.allocator);
+    var list = std.ArrayList(i32).empty;
     defer list.deinit(testing.allocator);
     try list.append(testing.allocator, 42);
-    const item = list.pop();
+    const item = list.pop().?;
     try testing.expectEqual(@as(i32, 42), item);
     try testing.expectEqual(@as(usize, 0), list.items.len);
 }
@@ -414,7 +425,7 @@ test "sqrt approximation" {
 ### Running Tests
 - `zig test file.zig` - Run tests in a file
 - `zig test file.zig --summary all` - Show detailed summary
-- `zig test file.zig -O ReleaseSafe` - Run optimized with safety checks
+- `zig test file.zig -O safe` - Run optimized with safety checks
 
 ### Memory Testing
 - Always use `testing.allocator` in tests

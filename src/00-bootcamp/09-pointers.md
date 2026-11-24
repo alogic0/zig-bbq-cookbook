@@ -104,17 +104,17 @@ Never return a pointer to a local variable:
 
 ```zig
 test "avoiding dangling pointers" {
-    // This is BAD - don't do this!
-    // fn getBadPointer() *i32 {
+    // Zig 0.17 diagnoses this at compile time, even in an unused function:
+    // fn bad() *i32 {
     //     var x: i32 = 42;
-    //     return &x;  // x goes out of scope!
+    //     return &x; // error: returning address of expired local variable
     // }
 
-    // Instead, return the value
+    // Instead, return the value or use an allocator
     const getGoodValue = struct {
         fn call() i32 {
             const x: i32 = 42;
-            return x;
+            return x; // Good: return by value
         }
     }.call;
 
@@ -153,7 +153,7 @@ When a function returns, its local variables are freed. Returning a pointer to t
 ```zig
 fn bad() *i32 {
     var x: i32 = 42;
-    return &x;  // BAD: x is freed when function returns
+    return &x; // BAD: x is freed when function returns
 }
 ```
 
@@ -161,8 +161,8 @@ fn bad() *i32 {
 ```zig
 var x: i32 = 42;
 const ptr: *i32 = &x;
-const value = ptr;  // error: ptr is *i32, not i32
-const value = ptr.*;  // fixed
+const value = ptr; // error: ptr is *i32, not i32
+const value = ptr.*; // fixed
 ```
 
 **Using many-item pointer when you need a slice:**
@@ -180,7 +180,8 @@ fn process(slice: []i32) void {
 ```zig
 var x: i32 = 42;
 const ptr: *const i32 = &x;
-ptr.* = 100;  // error: cannot assign to constant
+ptr.* = 100; // error: cannot assign to constant
+
 ```
 
 ## See Also

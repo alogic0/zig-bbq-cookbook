@@ -81,6 +81,7 @@ Here's a complete example combining all three features:
 
 ```zig
 test "practical example: safe file operations" {
+    // Simulate file operations with error handling
     const FileOps = struct {
         fn open(name: []const u8) !?*u32 {
             if (std.mem.eql(u8, name, "")) return null;
@@ -161,7 +162,7 @@ const data = try allocator.alloc(u8, 100);
 **Using .? on null:**
 ```zig
 const maybe: ?i32 = null;
-const value = maybe.?;  // Panic! Use if (maybe) |val| instead
+const value = maybe.?; // Panic! Use if (maybe) |val| instead
 ```
 
 **Not handling all error cases:**
@@ -174,7 +175,8 @@ const result = try riskyOperation();
 **Wrong order of defer/errdefer:**
 ```zig
 errdefer allocator.free(data);
-const data = try allocator.alloc(u8, 100);  // Wrong! errdefer runs before allocation
+const data = try allocator.alloc(u8, 100); // Wrong! errdefer runs before allocation
+
 ```
 
 Fix: Put errdefer after the allocation.
