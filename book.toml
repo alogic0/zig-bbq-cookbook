@@ -1,6 +1,6 @@
 [book]
 title = "The Zig BBQ Cookbook"
-description = "A comprehensive cookbook-style guide for Zig programming (v0.15.2)"
+description = "A comprehensive cookbook-style guide for Zig programming (v0.17.0)"
 authors = ["whit3rabbit"]
 language = "en"
 src = "src"
@@ -13,8 +13,8 @@ create-missing = false
 default-theme = "auto"
 mathjax-support = false
 no-section-label = true
-git-repository-url = "https://github.com/whit3rabbit/zig-bbq-cookbook"
-edit-url-template = "https://github.com/whit3rabbit/zig-bbq-cookbook/edit/main/src/{path}"
+git-repository-url = "https://github.com/alogic0/zig-bbq-cookbook"
+edit-url-template = "https://github.com/alogic0/zig-bbq-cookbook/edit/main/src/{path}"
 
 additional-css = []
 additional-js = []

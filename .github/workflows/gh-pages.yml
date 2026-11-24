@@ -1,57 +1,66 @@
-name: Deploy Zig cookbook to Pages
+name: Build and deploy Zig cookbook
 
 on:
-  # Runs on pushes targeting the default branch
   push:
     branches: ["main"]
-
-  # Allows you to run this workflow manually from the Actions tab
+  pull_request:
+    branches: ["main"]
   workflow_dispatch:
 
-# Sets permissions of the GITHUB_TOKEN to allow deployment to GitHub Pages
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
-# Allow only one concurrent deployment, skipping runs queued between the run in-progress and latest queued.
-# However, do NOT cancel in-progress runs as we want to allow these production deployments to complete.
+# Cancel outdated PR checks without interrupting a deployment from main.
 concurrency:
-  group: "pages"
-  cancel-in-progress: false
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
-  # Build job
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - name: Checkout
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - name: Install Zig
         uses: mlugg/setup-zig@v2
         with:
           version: 0.17.0
-      - name: Setup Pages
-        id: pages
-        uses: actions/configure-pages@v5
+      - name: Install recipe dependencies
+        run: sudo apt-get update && sudo apt-get install -y libicu-dev libsqlite3-dev pkg-config
+      - name: Test recipes, standalone projects and WebAssembly modules
+        run: ./build.sh test -j2
+      - name: Check cross-compilation examples
+        run: zig build check-cross -j2
       - name: Test the book builder
         run: ./build.sh test-book
       - name: Build with the native Zig renderer
         run: ./build.sh book
       - name: Check generated pages and links
         run: ./build.sh check
-      - name: Upload artifact
-        uses: actions/upload-pages-artifact@v3
+      - name: Upload Pages artifact
+        if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v4
         with:
           path: ./book
 
-  # Deployment job
   deploy:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
-    runs-on: ubuntu-latest
-    needs: build
     steps:
+      - name: Configure Pages
+        uses: actions/configure-pages@v5
       - name: Deploy to GitHub Pages
         id: deployment
         uses: actions/deploy-pages@v4

@@ -5,7 +5,7 @@
 <h1 align="center">Zig BBQ Cookbook</h1>
 
 <p align="center">
-  <a href="https://whit3rabbit.github.io/zig-bbq-cookbook"><strong>Read the Cookbook Online</strong></a>
+  <a href="https://alogic0.github.io/zig-bbq-cookbook/"><strong>Read the Cookbook Online</strong></a>
 </p>
 
 <p align="center">
@@ -13,9 +13,9 @@
 </p>
 
 <p align="center">
-  <a href="https://whit3rabbit.github.io/zig-bbq-cookbook"><img src="https://img.shields.io/badge/docs-live-blue.svg" alt="Documentation"></a>
-  <a href="https://github.com/whit3rabbit/zig-bbq-cookbook/actions"><img src="https://img.shields.io/github/actions/workflow/status/whit3rabbit/zig-bbq-cookbook/gh-pages.yml?branch=main" alt="Build Status"></a>
-  <a href="https://ziglang.org/download/"><img src="https://img.shields.io/badge/zig-0.15.2-orange.svg" alt="Zig 0.15.2"></a>
+  <a href="https://alogic0.github.io/zig-bbq-cookbook/"><img src="https://img.shields.io/badge/docs-live-blue.svg" alt="Documentation"></a>
+  <a href="https://github.com/alogic0/zig-bbq-cookbook/actions/workflows/gh-pages.yml"><img src="https://img.shields.io/github/actions/workflow/status/alogic0/zig-bbq-cookbook/gh-pages.yml?branch=main" alt="Build Status"></a>
+  <a href="https://ziglang.org/download/"><img src="https://img.shields.io/badge/zig-0.17.0-orange.svg" alt="Zig 0.17.0"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green.svg" alt="License"></a>
 </p>
 
@@ -25,17 +25,17 @@
 
 The Zig BBQ Cookbook is a comprehensive, cookbook-style guide teaching Zig programming through practical, tested examples. Organized into 5 phases covering 20 chapters with over 200 recipes, this resource takes you from beginner basics to advanced Zig paradigms.
 
-**Live Documentation**: [https://whit3rabbit.github.io/zig-bbq-cookbook](https://whit3rabbit.github.io/zig-bbq-cookbook)
+**Live Documentation**: [https://alogic0.github.io/zig-bbq-cookbook/](https://alogic0.github.io/zig-bbq-cookbook/)
 
-**Repository**: [https://github.com/whit3rabbit/zig-bbq-cookbook](https://github.com/whit3rabbit/zig-bbq-cookbook)
+**Repository**: [https://github.com/alogic0/zig-bbq-cookbook](https://github.com/alogic0/zig-bbq-cookbook)
 
 ## Features
 
-- **Code-First Approach**: Every code example is a fully compilable, tested `.zig` file
+- **Code-First Approach**: Recipes have compilable `.zig` sources and focused tests
 - **Single Source of Truth**: Markdown documentation uses named code anchors to include code directly from tested files
-- **Comprehensive Testing**: All 239 recipes include tests using `std.testing` with memory leak detection via `testing.allocator`
+- **Comprehensive Testing**: The root suite discovers the recipe sources, runs their tests, compiles public APIs and executable entry points, and checks the standalone projects and WebAssembly modules
 - **Beginner to Advanced**: Progressive learning path from bootcamp basics to advanced metaprogramming
-- **Tested Against Zig 0.15.2**: All code is written for and tested against Zig v0.15.2 (November 2025)
+- **Zig 0.17.0**: The recipes and native book builder use the same compiler version
 
 ## Progress
 
@@ -53,8 +53,9 @@ The Zig BBQ Cookbook is a comprehensive, cookbook-style guide teaching Zig progr
 
 ### Requirements
 
-- **Zig 0.17.0** for the documentation builder, preview server and checks.
-- **Zig 0.15.2** for the cookbook's recipe code.
+- **Zig 0.17.0** for the recipes, book builder, preview server and checks.
+- **ICU and SQLite development headers/libraries**, plus `pkg-config`, for the C-backed recipes. On Debian/Ubuntu: `sudo apt-get install libicu-dev libsqlite3-dev pkg-config`.
+- The full runtime suite targets a **Linux host**. Serial-port and interactive-terminal examples are compiled without requiring attached hardware; selected tests explicitly skip facilities they cannot exercise. Cross-platform build checks compile foreign targets without running them.
 
 The wrapper selects the required compiler from `~/.zig/<version>/files/zig`,
 then checks `zig` on PATH. Set `ZIG_EXE` to select a compiler explicitly.
@@ -65,14 +66,29 @@ The builder, preview server, link checker and test runners are implemented in Zi
 
 ### Running Tests
 
-Run the existing recipe suite (foundation examples and the optional ICU recipe):
+Run all recipe tests and build checks, or select a chapter or recipe:
 
 ~~~bash
 ./build.sh test
 
-# With Zig 0.15.2 selected, test another recipe directly:
+# A substring filter limits the recipe paths:
+zig build test -Drecipe=12-concurrency
+zig build test -Drecipe=recipe_6_6.zig
+
+# Compile the build-system example for Linux, macOS and Windows:
+zig build check-cross
+
+# Recipes without translated C imports can also run directly:
 zig test code/02-core/01-data-structures/recipe_1_1.zig
 ~~~
+
+Use `zig build check-recipes` to compile without running the recipe tests.
+`zig build check-projects` and `zig build check-wasm` select the standalone
+project and WebAssembly checks. `-Dicu=false` explicitly excludes the ICU
+recipe when its development files are unavailable; the default includes it.
+Tests use local files, local POSIX commands, and loopback sockets. A few
+recipes are protocol simulations, which their text identifies separately
+from live network operations.
 
 ### Building the Documentation
 
@@ -111,6 +127,32 @@ the generated directory, removing stale pages.
 See [the builder notes](tools/book/README.md) for supported inputs and source
 provenance.
 
+### GitHub Pages and CI
+
+[Build and deploy Zig cookbook](.github/workflows/gh-pages.yml) runs on pull
+requests targeting `main`, pushes to `main`, and manual dispatches. It installs
+Zig 0.17.0, runs the recipe and cross-compilation checks, tests the book builder,
+builds `book/`, and checks the generated
+pages, links and search index. Successful builds from `main` publish to
+[GitHub Pages](https://alogic0.github.io/zig-bbq-cookbook/). Pull requests and
+manual runs on other branches only run the build checks.
+
+To enable publishing in a new fork:
+
+1. Enable workflows in the repository's **Actions** tab if GitHub has disabled
+   them for the fork.
+2. Open **Settings → Pages → Build and deployment** and set **Source** to
+   **GitHub Actions**.
+3. Push the workflow to `main`, or select **Build and deploy Zig cookbook →
+   Run workflow** in the Actions tab with `main` selected.
+
+The workflow uploads the generated site as a Pages artifact; no `gh-pages`
+branch or personal access token is needed. Only the deployment job receives
+Pages write permission. If you fork this repository under another owner,
+update the site links in this README and the repository/edit URLs in
+`book.toml`. See GitHub's [publishing source instructions](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
+for the repository settings.
+
 ### Checks with local Zig tools
 
 With the relevant projects built under `~/prog`:
@@ -136,7 +178,7 @@ overrides are `ZIGREP_EXE`, `JQZ_EXE`, `ZIG_FILE_AUDIT_EXE` and
 zig-bbq-cookbook/
 ├── book.toml                    # Book metadata and rendering options
 ├── build.sh                     # Book builds, preview and verification
-├── build.zig                    # Zig 0.15.2 recipe tests
+├── build.zig                    # Zig 0.17.0 recipe tests
 ├── tools/book/                  # Zig 0.17 documentation generator
 ├── build.zig.zon                # Package manifest
 ├── src/                         # Markdown recipes (documentation)
@@ -183,7 +225,7 @@ How it works, Zig-specific considerations, and best practices.
 Links to related recipes.
 ```
 
-All code examples are pulled directly from tested `.zig` files in the `code/` directory using the native builder's include expansion.
+The recipe sources live in `code/` and are checked by the root test suite. Named includes pull those examples into the book; surrounding snippets illustrate individual calls or variations and use the declarations explained on their page.
 
 ## Contributing
 
