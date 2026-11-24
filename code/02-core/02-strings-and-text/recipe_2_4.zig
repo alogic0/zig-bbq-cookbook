@@ -1,5 +1,5 @@
 // Recipe 2.4: Matching and searching for text patterns
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates various string searching techniques in Zig
 // using std.mem functions for substring search and pattern matching.
@@ -66,7 +66,7 @@ pub fn findAll(
     text: []const u8,
     needle: []const u8,
 ) !std.ArrayList(usize) {
-    var result = std.ArrayList(usize){};
+    var result = std.ArrayList(usize).empty;
     errdefer result.deinit(allocator);
 
     if (needle.len == 0) return result;

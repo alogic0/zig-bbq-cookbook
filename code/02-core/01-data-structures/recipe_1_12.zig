@@ -1,5 +1,5 @@
 // Recipe 1.12: Determining Most Frequently Occurring Items
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // Demonstrates frequency counting and finding most common elements using HashMaps.
 // Run: zig test code/02-core/01-data-structures/recipe_1_12.zig
@@ -159,17 +159,17 @@ fn topN(
 ) ![]FreqEntry {
     if (n == 0 or freq_map.count() == 0) return allocator.alloc(FreqEntry, 0);
 
-    var queue = std.PriorityQueue(FreqEntry, void, freqEntryOrder).init(allocator, {});
-    defer queue.deinit();
+    var queue = std.PriorityQueue(FreqEntry, void, freqEntryOrder).empty;
+    defer queue.deinit(allocator);
 
     var it = freq_map.iterator();
     while (it.next()) |entry| {
-        try queue.add(.{
+        try queue.push(allocator, .{
             .item = entry.key_ptr.*,
             .count = entry.value_ptr.*,
         });
         if (queue.count() > n) {
-            _ = queue.remove();
+            _ = queue.pop().?;
         }
     }
 
@@ -177,7 +177,7 @@ fn topN(
     var result = try allocator.alloc(FreqEntry, result_size);
     while (queue.count() > 0) {
         const idx = queue.count() - 1;
-        result[idx] = queue.remove();
+        result[idx] = queue.pop().?;
     }
     return result;
 }
@@ -187,8 +187,8 @@ test "top N most common items" {
     const allocator = testing.allocator;
 
     const words = [_][]const u8{
-        "apple",  "banana", "apple",  "cherry",
-        "banana", "apple",  "date",   "banana",
+        "apple",  "banana", "apple", "cherry",
+        "banana", "apple",  "date",  "banana",
     };
 
     var freq_map = std.StringHashMap(usize).init(allocator);
@@ -259,17 +259,17 @@ fn topNGeneric(
         }
     };
 
-    var queue = std.PriorityQueue(FreqResult(T), void, Compare.order).init(allocator, {});
-    defer queue.deinit();
+    var queue = std.PriorityQueue(FreqResult(T), void, Compare.order).empty;
+    defer queue.deinit(allocator);
 
     var it = freq_map.iterator();
     while (it.next()) |entry| {
-        try queue.add(.{
+        try queue.push(allocator, .{
             .item = entry.key_ptr.*,
             .count = entry.value_ptr.*,
         });
         if (queue.count() > n) {
-            _ = queue.remove();
+            _ = queue.pop().?;
         }
     }
 
@@ -277,7 +277,7 @@ fn topNGeneric(
     var result = try allocator.alloc(FreqResult(T), result_size);
     while (queue.count() > 0) {
         const idx = queue.count() - 1;
-        result[idx] = queue.remove();
+        result[idx] = queue.pop().?;
     }
     return result;
 }
@@ -309,7 +309,7 @@ fn itemsWithMinFrequency(
     freq_map: std.AutoHashMap(T, usize),
     min_count: usize,
 ) ![]T {
-    var result = std.ArrayList(T){};
+    var result = std.ArrayList(T).empty;
     errdefer result.deinit(allocator);
 
     var it = freq_map.iterator();

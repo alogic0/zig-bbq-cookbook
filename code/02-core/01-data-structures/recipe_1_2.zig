@@ -1,5 +1,5 @@
 // Recipe 1.2: Working with Slices
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // Demonstrates how to work with Zig's slice type for safe array manipulation.
 // Run: zig test code/02-core/01-data-structures/recipe_1_2.zig
@@ -152,7 +152,7 @@ test "slice as function parameter" {
 
 test "partial slice as function parameter" {
     const data = [_]i32{ 1, 2, 3, 4, 5 };
-    const total = sum(data[1..4]);  // Sum of 2, 3, 4
+    const total = sum(data[1..4]); // Sum of 2, 3, 4
 
     try testing.expectEqual(@as(i32, 9), total);
 }
@@ -236,7 +236,7 @@ test "checking if slice ends with suffix" {
 test "ArrayList provides dynamic slices" {
     const allocator = testing.allocator;
 
-    var list = std.ArrayList(i32){};
+    var list = std.ArrayList(i32).empty;
     defer list.deinit(allocator);
 
     try list.append(allocator, 1);
@@ -263,7 +263,7 @@ test "zero-length slice is valid" {
 
 test "empty slice from range" {
     const array = [_]i32{ 1, 2, 3 };
-    const empty = array[2..2];  // Empty slice starting at index 2
+    const empty = array[2..2]; // Empty slice starting at index 2
 
     try testing.expectEqual(@as(usize, 0), empty.len);
 }

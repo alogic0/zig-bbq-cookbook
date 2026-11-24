@@ -1,5 +1,5 @@
 // Recipe 5.4: Reading and writing binary data
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates reading and writing binary data to files, including
 // integers, floats, packed structs, and handling endianness for cross-platform files.
@@ -16,20 +16,21 @@ fn writeIntToWriter(writer: anytype, comptime T: type, value: T, endian: std.bui
 }
 
 /// Helper to read an integer by reading raw bytes
-fn readIntFromFile(file: std.fs.File, comptime T: type, endian: std.builtin.Endian) !T {
+fn readIntFromFile(io: std.Io, file: std.Io.File, comptime T: type, endian: std.builtin.Endian) !T {
     var buf: [@sizeOf(T)]u8 = undefined;
-    const bytes_read = try file.read(&buf);
+    var reader = file.readerStreaming(io, &.{});
+    const bytes_read = try reader.interface.readSliceShort(&buf);
     if (bytes_read != @sizeOf(T)) return error.UnexpectedEndOfFile;
     return std.mem.readInt(T, &buf, endian);
 }
 
 /// Write various integer types to a binary file
-pub fn writeIntegers(path: []const u8) !void {
-    const file = try std.fs.cwd().createFile(path, .{});
-    defer file.close();
+pub fn writeIntegers(io: std.Io, path: []const u8) !void {
+    const file = try std.Io.Dir.cwd().createFile(io, path, .{});
+    defer file.close(io);
 
     var write_buf: [4096]u8 = undefined;
-    var file_writer = file.writer(&write_buf);
+    var file_writer = file.writer(io, &write_buf);
     const writer = &file_writer.interface;
 
     // Write unsigned integers
@@ -47,18 +48,18 @@ pub fn writeIntegers(path: []const u8) !void {
 }
 
 /// Read integers from a binary file
-pub fn readIntegers(path: []const u8) ![7]i64 {
-    const file = try std.fs.cwd().openFile(path, .{});
-    defer file.close();
+pub fn readIntegers(io: std.Io, path: []const u8) ![7]i64 {
+    const file = try std.Io.Dir.cwd().openFile(io, path, .{});
+    defer file.close(io);
 
     var results: [7]i64 = undefined;
-    results[0] = try readIntFromFile(file, u8, .little);
-    results[1] = try readIntFromFile(file, u16, .little);
-    results[2] = try readIntFromFile(file, u32, .little);
-    results[3] = @intCast(try readIntFromFile(file, u64, .little));
-    results[4] = try readIntFromFile(file, i8, .little);
-    results[5] = try readIntFromFile(file, i16, .little);
-    results[6] = try readIntFromFile(file, i32, .little);
+    results[0] = try readIntFromFile(io, file, u8, .little);
+    results[1] = try readIntFromFile(io, file, u16, .little);
+    results[2] = try readIntFromFile(io, file, u32, .little);
+    results[3] = @intCast(try readIntFromFile(io, file, u64, .little));
+    results[4] = try readIntFromFile(io, file, i8, .little);
+    results[5] = try readIntFromFile(io, file, i16, .little);
+    results[6] = try readIntFromFile(io, file, i32, .little);
 
     return results;
 }
@@ -66,12 +67,12 @@ pub fn readIntegers(path: []const u8) ![7]i64 {
 
 // ANCHOR: binary_structs
 /// Write floating point numbers as binary
-pub fn writeBinaryFloats(path: []const u8, values: []const f64) !void {
-    const file = try std.fs.cwd().createFile(path, .{});
-    defer file.close();
+pub fn writeBinaryFloats(io: std.Io, path: []const u8, values: []const f64) !void {
+    const file = try std.Io.Dir.cwd().createFile(io, path, .{});
+    defer file.close(io);
 
     var write_buf: [4096]u8 = undefined;
-    var file_writer = file.writer(&write_buf);
+    var file_writer = file.writer(io, &write_buf);
     const writer = &file_writer.interface;
 
     for (values) |value| {
@@ -84,20 +85,21 @@ pub fn writeBinaryFloats(path: []const u8, values: []const f64) !void {
 
 /// Read floating point numbers from binary file
 pub fn readBinaryFloats(
+    io: std.Io,
     allocator: std.mem.Allocator,
     path: []const u8,
 ) ![]f64 {
-    const file = try std.fs.cwd().openFile(path, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().openFile(io, path, .{});
+    defer file.close(io);
 
-    const file_size = (try file.stat()).size;
+    const file_size = (try file.stat(io)).size;
     const count = file_size / @sizeOf(f64);
 
     const values = try allocator.alloc(f64, count);
     errdefer allocator.free(values);
 
     for (values) |*value| {
-        const bits = try readIntFromFile(file, u64, .little);
+        const bits = try readIntFromFile(io, file, u64, .little);
         value.* = @bitCast(bits);
     }
 
@@ -113,12 +115,12 @@ pub const BinaryHeader = packed struct {
 };
 
 /// Write a binary header to file
-pub fn writeStructHeader(path: []const u8, header: BinaryHeader) !void {
-    const file = try std.fs.cwd().createFile(path, .{});
-    defer file.close();
+pub fn writeStructHeader(io: std.Io, path: []const u8, header: BinaryHeader) !void {
+    const file = try std.Io.Dir.cwd().createFile(io, path, .{});
+    defer file.close(io);
 
     var write_buf: [4096]u8 = undefined;
-    var file_writer = file.writer(&write_buf);
+    var file_writer = file.writer(io, &write_buf);
     const writer = &file_writer.interface;
 
     try writeIntToWriter(writer, u32, header.magic, .little);
@@ -130,25 +132,25 @@ pub fn writeStructHeader(path: []const u8, header: BinaryHeader) !void {
 }
 
 /// Read a binary header from file
-pub fn readStructHeader(path: []const u8) !BinaryHeader {
-    const file = try std.fs.cwd().openFile(path, .{});
-    defer file.close();
+pub fn readStructHeader(io: std.Io, path: []const u8) !BinaryHeader {
+    const file = try std.Io.Dir.cwd().openFile(io, path, .{});
+    defer file.close(io);
 
     return BinaryHeader{
-        .magic = try readIntFromFile(file, u32, .little),
-        .version = try readIntFromFile(file, u16, .little),
-        .flags = try readIntFromFile(file, u16, .little),
-        .data_size = try readIntFromFile(file, u64, .little),
+        .magic = try readIntFromFile(io, file, u32, .little),
+        .version = try readIntFromFile(io, file, u16, .little),
+        .flags = try readIntFromFile(io, file, u16, .little),
+        .data_size = try readIntFromFile(io, file, u64, .little),
     };
 }
 
 /// Write raw bytes with length prefix
-pub fn writeRawBytes(path: []const u8, data: []const u8) !void {
-    const file = try std.fs.cwd().createFile(path, .{});
-    defer file.close();
+pub fn writeRawBytes(io: std.Io, path: []const u8, data: []const u8) !void {
+    const file = try std.Io.Dir.cwd().createFile(io, path, .{});
+    defer file.close(io);
 
     var write_buf: [4096]u8 = undefined;
-    var file_writer = file.writer(&write_buf);
+    var file_writer = file.writer(io, &write_buf);
     const writer = &file_writer.interface;
 
     try writeIntToWriter(writer, u64, data.len, .little);
@@ -157,15 +159,16 @@ pub fn writeRawBytes(path: []const u8, data: []const u8) !void {
 }
 
 /// Read raw bytes with length prefix
-pub fn readRawBytes(allocator: std.mem.Allocator, path: []const u8) ![]u8 {
-    const file = try std.fs.cwd().openFile(path, .{});
-    defer file.close();
+pub fn readRawBytes(io: std.Io, allocator: std.mem.Allocator, path: []const u8) ![]u8 {
+    const file = try std.Io.Dir.cwd().openFile(io, path, .{});
+    defer file.close(io);
 
-    const length = try readIntFromFile(file, u64, .little);
+    const length = try readIntFromFile(io, file, u64, .little);
     const data = try allocator.alloc(u8, length);
     errdefer allocator.free(data);
 
-    const bytes_read = try file.read(data);
+    var reader = file.readerStreaming(io, &.{});
+    const bytes_read = try reader.interface.readSliceShort(data);
     if (bytes_read != length) return error.UnexpectedEndOfFile;
 
     return data;
@@ -183,22 +186,22 @@ pub const Point3D = struct {
         try writeIntToWriter(writer, u32, @bitCast(self.z), .little);
     }
 
-    pub fn read(file: std.fs.File) !Point3D {
+    pub fn read(io: std.Io, file: std.Io.File) !Point3D {
         return Point3D{
-            .x = @bitCast(try readIntFromFile(file, u32, .little)),
-            .y = @bitCast(try readIntFromFile(file, u32, .little)),
-            .z = @bitCast(try readIntFromFile(file, u32, .little)),
+            .x = @bitCast(try readIntFromFile(io, file, u32, .little)),
+            .y = @bitCast(try readIntFromFile(io, file, u32, .little)),
+            .z = @bitCast(try readIntFromFile(io, file, u32, .little)),
         };
     }
 };
 
 /// Write an array of 3D points to file
-pub fn writeMesh(path: []const u8, points: []const Point3D) !void {
-    const file = try std.fs.cwd().createFile(path, .{});
-    defer file.close();
+pub fn writeMesh(io: std.Io, path: []const u8, points: []const Point3D) !void {
+    const file = try std.Io.Dir.cwd().createFile(io, path, .{});
+    defer file.close(io);
 
     var write_buf: [4096]u8 = undefined;
-    var file_writer = file.writer(&write_buf);
+    var file_writer = file.writer(io, &write_buf);
     const writer = &file_writer.interface;
 
     try writeIntToWriter(writer, u64, points.len, .little);
@@ -211,16 +214,16 @@ pub fn writeMesh(path: []const u8, points: []const Point3D) !void {
 }
 
 /// Read an array of 3D points from file
-pub fn readMesh(allocator: std.mem.Allocator, path: []const u8) ![]Point3D {
-    const file = try std.fs.cwd().openFile(path, .{});
-    defer file.close();
+pub fn readMesh(io: std.Io, allocator: std.mem.Allocator, path: []const u8) ![]Point3D {
+    const file = try std.Io.Dir.cwd().openFile(io, path, .{});
+    defer file.close(io);
 
-    const count = try readIntFromFile(file, u64, .little);
+    const count = try readIntFromFile(io, file, u64, .little);
     const points = try allocator.alloc(Point3D, count);
     errdefer allocator.free(points);
 
     for (points) |*point| {
-        point.* = try Point3D.read(file);
+        point.* = try Point3D.read(io, file);
     }
 
     return points;
@@ -229,12 +232,12 @@ pub fn readMesh(allocator: std.mem.Allocator, path: []const u8) ![]Point3D {
 
 // ANCHOR: endianness_validation
 /// Write with big-endian byte order
-pub fn writeWithBigEndian(path: []const u8, value: u32) !void {
-    const file = try std.fs.cwd().createFile(path, .{});
-    defer file.close();
+pub fn writeWithBigEndian(io: std.Io, path: []const u8, value: u32) !void {
+    const file = try std.Io.Dir.cwd().createFile(io, path, .{});
+    defer file.close(io);
 
     var write_buf: [4096]u8 = undefined;
-    var file_writer = file.writer(&write_buf);
+    var file_writer = file.writer(io, &write_buf);
     const writer = &file_writer.interface;
 
     try writeIntToWriter(writer, u32, value, .big);
@@ -242,24 +245,25 @@ pub fn writeWithBigEndian(path: []const u8, value: u32) !void {
 }
 
 /// Read with specified endianness
-pub fn readWithEndianness(path: []const u8, endian: std.builtin.Endian) !u32 {
-    const file = try std.fs.cwd().openFile(path, .{});
-    defer file.close();
+pub fn readWithEndianness(io: std.Io, path: []const u8, endian: std.builtin.Endian) !u32 {
+    const file = try std.Io.Dir.cwd().openFile(io, path, .{});
+    defer file.close(io);
 
-    return try readIntFromFile(file, u32, endian);
+    return try readIntFromFile(io, file, u32, endian);
 }
 
 /// Write mixed binary data (header + payload)
 pub fn writeCompleteFile(
+    io: std.Io,
     path: []const u8,
     magic: u32,
     data: []const u8,
 ) !void {
-    const file = try std.fs.cwd().createFile(path, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().createFile(io, path, .{});
+    defer file.close(io);
 
     var write_buf: [4096]u8 = undefined;
-    var file_writer = file.writer(&write_buf);
+    var file_writer = file.writer(io, &write_buf);
     const writer = &file_writer.interface;
 
     const header = BinaryHeader{
@@ -280,18 +284,19 @@ pub fn writeCompleteFile(
 
 /// Read and validate complete binary file
 pub fn readCompleteFile(
+    io: std.Io,
     allocator: std.mem.Allocator,
     path: []const u8,
     expected_magic: u32,
 ) ![]u8 {
-    const file = try std.fs.cwd().openFile(path, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().openFile(io, path, .{});
+    defer file.close(io);
 
     const header = BinaryHeader{
-        .magic = try readIntFromFile(file, u32, .little),
-        .version = try readIntFromFile(file, u16, .little),
-        .flags = try readIntFromFile(file, u16, .little),
-        .data_size = try readIntFromFile(file, u64, .little),
+        .magic = try readIntFromFile(io, file, u32, .little),
+        .version = try readIntFromFile(io, file, u16, .little),
+        .flags = try readIntFromFile(io, file, u16, .little),
+        .data_size = try readIntFromFile(io, file, u64, .little),
     };
 
     if (header.magic != expected_magic) return error.InvalidMagicNumber;
@@ -300,7 +305,8 @@ pub fn readCompleteFile(
     const data = try allocator.alloc(u8, header.data_size);
     errdefer allocator.free(data);
 
-    const bytes_read = try file.read(data);
+    var reader = file.readerStreaming(io, &.{});
+    const bytes_read = try reader.interface.readSliceShort(data);
     if (bytes_read != header.data_size) return error.UnexpectedEndOfFile;
 
     return data;
@@ -310,11 +316,12 @@ pub fn readCompleteFile(
 // Tests
 
 test "write and read integers" {
+    const io = std.testing.io;
     const test_path = "test_integers.bin";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
-    try writeIntegers(test_path);
-    const results = try readIntegers(test_path);
+    try writeIntegers(io, test_path);
+    const results = try readIntegers(io, test_path);
 
     try testing.expectEqual(@as(i64, 255), results[0]);
     try testing.expectEqual(@as(i64, 65535), results[1]);
@@ -326,14 +333,15 @@ test "write and read integers" {
 }
 
 test "write and read floats" {
+    const io = std.testing.io;
     const allocator = testing.allocator;
     const test_path = "test_floats.bin";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
     const input = [_]f64{ 3.14159, 2.71828, 1.41421, -273.15 };
-    try writeBinaryFloats(test_path, &input);
+    try writeBinaryFloats(io, test_path, &input);
 
-    const output = try readBinaryFloats(allocator, test_path);
+    const output = try readBinaryFloats(io, allocator, test_path);
     defer allocator.free(output);
 
     try testing.expectEqual(@as(usize, 4), output.len);
@@ -344,8 +352,9 @@ test "write and read floats" {
 }
 
 test "write and read struct header" {
+    const io = std.testing.io;
     const test_path = "test_header.bin";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
     const header = BinaryHeader{
         .magic = 0x12345678,
@@ -354,8 +363,8 @@ test "write and read struct header" {
         .data_size = 1024,
     };
 
-    try writeStructHeader(test_path, header);
-    const read_header = try readStructHeader(test_path);
+    try writeStructHeader(io, test_path, header);
+    const read_header = try readStructHeader(io, test_path);
 
     try testing.expectEqual(header.magic, read_header.magic);
     try testing.expectEqual(header.version, read_header.version);
@@ -364,23 +373,25 @@ test "write and read struct header" {
 }
 
 test "write and read raw bytes" {
+    const io = std.testing.io;
     const allocator = testing.allocator;
     const test_path = "test_raw_bytes.bin";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
     const input = "Hello, Binary World!";
-    try writeRawBytes(test_path, input);
+    try writeRawBytes(io, test_path, input);
 
-    const output = try readRawBytes(allocator, test_path);
+    const output = try readRawBytes(io, allocator, test_path);
     defer allocator.free(output);
 
     try testing.expectEqualStrings(input, output);
 }
 
 test "write and read mesh" {
+    const io = std.testing.io;
     const allocator = testing.allocator;
     const test_path = "test_mesh.bin";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
     const input_points = [_]Point3D{
         .{ .x = 1.0, .y = 2.0, .z = 3.0 },
@@ -388,9 +399,9 @@ test "write and read mesh" {
         .{ .x = 7.0, .y = 8.0, .z = 9.0 },
     };
 
-    try writeMesh(test_path, &input_points);
+    try writeMesh(io, test_path, &input_points);
 
-    const output_points = try readMesh(allocator, test_path);
+    const output_points = try readMesh(io, allocator, test_path);
     defer allocator.free(output_points);
 
     try testing.expectEqual(@as(usize, 3), output_points.len);
@@ -403,64 +414,69 @@ test "write and read mesh" {
 }
 
 test "big-endian vs little-endian" {
+    const io = std.testing.io;
     const test_path = "test_endian.bin";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
     const value: u32 = 0x12345678;
-    try writeWithBigEndian(test_path, value);
+    try writeWithBigEndian(io, test_path, value);
 
-    const big_result = try readWithEndianness(test_path, .big);
+    const big_result = try readWithEndianness(io, test_path, .big);
     try testing.expectEqual(value, big_result);
 
     // Reading with wrong endianness gives swapped bytes
-    const little_result = try readWithEndianness(test_path, .little);
+    const little_result = try readWithEndianness(io, test_path, .little);
     try testing.expectEqual(@as(u32, 0x78563412), little_result);
 }
 
 test "complete file with validation" {
+    const io = std.testing.io;
     const allocator = testing.allocator;
     const test_path = "test_complete.bin";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
     const magic: u32 = 0xDEADBEEF;
     const data = "Test payload data";
 
-    try writeCompleteFile(test_path, magic, data);
+    try writeCompleteFile(io, test_path, magic, data);
 
-    const output = try readCompleteFile(allocator, test_path, magic);
+    const output = try readCompleteFile(io, allocator, test_path, magic);
     defer allocator.free(output);
 
     try testing.expectEqualStrings(data, output);
 }
 
 test "invalid magic number" {
+    const io = std.testing.io;
     const allocator = testing.allocator;
     const test_path = "test_bad_magic.bin";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
-    try writeCompleteFile(test_path, 0x12345678, "data");
+    try writeCompleteFile(io, test_path, 0x12345678, "data");
 
-    const result = readCompleteFile(allocator, test_path, 0xABCDEF00);
+    const result = readCompleteFile(io, allocator, test_path, 0xABCDEF00);
     try testing.expectError(error.InvalidMagicNumber, result);
 }
 
 test "empty binary data" {
+    const io = std.testing.io;
     const allocator = testing.allocator;
     const test_path = "test_empty.bin";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
-    try writeRawBytes(test_path, "");
+    try writeRawBytes(io, test_path, "");
 
-    const output = try readRawBytes(allocator, test_path);
+    const output = try readRawBytes(io, allocator, test_path);
     defer allocator.free(output);
 
     try testing.expectEqual(@as(usize, 0), output.len);
 }
 
 test "large binary array" {
+    const io = std.testing.io;
     const allocator = testing.allocator;
     const test_path = "test_large.bin";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
     // Create array of 1000 floats
     const input = try allocator.alloc(f64, 1000);
@@ -470,9 +486,9 @@ test "large binary array" {
         val.* = @as(f64, @floatFromInt(i)) * 1.5;
     }
 
-    try writeBinaryFloats(test_path, input);
+    try writeBinaryFloats(io, test_path, input);
 
-    const output = try readBinaryFloats(allocator, test_path);
+    const output = try readBinaryFloats(io, allocator, test_path);
     defer allocator.free(output);
 
     try testing.expectEqual(input.len, output.len);
@@ -482,16 +498,17 @@ test "large binary array" {
 }
 
 test "memory safety with errdefer" {
+    const io = std.testing.io;
     const allocator = testing.allocator;
     const test_path = "test_truncated.bin";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
     // Write incomplete file
-    const file = try std.fs.cwd().createFile(test_path, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().createFile(io, test_path, .{});
+    defer file.close(io);
 
     var write_buf: [4096]u8 = undefined;
-    var file_writer = file.writer(&write_buf);
+    var file_writer = file.writer(io, &write_buf);
     const writer = &file_writer.interface;
 
     // Write length but no data
@@ -499,21 +516,22 @@ test "memory safety with errdefer" {
     try writer.flush();
 
     // This should fail and not leak memory
-    const result = readRawBytes(allocator, test_path);
+    const result = readRawBytes(io, allocator, test_path);
     try testing.expectError(error.UnexpectedEndOfFile, result);
 }
 
 test "binary file size calculation" {
+    const io = std.testing.io;
     const test_path = "test_size.bin";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
     const values = [_]f64{ 1.0, 2.0, 3.0, 4.0, 5.0 };
-    try writeBinaryFloats(test_path, &values);
+    try writeBinaryFloats(io, test_path, &values);
 
-    const file = try std.fs.cwd().openFile(test_path, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().openFile(io, test_path, .{});
+    defer file.close(io);
 
-    const file_size = (try file.stat()).size;
+    const file_size = (try file.stat(io)).size;
     const expected_size = values.len * @sizeOf(f64);
 
     try testing.expectEqual(expected_size, file_size);

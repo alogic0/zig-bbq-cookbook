@@ -239,7 +239,7 @@ fn findCommonWords(
     text1: []const []const u8,
     text2: []const []const u8,
 ) !std.StringHashMap(void) {
-    // Build sets from both texts
+    // Build set from first text
     var words1 = std.StringHashMap(void).init(allocator);
     defer words1.deinit();
 

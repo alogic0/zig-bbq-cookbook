@@ -67,6 +67,10 @@ pub fn Chain2(comptime T: type) type {
             if (self.index >= total) return 0;
             return total - self.index;
         }
+
+        pub fn reset(self: *Self) void {
+            self.index = 0;
+        }
     };
 }
 
@@ -116,6 +120,11 @@ pub fn ChainMany(comptime T: type) type {
             }
 
             return null;
+        }
+
+        pub fn reset(self: *Self) void {
+            self.sequence_index = 0;
+            self.item_index = 0;
         }
     };
 }
@@ -202,8 +211,7 @@ pub fn Interleave(comptime T: type) type {
         }
 
         pub fn next(self: *Self) ?T {
-            while (self.index < self.first.len or
-                   self.index < self.second.len) {
+            while (self.index < self.first.len or self.index < self.second.len) {
                 if (self.take_from_first) {
                     self.take_from_first = false;
                     if (self.index < self.first.len) {
@@ -217,6 +225,10 @@ pub fn Interleave(comptime T: type) type {
                         null;
                     self.index += 1;
                     if (item != null) return item;
+                    // If second is exhausted, continue to first
+                    if (self.index < self.first.len) {
+                        return self.first[self.index];
+                    }
                 }
             }
 
@@ -243,18 +255,46 @@ pub fn RoundRobin(comptime T: type) type {
         sequences: []const []const T,
         sequence_index: usize,
         position: usize,
+        active_count: usize,
 
         pub fn init(sequences: []const []const T) Self {
+            var active: usize = 0;
+            for (sequences) |seq| {
+                if (seq.len > 0) active += 1;
+            }
+
             return Self{
                 .sequences = sequences,
                 .sequence_index = 0,
                 .position = 0,
+                .active_count = active,
             };
         }
 
         pub fn next(self: *Self) ?T {
-            // Take one from each sequence in turn
-            // ...implementation...
+            if (self.active_count == 0) return null;
+
+            var attempts: usize = 0;
+            while (attempts < self.sequences.len) : (attempts += 1) {
+                const seq = self.sequences[self.sequence_index];
+
+                if (self.position < seq.len) {
+                    const item = seq[self.position];
+                    self.sequence_index = (self.sequence_index + 1) % self.sequences.len;
+
+                    // Check if we completed a round
+                    if (self.sequence_index == 0) {
+                        self.position += 1;
+                    }
+
+                    return item;
+                }
+
+                // This sequence is exhausted
+                self.sequence_index = (self.sequence_index + 1) % self.sequences.len;
+            }
+
+            return null;
         }
     };
 }
@@ -307,6 +347,10 @@ pub fn Cycle(comptime T: type) type {
 
             return item;
         }
+
+        pub fn getCyclesCompleted(self: *const Self) usize {
+            return self.cycles_completed;
+        }
     };
 }
 
@@ -330,9 +374,9 @@ var iter = Cycle(i32).init(&pattern, 2);
 **Concat (eager):**
 ```zig
 // Requires allocation
-var result = try std.ArrayList(i32).init(allocator);
-try result.appendSlice(first);
-try result.appendSlice(second);
+var result = std.ArrayList(i32).empty;
+try result.appendSlice(allocator, first);
+try result.appendSlice(allocator, second);
 ```
 
 Use chain when you only need to iterate once. Use concat when you need random access to the combined sequence.

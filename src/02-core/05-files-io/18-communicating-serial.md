@@ -29,14 +29,14 @@ You need to communicate with hardware devices via serial ports (RS-232, USB-to-s
 Common serial port paths:
 
 ```zig
-pub fn openSerialPort(allocator: std.mem.Allocator, device: []const u8, baud_rate: u32) !SerialPort {
+pub fn openSerialPort(io: std.Io, allocator: std.mem.Allocator, device: []const u8, baud_rate: u32) !SerialPort {
     const builtin = @import("builtin");
     if (builtin.os.tag == .windows) {
         return error.NotSupported;
     }
 
     _ = allocator;
-    return SerialPort.open(device, baud_rate);
+    return SerialPort.open(io, device, baud_rate);
 }
 
 test "open serial port" {
@@ -53,19 +53,18 @@ test "open serial port" {
 Set communication speed:
 
 ```zig
-pub fn setBaudRate(file: std.fs.File, baud_rate: u32) !void {
+pub fn setBaudRate(file: std.Io.File, baud_rate: u32) !void {
     const builtin = @import("builtin");
     if (builtin.os.tag == .windows) {
         return error.NotSupported;
     }
 
-    var termios = try std.posix.tcgetattr(file.handle);
+    var termios = try getAttributes(file.handle);
 
-    const speed = baudToSpeed(baud_rate);
-    termios.ispeed = speed;
-    termios.ospeed = speed;
+    const speed = try baudToSpeed(baud_rate);
+    if (c.cfsetispeed(&termios, speed) != 0 or c.cfsetospeed(&termios, speed) != 0) return error.InvalidBaudRate;
 
-    try std.posix.tcsetattr(file.handle, .NOW, termios);
+    try setAttributes(file.handle, .NOW, termios);
 }
 ```
 
@@ -80,28 +79,28 @@ pub const Parity = enum {
     odd,
 };
 
-pub fn setParity(file: std.fs.File, parity: Parity) !void {
+pub fn setParity(file: std.Io.File, parity: Parity) !void {
     const builtin = @import("builtin");
     if (builtin.os.tag == .windows) {
         return error.NotSupported;
     }
 
-    var termios = try std.posix.tcgetattr(file.handle);
+    var termios = try getAttributes(file.handle);
 
     switch (parity) {
         .none => {
-            termios.cflag &= ~@as(u32, @intCast(std.posix.PARENB));
+            termios.c_cflag &= ~@as(u32, @intCast(c.PARENB));
         },
         .even => {
-            termios.cflag |= @as(u32, @intCast(std.posix.PARENB));
-            termios.cflag &= ~@as(u32, @intCast(std.posix.PARODD));
+            termios.c_cflag |= @as(u32, @intCast(c.PARENB));
+            termios.c_cflag &= ~@as(u32, @intCast(c.PARODD));
         },
         .odd => {
-            termios.cflag |= @as(u32, @intCast(std.posix.PARENB | std.posix.PARODD));
+            termios.c_cflag |= @as(u32, @intCast(c.PARENB | c.PARODD));
         },
     }
 
-    try std.posix.tcsetattr(file.handle, .NOW, termios);
+    try setAttributes(file.handle, .NOW, termios);
 }
 ```
 
@@ -110,21 +109,25 @@ pub fn setParity(file: std.fs.File, parity: Parity) !void {
 Configure stop bits:
 
 ```zig
-pub fn setStopBits(file: std.fs.File, stop_bits: u8) !void {
+pub fn setStopBits(file: std.Io.File, stop_bits: u8) !void {
     const builtin = @import("builtin");
     if (builtin.os.tag == .windows) {
         return error.NotSupported;
     }
 
-    var termios = try std.posix.tcgetattr(file.handle);
-
-    if (stop_bits == 1) {
-        termios.cflag &= ~@as(u32, @intCast(std.posix.CSTOPB));
-    } else {
-        termios.cflag |= @as(u32, @intCast(std.posix.CSTOPB));
+    if (stop_bits != 1 and stop_bits != 2) {
+        return error.InvalidStopBits;
     }
 
-    try std.posix.tcsetattr(file.handle, .NOW, termios);
+    var termios = try getAttributes(file.handle);
+
+    if (stop_bits == 1) {
+        termios.c_cflag &= ~@as(u32, @intCast(c.CSTOPB));
+    } else {
+        termios.c_cflag |= @as(u32, @intCast(c.CSTOPB));
+    }
+
+    try setAttributes(file.handle, .NOW, termios);
 }
 ```
 
@@ -133,27 +136,27 @@ pub fn setStopBits(file: std.fs.File, stop_bits: u8) !void {
 Configure data bits:
 
 ```zig
-pub fn setDataBits(file: std.fs.File, data_bits: u8) !void {
+pub fn setDataBits(file: std.Io.File, data_bits: u8) !void {
     const builtin = @import("builtin");
     if (builtin.os.tag == .windows) {
         return error.NotSupported;
     }
 
-    var termios = try std.posix.tcgetattr(file.handle);
+    var termios = try getAttributes(file.handle);
 
-    termios.cflag &= ~@as(u32, @intCast(std.posix.CSIZE));
+    termios.c_cflag &= ~@as(u32, @intCast(c.CSIZE));
 
     const bits = switch (data_bits) {
-        5 => std.posix.CS5,
-        6 => std.posix.CS6,
-        7 => std.posix.CS7,
-        8 => std.posix.CS8,
+        5 => c.CS5,
+        6 => c.CS6,
+        7 => c.CS7,
+        8 => c.CS8,
         else => return error.InvalidDataBits,
     };
 
-    termios.cflag |= @as(u32, @intCast(bits));
+    termios.c_cflag |= @as(u32, @intCast(bits));
 
-    try std.posix.tcsetattr(file.handle, .NOW, termios);
+    try setAttributes(file.handle, .NOW, termios);
 }
 ```
 
@@ -168,30 +171,30 @@ pub const FlowControl = enum {
     hardware,
 };
 
-pub fn setFlowControl(file: std.fs.File, flow: FlowControl) !void {
+pub fn setFlowControl(file: std.Io.File, flow: FlowControl) !void {
     const builtin = @import("builtin");
     if (builtin.os.tag == .windows) {
         return error.NotSupported;
     }
 
-    var termios = try std.posix.tcgetattr(file.handle);
+    var termios = try getAttributes(file.handle);
 
     switch (flow) {
         .none => {
-            termios.iflag &= ~@as(u32, @intCast(std.posix.IXON | std.posix.IXOFF | std.posix.IXANY));
-            termios.cflag &= ~@as(u32, @intCast(std.posix.CRTSCTS));
+            termios.c_iflag &= ~@as(u32, @intCast(c.IXON | c.IXOFF | c.IXANY));
+            termios.c_cflag &= ~@as(u32, @intCast(c.CRTSCTS));
         },
         .software => {
-            termios.iflag |= @as(u32, @intCast(std.posix.IXON | std.posix.IXOFF));
-            termios.cflag &= ~@as(u32, @intCast(std.posix.CRTSCTS));
+            termios.c_iflag |= @as(u32, @intCast(c.IXON | c.IXOFF));
+            termios.c_cflag &= ~@as(u32, @intCast(c.CRTSCTS));
         },
         .hardware => {
-            termios.iflag &= ~@as(u32, @intCast(std.posix.IXON | std.posix.IXOFF | std.posix.IXANY));
-            termios.cflag |= @as(u32, @intCast(std.posix.CRTSCTS));
+            termios.c_iflag &= ~@as(u32, @intCast(c.IXON | c.IXOFF | c.IXANY));
+            termios.c_cflag |= @as(u32, @intCast(c.CRTSCTS));
         },
     }
 
-    try std.posix.tcsetattr(file.handle, .NOW, termios);
+    try setAttributes(file.handle, .NOW, termios);
 }
 ```
 
@@ -200,18 +203,18 @@ pub fn setFlowControl(file: std.fs.File, flow: FlowControl) !void {
 Control read/write timeouts:
 
 ```zig
-pub fn setTimeout(file: std.fs.File, timeout_deciseconds: u8) !void {
+pub fn setTimeout(file: std.Io.File, timeout_deciseconds: u8) !void {
     const builtin = @import("builtin");
     if (builtin.os.tag == .windows) {
         return error.NotSupported;
     }
 
-    var termios = try std.posix.tcgetattr(file.handle);
+    var termios = try getAttributes(file.handle);
 
-    termios.cc[std.posix.V.TIME] = timeout_deciseconds;
-    termios.cc[std.posix.V.MIN] = 0;
+    termios.c_cc[c.VTIME] = timeout_deciseconds;
+    termios.c_cc[c.VMIN] = 0;
 
-    try std.posix.tcsetattr(file.handle, .NOW, termios);
+    try setAttributes(file.handle, .NOW, termios);
 }
 ```
 
@@ -220,31 +223,31 @@ pub fn setTimeout(file: std.fs.File, timeout_deciseconds: u8) !void {
 Discard buffered data:
 
 ```zig
-pub fn flushInput(file: std.fs.File) !void {
+pub fn flushInput(file: std.Io.File) !void {
     const builtin = @import("builtin");
     if (builtin.os.tag == .windows) {
         return error.NotSupported;
     }
 
-    try std.posix.tcflush(file.handle, .IFLUSH);
+    if (c.tcflush(file.handle, c.TCIFLUSH) != 0) return error.FlushFailed;
 }
 
-pub fn flushOutput(file: std.fs.File) !void {
+pub fn flushOutput(file: std.Io.File) !void {
     const builtin = @import("builtin");
     if (builtin.os.tag == .windows) {
         return error.NotSupported;
     }
 
-    try std.posix.tcflush(file.handle, .OFLUSH);
+    if (c.tcflush(file.handle, c.TCOFLUSH) != 0) return error.FlushFailed;
 }
 
-pub fn flushBoth(file: std.fs.File) !void {
+pub fn flushBoth(file: std.Io.File) !void {
     const builtin = @import("builtin");
     if (builtin.os.tag == .windows) {
         return error.NotSupported;
     }
 
-    try std.posix.tcflush(file.handle, .IOFLUSH);
+    if (c.tcflush(file.handle, c.TCIOFLUSH) != 0) return error.FlushFailed;
 }
 ```
 
@@ -253,11 +256,11 @@ pub fn flushBoth(file: std.fs.File) !void {
 Read from serial port:
 
 ```zig
-pub fn readLine(file: std.fs.File, buffer: []u8, delimiter: u8) ![]const u8 {
+pub fn readLine(io: std.Io, file: std.Io.File, buffer: []u8, delimiter: u8) ![]const u8 {
     var pos: usize = 0;
 
     while (pos < buffer.len) {
-        const n = try file.read(buffer[pos..pos + 1]);
+        const n = try file.readStreaming(io, &.{buffer[pos .. pos + 1]});
         if (n == 0) break;
 
         if (buffer[pos] == delimiter) {
@@ -270,11 +273,11 @@ pub fn readLine(file: std.fs.File, buffer: []u8, delimiter: u8) ![]const u8 {
     return buffer[0..pos];
 }
 
-pub fn readExactly(file: std.fs.File, buffer: []u8) !void {
+pub fn readExactly(io: std.Io, file: std.Io.File, buffer: []u8) !void {
     var pos: usize = 0;
 
     while (pos < buffer.len) {
-        const n = try file.read(buffer[pos..]);
+        const n = try file.readStreaming(io, &.{buffer[pos..]});
         if (n == 0) return error.EndOfStream;
         pos += n;
     }
@@ -286,14 +289,14 @@ pub fn readExactly(file: std.fs.File, buffer: []u8) !void {
 Write to serial port:
 
 ```zig
-pub fn writeLine(file: std.fs.File, data: []const u8) !void {
-    try file.writeAll(data);
-    try file.writeAll("\r\n");
+pub fn writeLine(io: std.Io, file: std.Io.File, data: []const u8) !void {
+    try file.writeStreamingAll(io, data);
+    try file.writeStreamingAll(io, "\r\n");
 }
 
-pub fn writeCommand(file: std.fs.File, command: []const u8) !void {
-    try file.writeAll(command);
-    try file.writeAll("\r");
+pub fn writeCommand(io: std.Io, file: std.Io.File, command: []const u8) !void {
+    try file.writeStreamingAll(io, command);
+    try file.writeStreamingAll(io, "\r");
 }
 ```
 
@@ -311,14 +314,14 @@ pub const SerialConfig = struct {
     timeout_deciseconds: u8 = 10,
 };
 
-pub fn openConfigured(path: []const u8, config: SerialConfig) !SerialPort {
+pub fn openConfigured(io: std.Io, path: []const u8, config: SerialConfig) !SerialPort {
     const builtin = @import("builtin");
     if (builtin.os.tag == .windows) {
         return error.NotSupported;
     }
 
-    var port = try SerialPort.open(path, config.baud_rate);
-    errdefer port.close();
+    var port = try SerialPort.open(io, path, config.baud_rate);
+    errdefer port.close(io);
 
     try setDataBits(port.file, config.data_bits);
     try setStopBits(port.file, config.stop_bits);
@@ -335,12 +338,12 @@ pub fn openConfigured(path: []const u8, config: SerialConfig) !SerialPort {
 Communicating with modems:
 
 ```zig
-pub fn sendATCommand(port: *SerialPort, command: []const u8, response_buffer: []u8) ![]const u8 {
+pub fn sendATCommand(io: std.Io, port: *SerialPort, command: []const u8, response_buffer: []u8) ![]const u8 {
     try flushBoth(port.file);
 
-    try writeCommand(port.file, command);
+    try writeCommand(io, port.file, command);
 
-    const response = try readLine(port.file, response_buffer, '\n');
+    const response = try readLine(io, port.file, response_buffer, '\n');
 
     return response;
 }
@@ -355,11 +358,11 @@ pub fn sendATCommand(port: *SerialPort, command: []const u8, response_buffer: []
 
 **Error handling:**
 ```zig
-const port = SerialPort.open("/dev/ttyUSB0", 115200) catch |err| {
+var port = SerialPort.open(io, "/dev/ttyUSB0", 115200) catch |err| {
     std.log.err("Failed to open serial port: {}", .{err});
     return err;
 };
-defer port.close();
+defer port.close(io);
 ```
 
 **Timeouts:**
@@ -379,10 +382,10 @@ defer port.close();
 
 ### Related Functions
 
-- `std.posix.tcgetattr()` - Get terminal attributes
-- `std.posix.tcsetattr()` - Set terminal attributes
+- `c.tcgetattr()` - Get terminal attributes through the translated termios header
+- `c.tcsetattr()` - Set terminal attributes through the translated termios header
 - `std.posix.tcflush()` - Flush terminal buffers
 - `std.posix.tcdrain()` - Wait for output to drain
-- `std.fs.File.read()` - Read data
-- `std.fs.File.writeAll()` - Write data
-- `std.fs.cwd().openFile()` - Open file/device
+- `std.Io.File.readStreaming()` - Read data
+- `std.Io.File.writeStreamingAll()` - Write data
+- `std.Io.Dir.cwd().openFile()` - Open file/device

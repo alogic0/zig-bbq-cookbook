@@ -1,5 +1,5 @@
 // Recipe 2.7: Stripping unwanted characters
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates removing unwanted characters from strings,
 // including whitespace trimming, character filtering, and cleanup operations.
@@ -17,12 +17,12 @@ pub fn trim(text: []const u8) []const u8 {
 
 /// Remove whitespace from start only
 pub fn trimLeft(text: []const u8) []const u8 {
-    return mem.trimLeft(u8, text, " \t\n\r");
+    return mem.trimStart(u8, text, " \t\n\r");
 }
 
 /// Remove whitespace from end only
 pub fn trimRight(text: []const u8) []const u8 {
-    return mem.trimRight(u8, text, " \t\n\r");
+    return mem.trimEnd(u8, text, " \t\n\r");
 }
 
 /// Remove specific characters from both ends
@@ -32,12 +32,12 @@ pub fn trimChars(text: []const u8, chars: []const u8) []const u8 {
 
 /// Remove specific characters from start
 pub fn trimLeftChars(text: []const u8, chars: []const u8) []const u8 {
-    return mem.trimLeft(u8, text, chars);
+    return mem.trimStart(u8, text, chars);
 }
 
 /// Remove specific characters from end
 pub fn trimRightChars(text: []const u8, chars: []const u8) []const u8 {
-    return mem.trimRight(u8, text, chars);
+    return mem.trimEnd(u8, text, chars);
 }
 // ANCHOR_END: basic_trimming
 
@@ -48,7 +48,7 @@ pub fn removeChars(
     text: []const u8,
     chars_to_remove: []const u8,
 ) ![]u8 {
-    var result = std.ArrayList(u8){};
+    var result = std.ArrayList(u8).empty;
     errdefer result.deinit(allocator);
 
     for (text) |char| {
@@ -73,7 +73,7 @@ pub fn keepChars(
     text: []const u8,
     chars_to_keep: []const u8,
 ) ![]u8 {
-    var result = std.ArrayList(u8){};
+    var result = std.ArrayList(u8).empty;
     errdefer result.deinit(allocator);
 
     for (text) |char| {
@@ -95,7 +95,7 @@ pub fn removeNonAlphanumeric(
     allocator: mem.Allocator,
     text: []const u8,
 ) ![]u8 {
-    var result = std.ArrayList(u8){};
+    var result = std.ArrayList(u8).empty;
     errdefer result.deinit(allocator);
 
     for (text) |char| {
@@ -112,7 +112,7 @@ pub fn removeNonAlphabetic(
     allocator: mem.Allocator,
     text: []const u8,
 ) ![]u8 {
-    var result = std.ArrayList(u8){};
+    var result = std.ArrayList(u8).empty;
     errdefer result.deinit(allocator);
 
     for (text) |char| {
@@ -130,7 +130,7 @@ pub fn removeNonDigits(
     allocator: mem.Allocator,
     text: []const u8,
 ) ![]u8 {
-    var result = std.ArrayList(u8){};
+    var result = std.ArrayList(u8).empty;
     errdefer result.deinit(allocator);
 
     for (text) |char| {
@@ -147,7 +147,7 @@ pub fn collapseSpaces(
     allocator: mem.Allocator,
     text: []const u8,
 ) ![]u8 {
-    var result = std.ArrayList(u8){};
+    var result = std.ArrayList(u8).empty;
     errdefer result.deinit(allocator);
 
     var prev_was_space = false;
@@ -168,7 +168,7 @@ pub fn removeControlChars(
     allocator: mem.Allocator,
     text: []const u8,
 ) ![]u8 {
-    var result = std.ArrayList(u8){};
+    var result = std.ArrayList(u8).empty;
     errdefer result.deinit(allocator);
 
     for (text) |char| {

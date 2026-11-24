@@ -1,5 +1,5 @@
 // Recipe 3.2: Performing accurate decimal calculations
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates fixed-point arithmetic for accurate decimal calculations,
 // avoiding floating-point precision issues common in financial and precise calculations.
@@ -77,9 +77,9 @@ pub fn FixedDecimal(comptime decimal_places: u8) type {
         pub fn toInt(self: Self) i64 {
             return @divTrunc(self.value, scale_factor);
         }
-// ANCHOR_END: fixed_decimal_type
+        // ANCHOR_END: fixed_decimal_type
 
-// ANCHOR: arithmetic_operations
+        // ANCHOR: arithmetic_operations
         /// Add two fixed decimals
         pub fn add(self: Self, other: Self) Self {
             return .{ .value = self.value + other.value };
@@ -139,7 +139,7 @@ pub fn FixedDecimal(comptime decimal_places: u8) type {
                 return .{ .value = rounded };
             }
         }
-// ANCHOR_END: arithmetic_operations
+        // ANCHOR_END: arithmetic_operations
     };
 }
 

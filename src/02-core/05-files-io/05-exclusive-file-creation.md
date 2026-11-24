@@ -30,10 +30,10 @@ Without `exclusive = true`, `createFile` will truncate existing files:
 
 ```zig
 // This WILL overwrite existing files (default behavior)
-const file = try std.fs.cwd().createFile("data.txt", .{});
+const file = try std.Io.Dir.cwd().createFile(io, "data.txt", .{});
 
 // This will NOT overwrite - fails with PathAlreadyExists
-const file = try std.fs.cwd().createFile("data.txt", .{
+const file = try std.Io.Dir.cwd().createFile(io, "data.txt", .{
     .exclusive = true,
 });
 ```
@@ -43,9 +43,9 @@ const file = try std.fs.cwd().createFile("data.txt", .{
 When a file already exists, the operation returns `error.PathAlreadyExists`:
 
 ```zig
-const result = std.fs.cwd().createFile(path, .{ .exclusive = true });
+const result = std.Io.Dir.cwd().createFile(io, path, .{ .exclusive = true });
 if (result) |file| {
-    defer file.close();
+    defer file.close(io);
     // File created successfully, write data
     try file.writeAll(data);
 } else |err| switch (err) {
@@ -63,23 +63,23 @@ if (result) |file| {
 **Lock Files**: Prevent multiple processes from running simultaneously:
 
 ```zig
-pub fn acquireLock(lock_path: []const u8) !std.fs.File {
-    return std.fs.cwd().createFile(lock_path, .{
+pub fn acquireLock(io: std.Io, lock_path: []const u8) !std.Io.File {
+    return std.Io.Dir.cwd().createFile(io, lock_path, .{
         .exclusive = true,
     });
 }
 
-pub fn releaseLock(lock: std.fs.File, lock_path: []const u8) void {
-    lock.close();
-    std.fs.cwd().deleteFile(lock_path) catch {};
+pub fn releaseLock(io: std.Io, lock: std.Io.File, lock_path: []const u8) void {
+    lock.close(io);
+    std.Io.Dir.cwd().deleteFile(io, lock_path) catch {};
 }
 ```
 
 **Unique Temporary Files**: Generate unique filenames until creation succeeds:
 
 ```zig
-pub fn createUniqueFile(allocator: std.mem.Allocator, prefix: []const u8) !struct { path: []const u8, file: std.fs.File } {
-    var prng = std.Random.DefaultPrng.init(@intCast(std.time.timestamp()));
+pub fn createUniqueFile(io: std.Io, allocator: std.mem.Allocator, prefix: []const u8) !struct { path: []const u8, file: std.Io.File } {
+    var prng = std.Random.DefaultPrng.init(@intCast(std.Io.Clock.real.now(io).toSeconds()));
     const random = prng.random();
 
     var attempts: usize = 0;
@@ -88,7 +88,7 @@ pub fn createUniqueFile(allocator: std.mem.Allocator, prefix: []const u8) !struc
         const path = try std.fmt.allocPrint(allocator, "{s}_{d}.tmp", .{ prefix, suffix });
         errdefer allocator.free(path);
 
-        const file = std.fs.cwd().createFile(path, .{
+        const file = std.Io.Dir.cwd().createFile(io, path, .{
             .exclusive = true,
         }) catch |err| {
             if (err == error.PathAlreadyExists) {
@@ -108,22 +108,22 @@ pub fn createUniqueFile(allocator: std.mem.Allocator, prefix: []const u8) !struc
 **Safe Configuration File Updates**: Write to temporary file, then atomically rename:
 
 ```zig
-pub fn safeUpdateConfig(config_path: []const u8, new_content: []const u8, allocator: std.mem.Allocator) !void {
+pub fn safeUpdateConfig(io: std.Io, config_path: []const u8, new_content: []const u8, allocator: std.mem.Allocator) !void {
     // Create unique temp file
     const temp_path = try std.fmt.allocPrint(allocator, "{s}.tmp", .{config_path});
     defer allocator.free(temp_path);
 
     // Write to temp file with exclusive creation
     {
-        const file = try std.fs.cwd().createFile(temp_path, .{
+        const file = try std.Io.Dir.cwd().createFile(io, temp_path, .{
             .exclusive = true,
         });
-        defer file.close();
-        try file.writeAll(new_content);
+        defer file.close(io);
+        try file.writeStreamingAll(io, new_content);
     }
 
     // Atomically replace original file
-    try std.fs.cwd().rename(temp_path, config_path);
+    try std.Io.Dir.cwd().rename(temp_path, .cwd(), config_path, io);
 }
 ```
 
@@ -139,27 +139,26 @@ The operation is thread-safe and process-safe, making it suitable for inter-proc
 
 ### Related Functions
 
-- `std.fs.Dir.createFile()` - Create file with options
-- `std.fs.Dir.openFile()` - Open existing file
-- `std.fs.Dir.atomicFile()` - Create temporary file for atomic updates
-- `std.fs.Dir.rename()` - Atomically replace file
+- `std.Io.Dir.createFile()` - Create file with options
+- `std.Io.Dir.openFile()` - Open existing file
+- `std.Io.Dir.createFileAtomic()` - Create temporary file for atomic updates
+- `std.Io.Dir.rename()` - Atomically replace file
 
 ### Memory Safety
 
 Always use `defer` to ensure files are closed, and `errdefer` to clean up on errors:
 
 ```zig
-pub fn writeExclusiveWithCleanup(path: []const u8, data: []const u8) !void {
-    const file = try std.fs.cwd().createFile(path, .{
+pub fn writeExclusiveWithCleanup(io: std.Io, path: []const u8, data: []const u8) !void {
+    const file = try std.Io.Dir.cwd().createFile(io, path, .{
         .exclusive = true,
     });
     errdefer {
-        file.close();
         // Clean up partial file on error
-        std.fs.cwd().deleteFile(path) catch {};
+        std.Io.Dir.cwd().deleteFile(io, path) catch {};
     }
-    defer file.close();
+    defer file.close(io);
 
-    try file.writeAll(data);
+    try file.writeStreamingAll(io, data);
 }
 ```

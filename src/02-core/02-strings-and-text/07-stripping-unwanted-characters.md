@@ -49,7 +49,7 @@ pub fn removeNonAlphanumeric(
     allocator: mem.Allocator,
     text: []const u8,
 ) ![]u8 {
-    var result = std.ArrayList(u8){};
+    var result = std.ArrayList(u8).empty;
     errdefer result.deinit(allocator);
 
     for (text) |char| {
@@ -74,7 +74,7 @@ pub fn removeNonAlphabetic(
     allocator: mem.Allocator,
     text: []const u8,
 ) ![]u8 {
-    var result = std.ArrayList(u8){};
+    var result = std.ArrayList(u8).empty;
     errdefer result.deinit(allocator);
 
     for (text) |char| {
@@ -93,7 +93,7 @@ pub fn removeNonDigits(
     allocator: mem.Allocator,
     text: []const u8,
 ) ![]u8 {
-    var result = std.ArrayList(u8){};
+    var result = std.ArrayList(u8).empty;
     errdefer result.deinit(allocator);
 
     for (text) |char| {
@@ -114,6 +114,7 @@ const filename = "my*file/name?.txt";
 const safe = try removeChars(allocator, filename, "/*?<>|:");
 defer allocator.free(safe);
 // safe is "myfilename.txt"
+
 ```
 
 **Extract Phone Number Digits:**
@@ -122,6 +123,7 @@ const phone = "(555) 123-4567";
 const digits = try removeNonDigits(allocator, phone);
 defer allocator.free(digits);
 // digits is "5551234567"
+
 ```
 
 **Clean User Input:**
@@ -135,7 +137,7 @@ pub fn collapseSpaces(
     allocator: mem.Allocator,
     text: []const u8,
 ) ![]u8 {
-    var result = std.ArrayList(u8){};
+    var result = std.ArrayList(u8).empty;
     errdefer result.deinit(allocator);
 
     var prev_was_space = false;
@@ -162,6 +164,7 @@ const text = "Hello, World! How are you?";
 const cleaned = try removeChars(allocator, text, ",.!?;:");
 defer allocator.free(cleaned);
 // cleaned is "Hello World How are you"
+
 ```
 
 **Strip URL Protocol:**
@@ -205,7 +208,8 @@ const trimmed = mem.trim(u8, "  hello  ", " ");
 **Remove operations allocate** (must free):
 ```zig
 const cleaned = try removeChars(allocator, "hello!", "!");
-defer allocator.free(cleaned);  // Must free
+defer allocator.free(cleaned); // Must free
+
 ```
 
 ### Performance
@@ -222,7 +226,7 @@ defer allocator.free(cleaned);  // Must free
 **Optimization for repeated checks:**
 ```zig
 // Build a lookup table for O(1) checks
-var to_remove = [_]bool{false} ** 256;
+var to_remove = @as([256]bool, @splat(false));
 for (chars_to_remove) |c| {
     to_remove[c] = true;
 }
@@ -244,7 +248,7 @@ pub fn removeControlChars(
     allocator: mem.Allocator,
     text: []const u8,
 ) ![]u8 {
-    var result = std.ArrayList(u8){};
+    var result = std.ArrayList(u8).empty;
     errdefer result.deinit(allocator);
 
     for (text) |char| {
@@ -378,6 +382,7 @@ const price = "Price: $19.99";
 const numbers = try removeNonDigits(allocator, price);
 defer allocator.free(numbers);
 // numbers is "1999" (cents)
+
 ```
 
 This comprehensive set of string cleaning operations handles most text sanitization needs efficiently and safely.

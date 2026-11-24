@@ -24,6 +24,7 @@ const result = try replaceFirst(allocator, text, "hello", "hi");
 defer allocator.free(result);
 
 std.debug.print("{s}\n", .{result}); // "hi hello world"
+
 ```
 
 ### Multiple Pattern Replacement - Choose Your Strategy
@@ -106,6 +107,7 @@ const entities = [_]ReplacePair{
 const result = try replaceManyOptimized(allocator, html, &entities);
 defer allocator.free(result);
 // Result: "<div>Hello & goodbye</div>"
+
 ```
 
 ### Text Normalization
@@ -123,6 +125,7 @@ const replacements = [_]ReplacePair{
 const result = try replaceManyOptimized(allocator, messy, &replacements);
 defer allocator.free(result);
 // Result: "Hello. world! How are you? "
+
 ```
 
 ### Path Separator Normalization
@@ -137,6 +140,7 @@ const replacements = [_]ReplacePair{
 const result = try replaceManyOptimized(allocator, path, &replacements);
 defer allocator.free(result);
 // Result: "/c/Users/Name/Documents/file.txt"
+
 ```
 
 ## Discussion

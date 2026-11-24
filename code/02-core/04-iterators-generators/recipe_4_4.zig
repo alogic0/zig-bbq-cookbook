@@ -1,5 +1,5 @@
 // Recipe 4.4: Implementing the iterator protocol
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates creating a standardized iterator protocol and
 // generic utilities that work with any conforming iterator.
@@ -42,7 +42,7 @@ pub fn IteratorItem(comptime Iterator: type) type {
 // ANCHOR: generic_operations
 /// Generic collect function for any iterator
 pub fn collect(comptime T: type, allocator: std.mem.Allocator, iter: anytype) !std.ArrayList(T) {
-    var list: std.ArrayList(T) = .{};
+    var list: std.ArrayList(T) = .empty;
     errdefer list.deinit(allocator);
 
     while (iter.next()) |item| {
@@ -107,7 +107,6 @@ pub fn fold(comptime T: type, comptime Acc: type, iter: anytype, initial: Acc, f
 
 // ANCHOR: example_implementations
 /// Example iterator implementations for testing
-
 pub fn RangeIterator(comptime T: type) type {
     return struct {
         const Self = @This();

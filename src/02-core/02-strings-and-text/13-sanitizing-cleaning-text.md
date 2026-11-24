@@ -37,21 +37,13 @@ Zig provides powerful string manipulation tools through `std.mem` and `std.Array
 Prevent XSS attacks by encoding HTML special characters:
 
 ```zig
-pub fn htmlEncode(allocator: std.mem.Allocator, text: []const u8) ![]u8 {
-    const entities = [_]struct { char: u8, entity: []const u8 }{
-        .{ .char = '<', .entity = "&lt;" },
-        .{ .char = '>', .entity = "&gt;" },
-        .{ .char = '&', .entity = "&amp;" },
-        .{ .char = '"', .entity = "&quot;" },
-        .{ .char = '\'', .entity = "&#39;" },
-    };
-
-    var result = std.ArrayList(u8){};
+pub fn htmlEncode(allocator: Allocator, text: []const u8) ![]u8 {
+    var result = std.ArrayList(u8).empty;
     errdefer result.deinit(allocator);
 
     for (text) |c| {
         var found = false;
-        for (entities) |entity| {
+        for (html_entities) |entity| {
             if (c == entity.char) {
                 try result.appendSlice(allocator, entity.entity);
                 found = true;
@@ -73,10 +65,7 @@ test "HTML encoding prevents XSS" {
     const safe_output = try htmlEncode(allocator, malicious_input);
     defer allocator.free(safe_output);
 
-    try std.testing.expectEqualStrings(
-        "&lt;script&gt;alert(&#39;XSS&#39;)&lt;/script&gt;",
-        safe_output
-    );
+    try std.testing.expectEqualStrings("&lt;script&gt;alert(&#39;XSS&#39;)&lt;/script&gt;", safe_output);
 }
 ```
 
@@ -94,46 +83,47 @@ pub const SanitizeOptions = struct {
     trim: bool = true,
 };
 
-pub fn sanitizeText(
-    allocator: std.mem.Allocator,
-    text: []const u8,
-    options: SanitizeOptions,
-) ![]u8 {
+pub fn sanitizeText(allocator: Allocator, text: []const u8, options: SanitizeOptions) ![]u8 {
     var current = try allocator.dupe(u8, text);
     errdefer allocator.free(current);
 
-    // Apply sanitization steps in order
+    // Step 1: Remove ANSI codes
     if (options.remove_ansi_codes) {
         const temp = try removeAnsiCodes(allocator, current);
         allocator.free(current);
         current = temp;
     }
 
+    // Step 2: Normalize line endings
     if (options.normalize_line_endings) |ending| {
         const temp = try normalizeLineEndings(allocator, current, ending);
         allocator.free(current);
         current = temp;
     }
 
+    // Step 3: Normalize whitespace
     if (options.normalize_whitespace) {
         const temp = try normalizeWhitespace(allocator, current);
         allocator.free(current);
         current = temp;
     }
 
+    // Step 4: Trim (already done by normalizeWhitespace, but handle separately if not normalizing)
     if (options.trim and !options.normalize_whitespace) {
-        const trimmed = std.mem.trim(u8, current, &[_]u8{ ' ', '\t', '\n', '\r' });
+        const trimmed = mem.trim(u8, current, &[_]u8{ ' ', '\t', '\n', '\r' });
         const temp = try allocator.dupe(u8, trimmed);
         allocator.free(current);
         current = temp;
     }
 
+    // Step 5: HTML encode
     if (options.html_encode) {
         const temp = try htmlEncode(allocator, current);
         allocator.free(current);
         current = temp;
     }
 
+    // Step 6: URL encode
     if (options.url_encode) {
         const temp = try urlEncode(allocator, current);
         allocator.free(current);
@@ -155,10 +145,7 @@ test "sanitization pipeline for web display" {
     defer allocator.free(result);
 
     // Safe to display in HTML
-    try std.testing.expectEqualStrings(
-        "&lt;script&gt;alert(&#39;test&#39;)&lt;/script&gt;",
-        result
-    );
+    try std.testing.expectEqualStrings("&lt;script&gt;alert(&#39;test&#39;)&lt;/script&gt;", result);
 }
 ```
 

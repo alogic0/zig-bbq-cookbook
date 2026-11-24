@@ -42,6 +42,7 @@ for (items, 0..) |value, index| {
 // Index 2: 30
 // Index 3: 40
 // Index 4: 50
+
 ```
 
 The `0..` syntax creates an infinite range that pairs with the array.
@@ -79,6 +80,10 @@ pub fn EnumerateIterator(comptime T: type) type {
             };
             self.index += 1;
             return pair;
+        }
+
+        pub fn reset(self: *Self) void {
+            self.index = 0;
         }
     };
 }
@@ -344,11 +349,7 @@ const names = [_][]const u8{ "Alice", "Bob", "Carol" };
 const ages = [_]u32{ 30, 25, 35 };
 
 for (names, ages, 0..) |name, age, i| {
-    std.debug.print("{}. {} is {} years old\n", .{
-        i + 1,
-        name,
-        age
-    });
+    std.debug.print("{}. {} is {} years old\n", .{ i + 1, name, age });
 }
 ```
 

@@ -1,5 +1,5 @@
 // Recipe 4.9: Iterating over all possible combinations or permutations
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates algorithms for generating combinations and permutations,
 // from basic recursive approaches to advanced iterative algorithms like Knuth's
@@ -23,7 +23,7 @@ pub fn generateCombinations(
     items: []const T,
     k: usize,
 ) !std.ArrayList([]T) {
-    var result: std.ArrayList([]T) = .{};
+    var result: std.ArrayList([]T) = .empty;
     errdefer {
         for (result.items) |combo| {
             allocator.free(combo);
@@ -75,7 +75,7 @@ pub fn generatePermutations(
     allocator: std.mem.Allocator,
     items: []const T,
 ) !std.ArrayList([]T) {
-    var result: std.ArrayList([]T) = .{};
+    var result: std.ArrayList([]T) = .empty;
     errdefer {
         for (result.items) |perm| {
             allocator.free(perm);
@@ -788,7 +788,7 @@ test "k-permutation iterator returns actual values" {
 }
 
 test "security - recursion depth limit" {
-    const items = [_]i32{1} ** 2000; // Large array
+    const items = @as([2000]i32, @splat(1)); // Large array
 
     const result = generateCombinations(i32, testing.allocator, &items, 1500);
     try testing.expectError(error.RecursionLimitExceeded, result);
@@ -805,7 +805,7 @@ test "security - overflow protection gosper" {
 
 test "security - overflow protection powerset" {
     const max_bits = @bitSizeOf(usize);
-    const items = [_]i32{1} ** (max_bits + 10);
+    const items = @as([(max_bits + 10)]i32, @splat(1));
 
     var iter = PowerSet(i32).init(&items);
 

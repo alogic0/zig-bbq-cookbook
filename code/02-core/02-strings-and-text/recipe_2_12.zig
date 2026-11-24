@@ -1,5 +1,5 @@
 // Recipe 2.12: Handling byte strings vs unicode strings
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates the difference between byte strings and Unicode strings,
 // UTF-8 iteration, validation, and proper Unicode handling in Zig.
@@ -34,7 +34,7 @@ pub fn iterateCodepoints(
     allocator: mem.Allocator,
     text: []const u8,
 ) !std.ArrayList(u21) {
-    var codepoints = std.ArrayList(u21){};
+    var codepoints = std.ArrayList(u21).empty;
     errdefer codepoints.deinit(allocator);
 
     var i: usize = 0;

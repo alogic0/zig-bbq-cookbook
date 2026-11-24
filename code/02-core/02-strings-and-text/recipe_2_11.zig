@@ -1,5 +1,5 @@
 // Recipe 2.11: Reformatting text to fixed columns
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates text wrapping, word breaking, and reformatting
 // text to fit within fixed column widths.
@@ -18,7 +18,7 @@ pub fn wrapText(
     if (width == 0) return allocator.dupe(u8, "");
     if (text.len <= width) return allocator.dupe(u8, text);
 
-    var result = std.ArrayList(u8){};
+    var result = std.ArrayList(u8).empty;
     errdefer result.deinit(allocator);
 
     var pos: usize = 0;
@@ -76,7 +76,7 @@ pub fn hardWrap(
     if (width == 0) return allocator.dupe(u8, "");
     if (text.len <= width) return allocator.dupe(u8, text);
 
-    var result = std.ArrayList(u8){};
+    var result = std.ArrayList(u8).empty;
     errdefer result.deinit(allocator);
 
     var pos: usize = 0;
@@ -102,7 +102,7 @@ pub fn splitIntoLines(
     text: []const u8,
     width: usize,
 ) !std.ArrayList([]const u8) {
-    var lines = std.ArrayList([]const u8){};
+    var lines = std.ArrayList([]const u8).empty;
     errdefer lines.deinit(allocator);
 
     var pos: usize = 0;
@@ -147,7 +147,7 @@ pub fn indent(
     text: []const u8,
     prefix: []const u8,
 ) ![]u8 {
-    var result = std.ArrayList(u8){};
+    var result = std.ArrayList(u8).empty;
     errdefer result.deinit(allocator);
 
     var lines = mem.tokenizeScalar(u8, text, '\n');
@@ -178,7 +178,7 @@ pub fn formatParagraph(
     const wrapped = try wrapText(allocator, text, width);
     defer allocator.free(wrapped);
 
-    var result = std.ArrayList(u8){};
+    var result = std.ArrayList(u8).empty;
     errdefer result.deinit(allocator);
 
     var lines = mem.tokenizeScalar(u8, wrapped, '\n');

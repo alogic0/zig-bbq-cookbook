@@ -1,5 +1,5 @@
 // Recipe 2.8: Combining and concatenating strings
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates various ways to combine and concatenate strings
 // using allocators, ArrayList, join, and format functions.
@@ -15,7 +15,7 @@ pub fn concat(
     a: []const u8,
     b: []const u8,
 ) ![]u8 {
-    var result = std.ArrayList(u8){};
+    var result = std.ArrayList(u8).empty;
     errdefer result.deinit(allocator);
 
     try result.appendSlice(allocator, a);
@@ -29,7 +29,7 @@ pub fn concatMultiple(
     allocator: mem.Allocator,
     strings: []const []const u8,
 ) ![]u8 {
-    var result = std.ArrayList(u8){};
+    var result = std.ArrayList(u8).empty;
     errdefer result.deinit(allocator);
 
     for (strings) |str| {
@@ -90,7 +90,7 @@ pub fn buildString(
     allocator: mem.Allocator,
     parts: []const []const u8,
 ) ![]u8 {
-    var builder = std.ArrayList(u8){};
+    var builder = std.ArrayList(u8).empty;
     errdefer builder.deinit(allocator);
 
     for (parts) |part| {

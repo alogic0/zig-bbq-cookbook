@@ -41,6 +41,7 @@ for (names, ages) |name, age| {
 // Alice is 30 years old
 // Bob is 25 years old
 // Carol is 35 years old
+
 ```
 
 This is the recommended approach for most cases with arrays of equal length.
@@ -82,6 +83,12 @@ pub fn Zip2(comptime T1: type, comptime T2: type) type {
             self.index += 1;
             return pair;
         }
+
+        pub fn remaining(self: *const Self) usize {
+            const min_len = @min(self.items1.len, self.items2.len);
+            if (self.index >= min_len) return 0;
+            return min_len - self.index;
+        }
     };
 }
 
@@ -101,11 +108,7 @@ while (iter.next()) |pair| {
 ### Zip3 for Three Sequences
 
 ```zig
-pub fn Zip3(
-    comptime T1: type,
-    comptime T2: type,
-    comptime T3: type
-) type {
+pub fn Zip3(comptime T1: type, comptime T2: type, comptime T3: type) type {
     return struct {
         const Self = @This();
 
@@ -157,43 +160,60 @@ pub fn Zip3(
 ```zig
 pub const ZipStrategy = enum {
     shortest, // Stop at shortest sequence
-    longest,  // Continue until longest (with optionals)
-    exact,    // Require exact length match
+    longest, // Continue until longest (requires optional values)
+    exact, // Require all sequences to have same length
 };
 
-pub fn ZipStrategic(
-    comptime T1: type,
-    comptime T2: type,
-    comptime strategy: ZipStrategy
-) type {
+pub fn ZipStrategic(comptime T1: type, comptime T2: type, comptime strategy: ZipStrategy) type {
     return struct {
-        // ...
+        const Self = @This();
 
-        pub fn init(
-            items1: []const T1,
-            items2: []const T2
-        ) !Self {
+        pub const Pair = if (strategy == .longest)
+            struct {
+                first: ?T1,
+                second: ?T2,
+            }
+        else
+            struct {
+                first: T1,
+                second: T2,
+            };
+
+        items1: []const T1,
+        items2: []const T2,
+        index: usize,
+        checked: bool,
+
+        pub fn init(items1: []const T1, items2: []const T2) !Self {
             if (strategy == .exact and items1.len != items2.len) {
                 return error.LengthMismatch;
             }
-            // ...
+
+            return Self{
+                .items1 = items1,
+                .items2 = items2,
+                .index = 0,
+                .checked = false,
+            };
         }
 
         pub fn next(self: *Self) ?Pair {
             switch (strategy) {
                 .shortest, .exact => {
-                    const min_len = @min(
-                        self.items1.len,
-                        self.items2.len
-                    );
-                    // Stop at shortest
+                    const min_len = @min(self.items1.len, self.items2.len);
+                    if (self.index >= min_len) return null;
+
+                    const pair = Pair{
+                        .first = self.items1[self.index],
+                        .second = self.items2[self.index],
+                    };
+                    self.index += 1;
+                    return pair;
                 },
                 .longest => {
-                    const max_len = @max(
-                        self.items1.len,
-                        self.items2.len
-                    );
-                    // Continue with nulls for shorter
+                    const max_len = @max(self.items1.len, self.items2.len);
+                    if (self.index >= max_len) return null;
+
                     const pair = Pair{
                         .first = if (self.index < self.items1.len)
                             self.items1[self.index]
@@ -204,7 +224,8 @@ pub fn ZipStrategic(
                         else
                             null,
                     };
-                    // ...
+                    self.index += 1;
+                    return pair;
                 },
             }
         }
@@ -233,13 +254,38 @@ var iter3 = ZipStrategic(i32, i32, .exact)
 ```zig
 pub fn ZipWithIndex(comptime T1: type, comptime T2: type) type {
     return struct {
+        const Self = @This();
+
         pub const IndexedPair = struct {
             index: usize,
             first: T1,
             second: T2,
         };
 
-        // ... implementation
+        items1: []const T1,
+        items2: []const T2,
+        index: usize,
+
+        pub fn init(items1: []const T1, items2: []const T2) Self {
+            return Self{
+                .items1 = items1,
+                .items2 = items2,
+                .index = 0,
+            };
+        }
+
+        pub fn next(self: *Self) ?IndexedPair {
+            const min_len = @min(self.items1.len, self.items2.len);
+            if (self.index >= min_len) return null;
+
+            const pair = IndexedPair{
+                .index = self.index,
+                .first = self.items1[self.index],
+                .second = self.items2[self.index],
+            };
+            self.index += 1;
+            return pair;
+        }
     };
 }
 
@@ -257,19 +303,36 @@ while (iter.next()) |item| {
 ### Zip and Transform
 
 ```zig
-pub fn ZipMap(
-    comptime T1: type,
-    comptime T2: type,
-    comptime R: type
-) type {
+pub fn ZipMap(comptime T1: type, comptime T2: type, comptime R: type) type {
     return struct {
+        const Self = @This();
         const MapFn = *const fn (T1, T2) R;
 
         items1: []const T1,
         items2: []const T2,
+        index: usize,
         map_fn: MapFn,
 
-        // ... implementation
+        pub fn init(items1: []const T1, items2: []const T2, map_fn: MapFn) Self {
+            return Self{
+                .items1 = items1,
+                .items2 = items2,
+                .index = 0,
+                .map_fn = map_fn,
+            };
+        }
+
+        pub fn next(self: *Self) ?R {
+            const min_len = @min(self.items1.len, self.items2.len);
+            if (self.index >= min_len) return null;
+
+            const result = self.map_fn(
+                self.items1[self.index],
+                self.items2[self.index],
+            );
+            self.index += 1;
+            return result;
+        }
     };
 }
 
@@ -289,12 +352,7 @@ while (iter.next()) |sum| {
 ### Unzip - Split Pairs
 
 ```zig
-pub fn unzip(
-    comptime T1: type,
-    comptime T2: type,
-    allocator: std.mem.Allocator,
-    pairs: []const struct { T1, T2 }
-) !struct { []T1, []T2 } {
+pub fn unzip(comptime T1: type, comptime T2: type, allocator: std.mem.Allocator, pairs: []const struct { T1, T2 }) !struct { []T1, []T2 } {
     var first = try allocator.alloc(T1, pairs.len);
     errdefer allocator.free(first);
 

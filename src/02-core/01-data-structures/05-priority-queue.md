@@ -35,7 +35,7 @@ fn compareMin(_: void, a: i32, b: i32) std.math.Order {
 
 // Max heap (largest first)
 fn compareMax(_: void, a: i32, b: i32) std.math.Order {
-    return std.math.order(b, a);  // Note: reversed!
+    return std.math.order(b, a); // Reversed for max heap
 }
 ```
 
@@ -55,7 +55,7 @@ fn compareTasks(_: void, a: Task, b: Task) std.math.Order {
     return std.math.order(b.priority, a.priority);
 }
 
-var pq = std.PriorityQueue(Task, void, compareTasks).init(allocator, {});
+var pq = std.PriorityQueue(Task, void, compareTasks).empty;
 ```
 
 ### Context Parameter
@@ -75,8 +75,7 @@ fn compareWithContext(ctx: CompareContext, a: i32, b: i32) std.math.Order {
 }
 
 const context = CompareContext{ .reverse = true };
-var pq = std.PriorityQueue(i32, CompareContext, compareWithContext)
-    .init(allocator, context);
+var pq = std.PriorityQueue(i32, CompareContext, compareWithContext).initContext(context);
 ```
 
 ### Common Operations
@@ -86,10 +85,10 @@ var pq = std.PriorityQueue(i32, CompareContext, compareWithContext)
 try pq.add(value);
 
 // Remove highest priority
-const item = pq.remove();  // Returns ?T (null if empty)
+const item = pq.remove(); // Returns ?T (null if empty)
 
 // Peek at highest priority without removing
-const top = pq.peek();  // Returns ?T
+const top = pq.peek(); // Returns ?T
 
 // Check size
 const count = pq.count();
@@ -113,27 +112,25 @@ Priority queues are perfect for:
 const Task = struct {
     name: []const u8,
     priority: u32,
-    deadline: i64,
 };
 
-fn compareDeadline(_: void, a: Task, b: Task) std.math.Order {
+fn compareDeadline(_: void, a: ScheduledTask, b: ScheduledTask) std.math.Order {
     // Earlier deadlines first
     return std.math.order(a.deadline, b.deadline);
 }
 
 // Use it
-var scheduler = std.PriorityQueue(Task, void, compareDeadline)
-    .init(allocator, {});
-defer scheduler.deinit();
+var scheduler = std.PriorityQueue(Task, void, compareDeadline).empty;
+defer scheduler.deinit(allocator);
 
-try scheduler.add(.{
+try scheduler.push(allocator, .{
     .name = "Write report",
     .priority = 2,
     .deadline = 1704067200,  // Unix timestamp
 });
 
 // Process tasks in deadline order
-while (scheduler.remove()) |task| {
+while (scheduler.pop().?) |task| {
     // Execute task
 }
 ```

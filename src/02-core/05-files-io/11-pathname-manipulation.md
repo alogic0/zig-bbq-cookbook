@@ -30,14 +30,15 @@ Different operating systems use different path separators:
 - **Unix/Linux/macOS**: `/` (forward slash)
 - **Windows**: `\` (backslash)
 
-Zig's `std.fs.path` handles this automatically:
+Zig's `std.Io.Dir.path` handles this automatically:
 
 ```zig
 // Current platform's separator
-const sep = std.fs.path.sep;
+const sep = std.Io.Dir.path.sep;
 
 test "path separator" {
-    if (@import("builtin").os.tag == .windows) {
+    const builtin = @import("builtin");
+    if (builtin.os.tag == .windows) {
         try std.testing.expectEqual(@as(u8, '\\'), std.fs.path.sep);
     } else {
         try std.testing.expectEqual(@as(u8, '/'), std.fs.path.sep);
@@ -57,12 +58,13 @@ pub fn joinPaths(allocator: std.mem.Allocator, components: []const []const u8) !
 test "join paths" {
     const allocator = std.testing.allocator;
 
-    const path = try std.fs.path.join(allocator, &.{ "usr", "local", "bin" });
+    const path = try joinPaths(allocator, &.{ "usr", "local", "bin" });
     defer allocator.free(path);
 
-    // On Unix: "usr/local/bin"
-    // On Windows: "usr\local\bin"
     try std.testing.expect(path.len > 0);
+    try std.testing.expect(std.mem.indexOf(u8, path, "usr") != null);
+    try std.testing.expect(std.mem.indexOf(u8, path, "local") != null);
+    try std.testing.expect(std.mem.indexOf(u8, path, "bin") != null);
 }
 ```
 
@@ -76,9 +78,10 @@ pub fn getBasename(path: []const u8) []const u8 {
 }
 
 test "basename" {
-    try std.testing.expectEqualStrings("file.txt", std.fs.path.basename("/home/user/file.txt"));
-    try std.testing.expectEqualStrings("file.txt", std.fs.path.basename("file.txt"));
-    try std.testing.expectEqualStrings("user", std.fs.path.basename("/home/user/"));
+    try std.testing.expectEqualStrings("file.txt", getBasename("/home/user/file.txt"));
+    try std.testing.expectEqualStrings("file.txt", getBasename("file.txt"));
+    try std.testing.expectEqualStrings("user", getBasename("/home/user/"));
+    try std.testing.expectEqualStrings("", getBasename("/"));
 }
 ```
 
@@ -92,9 +95,10 @@ pub fn getDirname(path: []const u8) ?[]const u8 {
 }
 
 test "dirname" {
-    try std.testing.expectEqualStrings("/home/user", std.fs.path.dirname("/home/user/file.txt").?);
-    try std.testing.expectEqualStrings("/home", std.fs.path.dirname("/home/user/").?);
-    try std.testing.expect(std.fs.path.dirname("file.txt") == null);
+    try std.testing.expectEqualStrings("/home/user", getDirname("/home/user/file.txt").?);
+    try std.testing.expectEqualStrings("/home", getDirname("/home/user/").?);
+    try std.testing.expect(getDirname("file.txt") == null);
+    try std.testing.expectEqualStrings("/", getDirname("/file.txt").?);
 }
 ```
 
@@ -108,10 +112,11 @@ pub fn getExtension(path: []const u8) []const u8 {
 }
 
 test "extension" {
-    try std.testing.expectEqualStrings(".txt", std.fs.path.extension("file.txt"));
-    try std.testing.expectEqualStrings(".tar.gz", std.fs.path.extension("archive.tar.gz"));
-    try std.testing.expectEqualStrings("", std.fs.path.extension("noext"));
-    try std.testing.expectEqualStrings("", std.fs.path.extension(".hidden"));
+    try std.testing.expectEqualStrings(".txt", getExtension("file.txt"));
+    try std.testing.expectEqualStrings(".gz", getExtension("archive.tar.gz")); // Only returns last extension
+    try std.testing.expectEqualStrings("", getExtension("noext"));
+    try std.testing.expectEqualStrings("", getExtension(".hidden"));
+    try std.testing.expectEqualStrings(".conf", getExtension("/etc/app.conf"));
 }
 ```
 
@@ -125,9 +130,10 @@ pub fn getStem(path: []const u8) []const u8 {
 }
 
 test "stem" {
-    try std.testing.expectEqualStrings("file", std.fs.path.stem("file.txt"));
-    try std.testing.expectEqualStrings("archive.tar", std.fs.path.stem("archive.tar.gz"));
-    try std.testing.expectEqualStrings("noext", std.fs.path.stem("noext"));
+    try std.testing.expectEqualStrings("file", getStem("file.txt"));
+    try std.testing.expectEqualStrings("archive.tar", getStem("archive.tar.gz"));
+    try std.testing.expectEqualStrings("noext", getStem("noext"));
+    try std.testing.expectEqualStrings(".hidden", getStem(".hidden"));
 }
 ```
 
@@ -137,17 +143,17 @@ Join and normalize paths:
 
 ```zig
 pub fn resolvePath(allocator: std.mem.Allocator, components: []const []const u8) ![]u8 {
-    const joined = try std.fs.path.join(allocator, components);
+    const joined = try std.Io.Dir.path.join(allocator, components);
     errdefer allocator.free(joined);
 
     // Resolve removes redundant separators and dots
-    return try std.fs.path.resolve(allocator, &.{joined});
+    return try std.Io.Dir.path.resolve(allocator, &.{joined});
 }
 
 test "resolve path" {
     const allocator = std.testing.allocator;
 
-    const path = try std.fs.path.resolve(allocator, &.{ "a/b", "../c" });
+    const path = try std.Io.Dir.path.resolve(allocator, &.{ "a/b", "../c" });
     defer allocator.free(path);
 
     // Normalizes path components
@@ -165,11 +171,14 @@ pub fn isAbsolutePath(path: []const u8) bool {
 }
 
 test "is absolute" {
-    try std.testing.expect(std.fs.path.isAbsolute("/home/user"));
-    try std.testing.expect(!std.fs.path.isAbsolute("relative/path"));
+    try std.testing.expect(isAbsolutePath("/home/user"));
+    try std.testing.expect(!isAbsolutePath("relative/path"));
+    try std.testing.expect(!isAbsolutePath(""));
 
-    if (@import("builtin").os.tag == .windows) {
-        try std.testing.expect(std.fs.path.isAbsolute("C:\\Users"));
+    const builtin = @import("builtin");
+    if (builtin.os.tag == .windows) {
+        try std.testing.expect(isAbsolutePath("C:\\Users"));
+        try std.testing.expect(isAbsolutePath("\\\\server\\share"));
     }
 }
 ```
@@ -179,14 +188,16 @@ test "is absolute" {
 Compute relative path from one to another:
 
 ```zig
-pub fn relativePath(allocator: std.mem.Allocator, from: []const u8, to: []const u8) ![]u8 {
-    return try std.fs.path.relative(allocator, from, to);
+pub fn relativePath(io: std.Io, allocator: std.mem.Allocator, from: []const u8, to: []const u8) ![]u8 {
+    const cwd = try std.process.currentPathAlloc(io, allocator);
+    defer allocator.free(cwd);
+    return std.fs.path.relativeAlloc(allocator, cwd, null, from, to);
 }
 
 test "relative path" {
     const allocator = std.testing.allocator;
 
-    const rel = try std.fs.path.relative(allocator, "/home/user", "/home/user/docs/file.txt");
+    const rel = try relativePath(std.testing.io, allocator, "/home/user", "/home/user/docs/file.txt");
     defer allocator.free(rel);
 
     try std.testing.expectEqualStrings("docs/file.txt", rel);
@@ -199,7 +210,7 @@ Split path into components:
 
 ```zig
 pub fn splitPath(allocator: std.mem.Allocator, path: []const u8) ![][]const u8 {
-    var components: std.ArrayList([]const u8) = .{};
+    var components: std.ArrayList([]const u8) = .empty;
     errdefer components.deinit(allocator);
 
     var iter = std.mem.splitScalar(u8, path, std.fs.path.sep);
@@ -231,12 +242,11 @@ Clean up redundant separators and resolve dots:
 
 ```zig
 pub fn normalizePath(allocator: std.mem.Allocator, path: []const u8) ![]u8 {
-    // Remove redundant separators and resolve . and ..
-    var result: std.ArrayList(u8) = .{};
+    var result: std.ArrayList(u8) = .empty;
     errdefer result.deinit(allocator);
 
     var iter = std.mem.splitScalar(u8, path, std.fs.path.sep);
-    var components: std.ArrayList([]const u8) = .{};
+    var components: std.ArrayList([]const u8) = .empty;
     defer components.deinit(allocator);
 
     while (iter.next()) |component| {
@@ -278,7 +288,7 @@ Convert between path formats:
 
 ```zig
 pub fn convertToUnixPath(allocator: std.mem.Allocator, windows_path: []const u8) ![]u8 {
-    var result: std.ArrayList(u8) = .{};
+    var result: std.ArrayList(u8) = .empty;
     errdefer result.deinit(allocator);
 
     for (windows_path) |c| {
@@ -293,7 +303,7 @@ pub fn convertToUnixPath(allocator: std.mem.Allocator, windows_path: []const u8)
 }
 
 pub fn convertToWindowsPath(allocator: std.mem.Allocator, unix_path: []const u8) ![]u8 {
-    var result: std.ArrayList(u8) = .{};
+    var result: std.ArrayList(u8) = .empty;
     errdefer result.deinit(allocator);
 
     for (unix_path) |c| {
@@ -367,7 +377,7 @@ pub fn commonPrefix(allocator: std.mem.Allocator, paths: []const []const u8) ![]
     if (paths.len == 1) return try allocator.dupe(u8, paths[0]);
 
     // Split all paths into components
-    var all_components: std.ArrayList([][]const u8) = .{};
+    var all_components: std.ArrayList([][]const u8) = .empty;
     defer {
         for (all_components.items) |components| {
             allocator.free(components);
@@ -468,24 +478,24 @@ pub fn getPlatformPath(allocator: std.mem.Allocator, generic: []const u8) ![]u8 
 **Best practices:**
 ```zig
 // Good: Single allocation
-const path = try std.fs.path.join(allocator, &.{ "a", "b", "c" });
+const path = try std.Io.Dir.path.join(allocator, &.{ "a", "b", "c" });
 defer allocator.free(path);
 
 // Bad: Multiple allocations
-const temp1 = try std.fs.path.join(allocator, &.{ "a", "b" });
+const temp1 = try std.Io.Dir.path.join(allocator, &.{ "a", "b" });
 defer allocator.free(temp1);
-const temp2 = try std.fs.path.join(allocator, &.{ temp1, "c" });
+const temp2 = try std.Io.Dir.path.join(allocator, &.{ temp1, "c" });
 defer allocator.free(temp2);
 ```
 
 ### Related Functions
 
-- `std.fs.path.join()` - Join path components
-- `std.fs.path.basename()` - Get final path component
-- `std.fs.path.dirname()` - Get directory portion
-- `std.fs.path.extension()` - Get file extension
-- `std.fs.path.stem()` - Get name without extension
-- `std.fs.path.isAbsolute()` - Check if path is absolute
-- `std.fs.path.relative()` - Compute relative path
-- `std.fs.path.resolve()` - Resolve and normalize path
-- `std.fs.path.sep` - Platform path separator
+- `std.Io.Dir.path.join()` - Join path components
+- `std.Io.Dir.path.basename()` - Get final path component
+- `std.Io.Dir.path.dirname()` - Get directory portion
+- `std.Io.Dir.path.extension()` - Get file extension
+- `std.Io.Dir.path.stem()` - Get name without extension
+- `std.Io.Dir.path.isAbsolute()` - Check if path is absolute
+- `std.Io.Dir.path.relative()` - Compute relative path
+- `std.Io.Dir.path.resolve()` - Resolve and normalize path
+- `std.Io.Dir.path.sep` - Platform path separator

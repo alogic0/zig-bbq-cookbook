@@ -29,9 +29,9 @@ You need to list files and directories, optionally filtering by type or pattern,
 The simplest way to list directory contents:
 
 ```zig
-pub fn printDirectory(path: []const u8) !void {
-    var dir = try std.fs.cwd().openDir(path, .{ .iterate = true });
-    defer dir.close();
+pub fn printDirectory(io: std.Io, path: []const u8) !void {
+    var dir = try std.Io.Dir.cwd().openDir(io, path, .{ .iterate = true });
+    defer dir.close(io);
 
     var iter = dir.iterate();
     while (try iter.next()) |entry| {
@@ -49,44 +49,63 @@ pub const DirContents = struct {
     files: [][]const u8,
     directories: [][]const u8,
 
+    /// Frees all allocated memory
+    /// The slices were created by toOwnedSlice(), which transfers ownership of
+    /// the internal ArrayList buffer to the caller. We must:
+    /// 1. Free each individual string (allocated via dupe)
+    /// 2. Free the slice itself (allocated by toOwnedSlice)
     pub fn deinit(self: *DirContents, allocator: std.mem.Allocator) void {
+        // Free each file path string
         for (self.files) |file| {
             allocator.free(file);
         }
+        // Free the files slice itself
         allocator.free(self.files);
 
+        // Free each directory path string
         for (self.directories) |dir| {
             allocator.free(dir);
         }
+        // Free the directories slice itself
         allocator.free(self.directories);
     }
 };
 
-pub fn listByType(allocator: std.mem.Allocator, path: []const u8) !DirContents {
-    var dir = try std.fs.cwd().openDir(path, .{ .iterate = true });
-    defer dir.close();
+pub fn listByType(io: std.Io, allocator: std.mem.Allocator, path: []const u8) !DirContents {
+    var dir = try std.Io.Dir.cwd().openDir(io, path, .{ .iterate = true });
+    defer dir.close(io);
 
-    var files = std.ArrayList([]const u8).init(allocator);
-    errdefer files.deinit();
+    var files = std.ArrayList([]const u8).empty;
+    errdefer {
+        for (files.items) |item| {
+            allocator.free(item);
+        }
+        files.deinit(allocator);
+    }
 
-    var directories = std.ArrayList([]const u8).init(allocator);
-    errdefer directories.deinit();
+    var directories = std.ArrayList([]const u8).empty;
+    errdefer {
+        for (directories.items) |item| {
+            allocator.free(item);
+        }
+        directories.deinit(allocator);
+    }
 
     var iter = dir.iterate();
-    while (try iter.next()) |entry| {
+    while (try iter.next(io)) |entry| {
         const name = try allocator.dupe(u8, entry.name);
         errdefer allocator.free(name);
 
         switch (entry.kind) {
-            .file => try files.append(name),
-            .directory => try directories.append(name),
-            else => allocator.free(name), // Skip other types
+            .file => try files.append(allocator, name),
+            .directory => try directories.append(allocator, name),
+            else => allocator.free(name),
         }
     }
 
     return DirContents{
-        .files = try files.toOwnedSlice(),
-        .directories = try directories.toOwnedSlice(),
+        .files = try files.toOwnedSlice(allocator),
+        .directories = try directories.toOwnedSlice(allocator),
     };
 }
 ```
@@ -97,28 +116,34 @@ List only files with specific extension:
 
 ```zig
 pub fn listByExtension(
+    io: std.Io,
     allocator: std.mem.Allocator,
     path: []const u8,
     ext: []const u8,
 ) ![][]const u8 {
-    var dir = try std.fs.cwd().openDir(path, .{ .iterate = true });
-    defer dir.close();
+    var dir = try std.Io.Dir.cwd().openDir(io, path, .{ .iterate = true });
+    defer dir.close(io);
 
-    var entries = std.ArrayList([]const u8).init(allocator);
-    errdefer entries.deinit();
+    var entries = std.ArrayList([]const u8).empty;
+    errdefer {
+        for (entries.items) |item| {
+            allocator.free(item);
+        }
+        entries.deinit(allocator);
+    }
 
     var iter = dir.iterate();
-    while (try iter.next()) |entry| {
+    while (try iter.next(io)) |entry| {
         if (entry.kind != .file) continue;
 
         const file_ext = std.fs.path.extension(entry.name);
         if (std.mem.eql(u8, file_ext, ext)) {
             const name = try allocator.dupe(u8, entry.name);
-            try entries.append(name);
+            try entries.append(allocator, name);
         }
     }
 
-    return entries.toOwnedSlice();
+    return entries.toOwnedSlice(allocator);
 }
 ```
 
@@ -128,33 +153,39 @@ Walk entire directory tree:
 
 ```zig
 pub fn walkDirectory(
+    io: std.Io,
     allocator: std.mem.Allocator,
     path: []const u8,
     results: *std.ArrayList([]const u8),
 ) !void {
-    var dir = try std.fs.cwd().openDir(path, .{ .iterate = true });
-    defer dir.close();
+    var dir = try std.Io.Dir.cwd().openDir(io, path, .{ .iterate = true });
+    defer dir.close(io);
 
     var iter = dir.iterate();
-    while (try iter.next()) |entry| {
+    while (try iter.next(io)) |entry| {
         const full_path = try std.fs.path.join(allocator, &[_][]const u8{ path, entry.name });
         errdefer allocator.free(full_path);
 
-        try results.append(full_path);
+        try results.append(allocator, full_path);
 
         if (entry.kind == .directory) {
-            try walkDirectory(allocator, full_path, results);
+            try walkDirectory(io, allocator, full_path, results);
         }
     }
 }
 
-pub fn listRecursive(allocator: std.mem.Allocator, path: []const u8) ![][]const u8 {
-    var results = std.ArrayList([]const u8).init(allocator);
-    errdefer results.deinit();
+pub fn listRecursive(io: std.Io, allocator: std.mem.Allocator, path: []const u8) ![][]const u8 {
+    var results = std.ArrayList([]const u8).empty;
+    errdefer {
+        for (results.items) |item| {
+            allocator.free(item);
+        }
+        results.deinit(allocator);
+    }
 
-    try walkDirectory(allocator, path, &results);
+    try walkDirectory(io, allocator, path, &results);
 
-    return results.toOwnedSlice();
+    return results.toOwnedSlice(allocator);
 }
 ```
 
@@ -163,8 +194,8 @@ pub fn listRecursive(allocator: std.mem.Allocator, path: []const u8) ![][]const 
 Sort entries alphabetically:
 
 ```zig
-pub fn listSorted(allocator: std.mem.Allocator, path: []const u8) ![][]const u8 {
-    const entries = try listDirectory(allocator, path);
+pub fn listSorted(io: std.Io, allocator: std.mem.Allocator, path: []const u8) ![][]const u8 {
+    const entries = try listDirectory(io, allocator, path);
     errdefer {
         for (entries) |entry| {
             allocator.free(entry);
@@ -193,31 +224,40 @@ pub const FileInfo = struct {
     is_dir: bool,
     mtime: i128,
 
+    /// Frees the allocated name string
     pub fn deinit(self: *FileInfo, allocator: std.mem.Allocator) void {
         allocator.free(self.name);
     }
 };
 
-pub fn listWithInfo(allocator: std.mem.Allocator, path: []const u8) ![]FileInfo {
-    var dir = try std.fs.cwd().openDir(path, .{});
-    defer dir.close();
+pub fn listWithInfo(io: std.Io, allocator: std.mem.Allocator, path: []const u8) ![]FileInfo {
+    var dir = try std.Io.Dir.cwd().openDir(io, path, .{ .iterate = true });
+    defer dir.close(io);
 
-    var entries = std.ArrayList(FileInfo).init(allocator);
-    errdefer entries.deinit();
+    var entries = std.ArrayList(FileInfo).empty;
+    errdefer {
+        for (entries.items) |*item| {
+            allocator.free(item.name);
+        }
+        entries.deinit(allocator);
+    }
 
-    var iter = try dir.iterate();
-    while (try iter.next()) |entry| {
-        const stat = dir.statFile(entry.name) catch continue;
+    var iter = dir.iterate();
+    while (try iter.next(io)) |entry| {
+        const stat = dir.statFile(io, entry.name, .{}) catch continue;
 
-        try entries.append(.{
-            .name = try allocator.dupe(u8, entry.name),
+        const name = try allocator.dupe(u8, entry.name);
+        errdefer allocator.free(name);
+
+        try entries.append(allocator, .{
+            .name = name,
             .size = stat.size,
             .is_dir = entry.kind == .directory,
-            .mtime = stat.mtime,
+            .mtime = stat.mtime.toNanoseconds(),
         });
     }
 
-    return entries.toOwnedSlice();
+    return entries.toOwnedSlice(allocator);
 }
 ```
 
@@ -241,25 +281,31 @@ pub fn matchesPattern(name: []const u8, pattern: []const u8) bool {
 }
 
 pub fn listByPattern(
+    io: std.Io,
     allocator: std.mem.Allocator,
     path: []const u8,
     pattern: []const u8,
 ) ![][]const u8 {
-    var dir = try std.fs.cwd().openDir(path, .{ .iterate = true });
-    defer dir.close();
+    var dir = try std.Io.Dir.cwd().openDir(io, path, .{ .iterate = true });
+    defer dir.close(io);
 
-    var entries = std.ArrayList([]const u8).init(allocator);
-    errdefer entries.deinit();
+    var entries = std.ArrayList([]const u8).empty;
+    errdefer {
+        for (entries.items) |item| {
+            allocator.free(item);
+        }
+        entries.deinit(allocator);
+    }
 
     var iter = dir.iterate();
-    while (try iter.next()) |entry| {
+    while (try iter.next(io)) |entry| {
         if (matchesPattern(entry.name, pattern)) {
             const name = try allocator.dupe(u8, entry.name);
-            try entries.append(name);
+            try entries.append(allocator, name);
         }
     }
 
-    return entries.toOwnedSlice();
+    return entries.toOwnedSlice(allocator);
 }
 ```
 
@@ -272,22 +318,27 @@ pub fn isHidden(name: []const u8) bool {
     return name.len > 0 and name[0] == '.';
 }
 
-pub fn listVisible(allocator: std.mem.Allocator, path: []const u8) ![][]const u8 {
-    var dir = try std.fs.cwd().openDir(path, .{ .iterate = true });
-    defer dir.close();
+pub fn listVisible(io: std.Io, allocator: std.mem.Allocator, path: []const u8) ![][]const u8 {
+    var dir = try std.Io.Dir.cwd().openDir(io, path, .{ .iterate = true });
+    defer dir.close(io);
 
-    var entries = std.ArrayList([]const u8).init(allocator);
-    errdefer entries.deinit();
+    var entries = std.ArrayList([]const u8).empty;
+    errdefer {
+        for (entries.items) |item| {
+            allocator.free(item);
+        }
+        entries.deinit(allocator);
+    }
 
     var iter = dir.iterate();
-    while (try iter.next()) |entry| {
+    while (try iter.next(io)) |entry| {
         if (!isHidden(entry.name)) {
             const name = try allocator.dupe(u8, entry.name);
-            try entries.append(name);
+            try entries.append(allocator, name);
         }
     }
 
-    return entries.toOwnedSlice();
+    return entries.toOwnedSlice(allocator);
 }
 ```
 
@@ -296,24 +347,29 @@ pub fn listVisible(allocator: std.mem.Allocator, path: []const u8) ![][]const u8
 Limit number of entries returned:
 
 ```zig
-pub fn listN(allocator: std.mem.Allocator, path: []const u8, max_count: usize) ![][]const u8 {
-    var dir = try std.fs.cwd().openDir(path, .{ .iterate = true });
-    defer dir.close();
+pub fn listN(io: std.Io, allocator: std.mem.Allocator, path: []const u8, max_count: usize) ![][]const u8 {
+    var dir = try std.Io.Dir.cwd().openDir(io, path, .{ .iterate = true });
+    defer dir.close(io);
 
-    var entries = std.ArrayList([]const u8).init(allocator);
-    errdefer entries.deinit();
+    var entries = std.ArrayList([]const u8).empty;
+    errdefer {
+        for (entries.items) |item| {
+            allocator.free(item);
+        }
+        entries.deinit(allocator);
+    }
 
     var iter = dir.iterate();
     var count: usize = 0;
-    while (try iter.next()) |entry| {
+    while (try iter.next(io)) |entry| {
         if (count >= max_count) break;
 
         const name = try allocator.dupe(u8, entry.name);
-        try entries.append(name);
+        try entries.append(allocator, name);
         count += 1;
     }
 
-    return entries.toOwnedSlice();
+    return entries.toOwnedSlice(allocator);
 }
 ```
 
@@ -322,25 +378,30 @@ pub fn listN(allocator: std.mem.Allocator, path: []const u8, max_count: usize) !
 Handle common directory errors:
 
 ```zig
-pub fn safeListing(allocator: std.mem.Allocator, path: []const u8) ![][]const u8 {
-    var dir = std.fs.cwd().openDir(path, .{ .iterate = true }) catch |err| switch (err) {
+pub fn safeListing(io: std.Io, allocator: std.mem.Allocator, path: []const u8) ![][]const u8 {
+    var dir = std.Io.Dir.cwd().openDir(io, path, .{ .iterate = true }) catch |err| switch (err) {
         error.FileNotFound => return error.DirectoryNotFound,
         error.NotDir => return error.NotADirectory,
         error.AccessDenied => return error.PermissionDenied,
         else => return err,
     };
-    defer dir.close();
+    defer dir.close(io);
 
-    var entries = std.ArrayList([]const u8).init(allocator);
-    errdefer entries.deinit();
-
-    var iter = dir.iterate();
-    while (try iter.next()) |entry| {
-        const name = try allocator.dupe(u8, entry.name);
-        try entries.append(name);
+    var entries = std.ArrayList([]const u8).empty;
+    errdefer {
+        for (entries.items) |item| {
+            allocator.free(item);
+        }
+        entries.deinit(allocator);
     }
 
-    return entries.toOwnedSlice();
+    var iter = dir.iterate();
+    while (try iter.next(io)) |entry| {
+        const name = try allocator.dupe(u8, entry.name);
+        try entries.append(allocator, name);
+    }
+
+    return entries.toOwnedSlice(allocator);
 }
 ```
 
@@ -356,12 +417,12 @@ pub fn safeListing(allocator: std.mem.Allocator, path: []const u8) ![][]const u8
 // Cache directory listing
 var cached_entries: ?[][]const u8 = null;
 
-pub fn getCachedListing(allocator: std.mem.Allocator, path: []const u8) ![][]const u8 {
+pub fn getCachedListing(io: std.Io, allocator: std.mem.Allocator, path: []const u8) ![][]const u8 {
     if (cached_entries) |entries| {
         return entries;
     }
 
-    cached_entries = try listDirectory(allocator, path);
+    cached_entries = try listDirectory(io, allocator, path);
     return cached_entries.?;
 }
 ```
@@ -380,9 +441,9 @@ pub fn getCachedListing(allocator: std.mem.Allocator, path: []const u8) ![][]con
 
 ### Related Functions
 
-- `std.fs.Dir.iterate()` - Iterate directory entries
-- `std.fs.Dir.walk()` - Recursive directory walker
-- `std.fs.Dir.statFile()` - Get file metadata
-- `std.fs.path.extension()` - Get file extension
-- `std.fs.path.basename()` - Get filename without path
+- `std.Io.Dir.iterate()` - Iterate directory entries
+- `std.Io.Dir.walk()` - Recursive directory walker
+- `std.Io.Dir.statFile()` - Get file metadata
+- `std.Io.Dir.path.extension()` - Get file extension
+- `std.Io.Dir.path.basename()` - Get filename without path
 - `std.mem.sort()` - Sort entries

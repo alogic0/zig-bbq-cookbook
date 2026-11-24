@@ -1,5 +1,5 @@
 // Recipe 1.18: Mapping names to sequence elements
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates different approaches to naming and accessing
 // elements in sequences: structs, tuples, and enums. Each has different
@@ -111,11 +111,11 @@ const Color = struct {
     channels: [4]u8,
 
     pub fn get(self: Color, channel: ColorChannel) u8 {
-        return self.channels[@intFromEnum(channel)];
+        return self.channels[@backingInt(channel)];
     }
 
     pub fn set(self: *Color, channel: ColorChannel, value: u8) void {
-        self.channels[@intFromEnum(channel)] = value;
+        self.channels[@backingInt(channel)] = value;
     }
 };
 

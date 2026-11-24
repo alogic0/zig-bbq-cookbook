@@ -1,5 +1,5 @@
 // Recipe 1.5: Implementing a Priority Queue
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // Demonstrates using std.PriorityQueue for efficient priority-based ordering.
 // Run: zig test code/02-core/01-data-structures/recipe_1_5.zig
@@ -19,19 +19,19 @@ fn compareMin(_: void, a: i32, b: i32) std.math.Order {
 test "basic priority queue - min heap" {
     const allocator = testing.allocator;
 
-    var pq = std.PriorityQueue(i32, void, compareMin).init(allocator, {});
-    defer pq.deinit();
+    var pq = std.PriorityQueue(i32, void, compareMin).empty;
+    defer pq.deinit(allocator);
 
-    try pq.add(5);
-    try pq.add(2);
-    try pq.add(9);
-    try pq.add(1);
+    try pq.push(allocator, 5);
+    try pq.push(allocator, 2);
+    try pq.push(allocator, 9);
+    try pq.push(allocator, 1);
 
     // Remove in priority order (smallest first)
-    try testing.expectEqual(@as(i32, 1), pq.remove());
-    try testing.expectEqual(@as(i32, 2), pq.remove());
-    try testing.expectEqual(@as(i32, 5), pq.remove());
-    try testing.expectEqual(@as(i32, 9), pq.remove());
+    try testing.expectEqual(@as(i32, 1), pq.pop().?);
+    try testing.expectEqual(@as(i32, 2), pq.pop().?);
+    try testing.expectEqual(@as(i32, 5), pq.pop().?);
+    try testing.expectEqual(@as(i32, 9), pq.pop().?);
     try testing.expectEqual(@as(usize, 0), pq.count());
 }
 
@@ -42,19 +42,19 @@ fn compareMax(_: void, a: i32, b: i32) std.math.Order {
 test "basic priority queue - max heap" {
     const allocator = testing.allocator;
 
-    var pq = std.PriorityQueue(i32, void, compareMax).init(allocator, {});
-    defer pq.deinit();
+    var pq = std.PriorityQueue(i32, void, compareMax).empty;
+    defer pq.deinit(allocator);
 
-    try pq.add(5);
-    try pq.add(2);
-    try pq.add(9);
-    try pq.add(1);
+    try pq.push(allocator, 5);
+    try pq.push(allocator, 2);
+    try pq.push(allocator, 9);
+    try pq.push(allocator, 1);
 
     // Remove in priority order (largest first)
-    try testing.expectEqual(@as(i32, 9), pq.remove());
-    try testing.expectEqual(@as(i32, 5), pq.remove());
-    try testing.expectEqual(@as(i32, 2), pq.remove());
-    try testing.expectEqual(@as(i32, 1), pq.remove());
+    try testing.expectEqual(@as(i32, 9), pq.pop().?);
+    try testing.expectEqual(@as(i32, 5), pq.pop().?);
+    try testing.expectEqual(@as(i32, 2), pq.pop().?);
+    try testing.expectEqual(@as(i32, 1), pq.pop().?);
     try testing.expectEqual(@as(usize, 0), pq.count());
 }
 // ANCHOR_END: basic_priority_queue
@@ -66,20 +66,20 @@ test "basic priority queue - max heap" {
 test "peek without removing" {
     const allocator = testing.allocator;
 
-    var pq = std.PriorityQueue(i32, void, compareMin).init(allocator, {});
-    defer pq.deinit();
+    var pq = std.PriorityQueue(i32, void, compareMin).empty;
+    defer pq.deinit(allocator);
 
-    try pq.add(5);
-    try pq.add(2);
-    try pq.add(9);
+    try pq.push(allocator, 5);
+    try pq.push(allocator, 2);
+    try pq.push(allocator, 9);
 
     // Peek returns the min element without removing
     try testing.expectEqual(@as(i32, 2), pq.peek().?);
-    try testing.expectEqual(@as(i32, 2), pq.peek().?);  // Still there
+    try testing.expectEqual(@as(i32, 2), pq.peek().?); // Still there
 
     // Now remove it
-    try testing.expectEqual(@as(i32, 2), pq.remove());
-    try testing.expectEqual(@as(i32, 5), pq.peek().?);  // Next smallest
+    try testing.expectEqual(@as(i32, 2), pq.pop().?);
+    try testing.expectEqual(@as(i32, 5), pq.peek().?); // Next smallest
 }
 
 // ==============================================================================
@@ -89,19 +89,19 @@ test "peek without removing" {
 test "count and empty operations" {
     const allocator = testing.allocator;
 
-    var pq = std.PriorityQueue(i32, void, compareMin).init(allocator, {});
-    defer pq.deinit();
+    var pq = std.PriorityQueue(i32, void, compareMin).empty;
+    defer pq.deinit(allocator);
 
     try testing.expectEqual(@as(usize, 0), pq.count());
 
-    try pq.add(1);
+    try pq.push(allocator, 1);
     try testing.expectEqual(@as(usize, 1), pq.count());
 
-    try pq.add(2);
-    try pq.add(3);
+    try pq.push(allocator, 2);
+    try pq.push(allocator, 3);
     try testing.expectEqual(@as(usize, 3), pq.count());
 
-    _ = pq.remove();
+    _ = pq.pop().?;
     try testing.expectEqual(@as(usize, 2), pq.count());
 }
 
@@ -123,22 +123,22 @@ fn compareTasks(_: void, a: Task, b: Task) std.math.Order {
 test "priority queue with custom type" {
     const allocator = testing.allocator;
 
-    var pq = std.PriorityQueue(Task, void, compareTasks).init(allocator, {});
-    defer pq.deinit();
+    var pq = std.PriorityQueue(Task, void, compareTasks).empty;
+    defer pq.deinit(allocator);
 
-    try pq.add(.{ .name = "Low priority", .priority = 1 });
-    try pq.add(.{ .name = "High priority", .priority = 10 });
-    try pq.add(.{ .name = "Medium priority", .priority = 5 });
+    try pq.push(allocator, .{ .name = "Low priority", .priority = 1 });
+    try pq.push(allocator, .{ .name = "High priority", .priority = 10 });
+    try pq.push(allocator, .{ .name = "Medium priority", .priority = 5 });
 
-    const first = pq.remove();
+    const first = pq.pop().?;
     try testing.expectEqualStrings("High priority", first.name);
     try testing.expectEqual(@as(u32, 10), first.priority);
 
-    const second = pq.remove();
+    const second = pq.pop().?;
     try testing.expectEqualStrings("Medium priority", second.name);
     try testing.expectEqual(@as(u32, 5), second.priority);
 
-    const third = pq.remove();
+    const third = pq.pop().?;
     try testing.expectEqualStrings("Low priority", third.name);
     try testing.expectEqual(@as(u32, 1), third.priority);
 }
@@ -163,18 +163,17 @@ test "priority queue with context" {
     const allocator = testing.allocator;
 
     const context = CompareContext{ .reverse = true };
-    var pq = std.PriorityQueue(i32, CompareContext, compareWithContext)
-        .init(allocator, context);
-    defer pq.deinit();
+    var pq = std.PriorityQueue(i32, CompareContext, compareWithContext).initContext(context);
+    defer pq.deinit(allocator);
 
-    try pq.add(5);
-    try pq.add(2);
-    try pq.add(9);
+    try pq.push(allocator, 5);
+    try pq.push(allocator, 2);
+    try pq.push(allocator, 9);
 
     // Reversed order (max heap)
-    try testing.expectEqual(@as(i32, 9), pq.remove());
-    try testing.expectEqual(@as(i32, 5), pq.remove());
-    try testing.expectEqual(@as(i32, 2), pq.remove());
+    try testing.expectEqual(@as(i32, 9), pq.pop().?);
+    try testing.expectEqual(@as(i32, 5), pq.pop().?);
+    try testing.expectEqual(@as(i32, 2), pq.pop().?);
 }
 
 // ==============================================================================
@@ -195,35 +194,34 @@ fn compareDeadline(_: void, a: ScheduledTask, b: ScheduledTask) std.math.Order {
 test "task scheduler by deadline" {
     const allocator = testing.allocator;
 
-    var scheduler = std.PriorityQueue(ScheduledTask, void, compareDeadline)
-        .init(allocator, {});
-    defer scheduler.deinit();
+    var scheduler = std.PriorityQueue(ScheduledTask, void, compareDeadline).empty;
+    defer scheduler.deinit(allocator);
 
-    try scheduler.add(.{
+    try scheduler.push(allocator, .{
         .name = "Task C",
         .priority = 1,
         .deadline = 300,
     });
-    try scheduler.add(.{
+    try scheduler.push(allocator, .{
         .name = "Task A",
         .priority = 10,
         .deadline = 100,
     });
-    try scheduler.add(.{
+    try scheduler.push(allocator, .{
         .name = "Task B",
         .priority = 5,
         .deadline = 200,
     });
 
     // Process in deadline order
-    const first = scheduler.remove();
+    const first = scheduler.pop().?;
     try testing.expectEqualStrings("Task A", first.name);
     try testing.expectEqual(@as(i64, 100), first.deadline);
 
-    const second = scheduler.remove();
+    const second = scheduler.pop().?;
     try testing.expectEqualStrings("Task B", second.name);
 
-    const third = scheduler.remove();
+    const third = scheduler.pop().?;
     try testing.expectEqualStrings("Task C", third.name);
 }
 
@@ -243,22 +241,21 @@ fn compareTimestamp(_: void, a: Event, b: Event) std.math.Order {
 test "event queue by timestamp" {
     const allocator = testing.allocator;
 
-    var events = std.PriorityQueue(Event, void, compareTimestamp)
-        .init(allocator, {});
-    defer events.deinit();
+    var events = std.PriorityQueue(Event, void, compareTimestamp).empty;
+    defer events.deinit(allocator);
 
-    try events.add(.{ .event_type = "click", .timestamp = 1000 });
-    try events.add(.{ .event_type = "hover", .timestamp = 500 });
-    try events.add(.{ .event_type = "scroll", .timestamp = 1500 });
+    try events.push(allocator, .{ .event_type = "click", .timestamp = 1000 });
+    try events.push(allocator, .{ .event_type = "hover", .timestamp = 500 });
+    try events.push(allocator, .{ .event_type = "scroll", .timestamp = 1500 });
 
     // Process events in chronological order
-    const first = events.remove();
+    const first = events.pop().?;
     try testing.expectEqualStrings("hover", first.event_type);
 
-    const second = events.remove();
+    const second = events.pop().?;
     try testing.expectEqualStrings("click", second.event_type);
 
-    const third = events.remove();
+    const third = events.pop().?;
     try testing.expectEqualStrings("scroll", third.event_type);
 }
 
@@ -269,20 +266,20 @@ test "event queue by timestamp" {
 test "priority queue with duplicates" {
     const allocator = testing.allocator;
 
-    var pq = std.PriorityQueue(i32, void, compareMin).init(allocator, {});
-    defer pq.deinit();
+    var pq = std.PriorityQueue(i32, void, compareMin).empty;
+    defer pq.deinit(allocator);
 
-    try pq.add(5);
-    try pq.add(5);
-    try pq.add(5);
-    try pq.add(2);
-    try pq.add(2);
+    try pq.push(allocator, 5);
+    try pq.push(allocator, 5);
+    try pq.push(allocator, 5);
+    try pq.push(allocator, 2);
+    try pq.push(allocator, 2);
 
-    try testing.expectEqual(@as(?i32, 2), pq.remove());
-    try testing.expectEqual(@as(?i32, 2), pq.remove());
-    try testing.expectEqual(@as(?i32, 5), pq.remove());
-    try testing.expectEqual(@as(?i32, 5), pq.remove());
-    try testing.expectEqual(@as(?i32, 5), pq.remove());
+    try testing.expectEqual(@as(?i32, 2), pq.pop().?);
+    try testing.expectEqual(@as(?i32, 2), pq.pop().?);
+    try testing.expectEqual(@as(?i32, 5), pq.pop().?);
+    try testing.expectEqual(@as(?i32, 5), pq.pop().?);
+    try testing.expectEqual(@as(?i32, 5), pq.pop().?);
 }
 
 // ==============================================================================
@@ -308,23 +305,22 @@ fn compareMultiPriority(_: void, a: MultiPriorityTask, b: MultiPriorityTask) std
 test "multi-level priority" {
     const allocator = testing.allocator;
 
-    var pq = std.PriorityQueue(MultiPriorityTask, void, compareMultiPriority)
-        .init(allocator, {});
-    defer pq.deinit();
+    var pq = std.PriorityQueue(MultiPriorityTask, void, compareMultiPriority).empty;
+    defer pq.deinit(allocator);
 
-    try pq.add(.{ .name = "Task A", .high_priority = 1, .low_priority = 5 });
-    try pq.add(.{ .name = "Task B", .high_priority = 2, .low_priority = 3 });
-    try pq.add(.{ .name = "Task C", .high_priority = 1, .low_priority = 8 });
+    try pq.push(allocator, .{ .name = "Task A", .high_priority = 1, .low_priority = 5 });
+    try pq.push(allocator, .{ .name = "Task B", .high_priority = 2, .low_priority = 3 });
+    try pq.push(allocator, .{ .name = "Task C", .high_priority = 1, .low_priority = 8 });
 
     // Task B has highest high_priority
-    const first = pq.remove();
+    const first = pq.pop().?;
     try testing.expectEqualStrings("Task B", first.name);
 
     // Task C and A have same high_priority, but C has higher low_priority
-    const second = pq.remove();
+    const second = pq.pop().?;
     try testing.expectEqualStrings("Task C", second.name);
 
-    const third = pq.remove();
+    const third = pq.pop().?;
     try testing.expectEqualStrings("Task A", third.name);
 }
 
@@ -343,8 +339,8 @@ fn compareListItem(_: void, a: ListItem, b: ListItem) std.math.Order {
 }
 
 fn mergeKSorted(allocator: std.mem.Allocator, lists: []const []const i32) ![]i32 {
-    var pq = std.PriorityQueue(ListItem, void, compareListItem).init(allocator, {});
-    defer pq.deinit();
+    var pq = std.PriorityQueue(ListItem, void, compareListItem).empty;
+    defer pq.deinit(allocator);
 
     var indices = try allocator.alloc(usize, lists.len);
     defer allocator.free(indices);
@@ -353,22 +349,22 @@ fn mergeKSorted(allocator: std.mem.Allocator, lists: []const []const i32) ![]i32
     // Add first element from each list
     for (lists, 0..) |list, i| {
         if (list.len > 0) {
-            try pq.add(.{ .value = list[0], .list_index = i });
+            try pq.push(allocator, .{ .value = list[0], .list_index = i });
             indices[i] = 1;
         }
     }
 
-    var result = std.ArrayList(i32){};
+    var result = std.ArrayList(i32).empty;
     defer result.deinit(allocator);
 
     // Extract minimum and add next from same list
     while (pq.count() > 0) {
-        const item = pq.remove();
+        const item = pq.pop().?;
         try result.append(allocator, item.value);
 
         const list_idx = item.list_index;
         if (indices[list_idx] < lists[list_idx].len) {
-            try pq.add(.{
+            try pq.push(allocator, .{
                 .value = lists[list_idx][indices[list_idx]],
                 .list_index = list_idx,
             });

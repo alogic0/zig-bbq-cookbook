@@ -1,5 +1,5 @@
 // Recipe 4.2: Delegating iteration
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates how to delegate iteration to inner iterators,
 // creating composite iterators and wrapping existing iterators.
@@ -349,7 +349,7 @@ test "chain empty iterators" {
 test "flatten iterator" {
     const slice1 = [_]i32{ 1, 2 };
     const slice2 = [_]i32{ 3, 4, 5 };
-    const slice3 = [_]i32{ 6 };
+    const slice3 = [_]i32{6};
 
     const slices = [_][]const i32{ &slice1, &slice2, &slice3 };
 
@@ -365,7 +365,7 @@ test "flatten iterator" {
 }
 
 test "flatten with empty slices" {
-    const slice1 = [_]i32{ 1 };
+    const slice1 = [_]i32{1};
     const slice2 = [_]i32{};
     const slice3 = [_]i32{ 2, 3 };
 

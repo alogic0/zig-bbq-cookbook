@@ -64,10 +64,10 @@ pub fn collectTokens(
     text: []const u8,
     delimiters: []const u8,
 ) !std.ArrayList([]const u8) {
-    var result = std.ArrayList([]const u8){};
+    var result = std.ArrayList([]const u8).empty;
     errdefer result.deinit(allocator);
 
-    var iter = mem.tokenizeAny(u8, text, delimiters);
+    var iter = tokenizeAny(text, delimiters);
     while (iter.next()) |token| {
         try result.append(allocator, token);
     }
@@ -165,7 +165,7 @@ while (iter.next()) |component| {
 }
 ```
 
-For proper path handling, use `std.fs.path` functions instead.
+For proper path handling, use `std.Io.Dir.path` functions instead.
 
 ### Security
 

@@ -99,15 +99,16 @@ Different platforms use different line endings:
 **For maximum throughput:**
 ```zig
 // Use larger buffer for bulk data
-var write_buf: [16384]u8 = undefined;  // 16KB buffer
-var file_writer = file.writer(&write_buf);
+var write_buf: [16384]u8 = undefined; // 16KB buffer
+var file_writer = file.writer(io, &write_buf);
 const writer = &file_writer.interface;
 
 // Batch many writes before flushing
 for (many_rows) |row| {
     // ... write row ...
 }
-try writer.flush();  // Single flush at end
+try writer.flush(); // Single flush at end
+
 ```
 
 ### Cross-Platform Considerations

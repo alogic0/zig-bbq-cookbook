@@ -30,9 +30,8 @@ Zig treats paths as byte slices without encoding assumptions:
 
 ```zig
 // Paths are just []const u8 - no UTF-8 requirement
-pub fn openRawPath(path: []const u8) !std.fs.File {
-    // Direct byte-level access, no validation
-    return std.fs.cwd().openFile(path, .{});
+pub fn openRawPath(io: std.Io, path: []const u8) !std.Io.File {
+    return std.Io.Dir.cwd().openFile(io, path, .{});
 }
 ```
 
@@ -67,7 +66,6 @@ Compare paths without encoding concerns:
 
 ```zig
 pub fn pathsEqual(path1: []const u8, path2: []const u8) bool {
-    // Direct byte comparison
     return std.mem.eql(u8, path1, path2);
 }
 
@@ -97,8 +95,7 @@ pub fn sanitizePath(allocator: std.mem.Allocator, path: []const u8) ![]u8 {
         return allocator.dupe(u8, path);
     }
 
-    // Replace invalid sequences with replacement character
-    var result = std.ArrayList(u8){};
+    var result = std.ArrayList(u8).empty;
     errdefer result.deinit(allocator);
 
     var i: usize = 0;
@@ -168,15 +165,15 @@ pub const PathEntry = struct {
     }
 };
 
-pub fn listWithEncoding(allocator: std.mem.Allocator, path: []const u8) ![]PathEntry {
-    var dir = try std.fs.cwd().openDir(path, .{ .iterate = true });
-    defer dir.close();
+pub fn listWithEncoding(io: std.Io, allocator: std.mem.Allocator, path: []const u8) ![]PathEntry {
+    var dir = try std.Io.Dir.cwd().openDir(io, path, .{ .iterate = true });
+    defer dir.close(io);
 
-    var entries = std.ArrayList(PathEntry){};
+    var entries = std.ArrayList(PathEntry).empty;
     errdefer entries.deinit(allocator);
 
     var iter = dir.iterate();
-    while (try iter.next()) |entry| {
+    while (try iter.next(io)) |entry| {
         const raw = try allocator.dupe(u8, entry.name);
         errdefer allocator.free(raw);
 
@@ -202,28 +199,28 @@ pub fn listWithEncoding(allocator: std.mem.Allocator, path: []const u8) ![]PathE
 Create files using raw byte sequences:
 
 ```zig
-pub fn createFileRaw(dir_path: []const u8, filename: []const u8) !std.fs.File {
-    var dir = try std.fs.cwd().openDir(dir_path, .{});
-    defer dir.close();
+pub fn createFileRaw(io: std.Io, dir_path: []const u8, filename: []const u8) !std.Io.File {
+    var dir = try std.Io.Dir.cwd().openDir(io, dir_path, .{});
+    defer dir.close(io);
 
-    // No encoding validation - direct byte-level operation
-    return dir.createFile(filename, .{});
+    return dir.createFile(io, filename, .{});
 }
 
 test "create file raw" {
+    const io = std.testing.io;
     const dir_path = "/tmp/test_raw_create";
-    try std.fs.cwd().makeDir(dir_path);
-    defer std.fs.cwd().deleteTree(dir_path) catch {};
+    try std.Io.Dir.cwd().createDir(io, dir_path, .default_dir);
+    defer std.Io.Dir.cwd().deleteTree(io, dir_path) catch {};
 
     const filename = "test.txt";
-    const file = try createFileRaw(dir_path, filename);
-    file.close();
+    const file = try createFileRaw(io, dir_path, filename);
+    file.close(io);
 
-    // Verify file exists using raw bytes
-    var dir = try std.fs.cwd().openDir(dir_path, .{});
-    defer dir.close();
+    // Verify file exists
+    var dir = try std.Io.Dir.cwd().openDir(io, dir_path, .{});
+    defer dir.close(io);
 
-    const stat = try dir.statFile(filename);
+    const stat = try dir.statFile(io, filename, .{});
     try std.testing.expect(stat.kind == .file);
 }
 ```
@@ -234,8 +231,7 @@ Normalize paths while preserving raw bytes:
 
 ```zig
 pub fn normalizePath(allocator: std.mem.Allocator, path: []const u8) ![]u8 {
-    // Resolve relative components without encoding assumptions
-    var components = std.ArrayList([]const u8){};
+    var components = std.ArrayList([]const u8).empty;
     defer components.deinit(allocator);
 
     var iter = std.mem.splitScalar(u8, path, '/');
@@ -253,12 +249,11 @@ pub fn normalizePath(allocator: std.mem.Allocator, path: []const u8) ![]u8 {
         }
     }
 
-    // Rebuild path
     if (components.items.len == 0) {
         return allocator.dupe(u8, "/");
     }
 
-    var result = std.ArrayList(u8){};
+    var result = std.ArrayList(u8).empty;
     errdefer result.deinit(allocator);
 
     for (components.items) |component| {
@@ -279,6 +274,14 @@ test "normalize path" {
     const result2 = try normalizePath(allocator, "/tmp//test/./file.txt");
     defer allocator.free(result2);
     try std.testing.expectEqualStrings("/tmp/test/file.txt", result2);
+
+    const result3 = try normalizePath(allocator, "/tmp/test/..");
+    defer allocator.free(result3);
+    try std.testing.expectEqualStrings("/tmp", result3);
+
+    const result4 = try normalizePath(allocator, "/");
+    defer allocator.free(result4);
+    try std.testing.expectEqualStrings("/", result4);
 }
 ```
 
@@ -288,7 +291,7 @@ Display problematic filenames using hex escaping:
 
 ```zig
 pub fn escapePath(allocator: std.mem.Allocator, path: []const u8) ![]u8 {
-    var result = std.ArrayList(u8){};
+    var result = std.ArrayList(u8).empty;
     errdefer result.deinit(allocator);
 
     for (path) |byte| {
@@ -334,15 +337,15 @@ test "escape path" {
 
 **Cross-platform handling:**
 ```zig
-pub fn openFileAnyEncoding(path: []const u8) !std.fs.File {
+pub fn openFileAnyEncoding(io: std.Io, path: []const u8) !std.Io.File {
     const builtin = @import("builtin");
 
     if (builtin.os.tag == .windows) {
         // Windows path handling with UTF-16 conversion
-        return std.fs.cwd().openFile(path, .{});
+        return std.Io.Dir.cwd().openFile(io, path, .{});
     } else {
         // Unix direct byte access
-        return std.fs.cwd().openFile(path, .{});
+        return std.Io.Dir.cwd().openFile(io, path, .{});
     }
 }
 ```
@@ -357,10 +360,9 @@ pub fn openFileAnyEncoding(path: []const u8) !std.fs.File {
 
 **Error handling:**
 ```zig
-pub fn safeOpenRaw(path: []const u8) !std.fs.File {
-    return std.fs.cwd().openFile(path, .{}) catch |err| switch (err) {
+pub fn safeOpenRaw(io: std.Io, path: []const u8) !std.Io.File {
+    return std.Io.Dir.cwd().openFile(io, path, .{}) catch |err| switch (err) {
         error.FileNotFound => return error.PathNotFound,
-        error.InvalidUtf8 => return error.EncodingError,
         else => return err,
     };
 }
@@ -372,5 +374,5 @@ pub fn safeOpenRaw(path: []const u8) !std.fs.File {
 - `std.unicode.utf8ByteSequenceLength()` - Get UTF-8 byte length
 - `std.unicode.utf16LeToUtf8Alloc()` - Convert UTF-16 to UTF-8
 - `std.mem.eql()` - Byte-level comparison
-- `std.fs.path` - Path manipulation utilities
+- `std.Io.Dir.path` - Path manipulation utilities
 - `std.os.windows.sliceToPrefixedFileW()` - Windows UTF-16 conversion

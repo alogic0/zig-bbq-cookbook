@@ -73,7 +73,7 @@ pub fn count(text: []const u8, needle: []const u8) usize {
 
 // Usage
 const text = "hello hello world";
-const cnt = count(text, "hello");  // 2
+const cnt = count(text, "hello"); // 2
 ```
 
 ### Find All Occurrences
@@ -84,7 +84,7 @@ pub fn findAll(
     text: []const u8,
     needle: []const u8,
 ) !std.ArrayList(usize) {
-    var result = std.ArrayList(usize){};
+    var result = std.ArrayList(usize).empty;
     errdefer result.deinit(allocator);
 
     if (needle.len == 0) return result;
@@ -141,7 +141,7 @@ Zig provides several search functions in `std.mem`:
 const email = "user@example.com";
 
 if (mem.indexOf(u8, email, "@")) |at_pos| {
-    const domain = email[at_pos + 1..];
+    const domain = email[at_pos + 1 ..];
     // domain is "example.com"
 }
 ```
@@ -186,7 +186,7 @@ if (open != null and close != null and close.? > open.?) {
 **Count Line Breaks:**
 ```zig
 const text = "line1\nline2\nline3";
-const line_count = count(text, "\n") + 1;  // 3 lines
+const line_count = count(text, "\n") + 1; // 3 lines
 ```
 
 ### Helper Functions
@@ -206,7 +206,7 @@ if (contains("hello world", "world")) {
 ```zig
 pub fn containsAny(text: []const u8, needles: []const []const u8) bool {
     for (needles) |needle| {
-        if (mem.indexOf(u8, text, needle) != null) {
+        if (contains(text, needle)) {
             return true;
         }
     }
@@ -223,7 +223,7 @@ if (containsAny(log_line, &keywords)) {
 ```zig
 pub fn containsAll(text: []const u8, needles: []const []const u8) bool {
     for (needles) |needle| {
-        if (mem.indexOf(u8, text, needle) == null) {
+        if (!contains(text, needle)) {
             return false;
         }
     }

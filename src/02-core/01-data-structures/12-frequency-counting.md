@@ -87,17 +87,17 @@ fn topN(
 ) ![]FreqEntry {
     if (n == 0 or freq_map.count() == 0) return allocator.alloc(FreqEntry, 0);
 
-    var queue = std.PriorityQueue(FreqEntry, void, freqEntryOrder).init(allocator, {});
-    defer queue.deinit();
+    var queue = std.PriorityQueue(FreqEntry, void, freqEntryOrder).empty;
+    defer queue.deinit(allocator);
 
     var it = freq_map.iterator();
     while (it.next()) |entry| {
-        try queue.add(.{
+        try queue.push(allocator, .{
             .item = entry.key_ptr.*,
             .count = entry.value_ptr.*,
         });
         if (queue.count() > n) {
-            _ = queue.remove(); // drop the smallest count
+            _ = queue.pop().?;
         }
     }
 
@@ -105,7 +105,7 @@ fn topN(
     var result = try allocator.alloc(FreqEntry, result_size);
     while (queue.count() > 0) {
         const idx = queue.count() - 1;
-        result[idx] = queue.remove(); // outputs biggest counts last
+        result[idx] = queue.pop().?;
     }
     return result;
 }
@@ -119,12 +119,12 @@ Use ArrayHashMap when you need predictable ordering:
 fn countFrequenciesOrdered(
     allocator: std.mem.Allocator,
     words: []const []const u8,
-) !std.StringArrayHashMap(usize) {
-    var freq_map = std.StringArrayHashMap(usize).init(allocator);
-    errdefer freq_map.deinit();
+) !std.array_hash_map.String(usize) {
+    var freq_map = std.array_hash_map.String(usize).empty;
+    errdefer freq_map.deinit(allocator);
 
     for (words) |word| {
-        const entry = try freq_map.getOrPut(word);
+        const entry = try freq_map.getOrPut(allocator, word);
         if (entry.found_existing) {
             entry.value_ptr.* += 1;
         } else {
@@ -156,23 +156,23 @@ fn topNGeneric(
 ) ![]FreqResult(T) {
     if (n == 0 or freq_map.count() == 0) return allocator.alloc(FreqResult(T), 0);
 
-    const Ctx = struct {
+    const Compare = struct {
         pub fn order(_: void, a: FreqResult(T), b: FreqResult(T)) std.math.Order {
             return std.math.order(a.count, b.count);
         }
     };
 
-    var queue = std.PriorityQueue(FreqResult(T), void, Ctx.order).init(allocator, {});
-    defer queue.deinit();
+    var queue = std.PriorityQueue(FreqResult(T), void, Compare.order).empty;
+    defer queue.deinit(allocator);
 
     var it = freq_map.iterator();
     while (it.next()) |entry| {
-        try queue.add(.{
+        try queue.push(allocator, .{
             .item = entry.key_ptr.*,
             .count = entry.value_ptr.*,
         });
         if (queue.count() > n) {
-            _ = queue.remove();
+            _ = queue.pop().?;
         }
     }
 
@@ -180,7 +180,7 @@ fn topNGeneric(
     var result = try allocator.alloc(FreqResult(T), result_size);
     while (queue.count() > 0) {
         const idx = queue.count() - 1;
-        result[idx] = queue.remove();
+        result[idx] = queue.pop().?;
     }
     return result;
 }
@@ -197,7 +197,7 @@ fn itemsWithMinFrequency(
     freq_map: std.AutoHashMap(T, usize),
     min_count: usize,
 ) ![]T {
-    var result = std.ArrayList(T){};
+    var result = std.ArrayList(T).empty;
     errdefer result.deinit(allocator);
 
     var it = freq_map.iterator();
@@ -286,7 +286,7 @@ fn topPercentile(
     const threshold = @as(usize, @intFromFloat(@as(f32, @floatFromInt(total)) * percentile));
 
     // Collect entries above threshold
-    var result = std.ArrayList(FreqEntry){};
+    var result = std.ArrayList(FreqEntry).empty;
     errdefer result.deinit(allocator);
 
     it = freq_map.iterator();
@@ -341,7 +341,7 @@ fn analyzeText(
     top_n: usize,
 ) ![]FreqEntry {
     // Split into words (simple whitespace split)
-    var words = std.ArrayList([]const u8){};
+    var words = std.ArrayList([]const u8).empty;
     defer words.deinit(allocator);
 
     var iter = std.mem.tokenizeAny(u8, text, " \t\n\r");
@@ -394,12 +394,12 @@ const Multiset = struct {
         self.map.deinit();
     }
 
-    pub fn add(self: *Multiset, item: i32, count: usize) !void {
+    pub fn add(self: *Multiset, item: i32, occurrences: usize) !void {
         const entry = try self.map.getOrPut(item);
         if (entry.found_existing) {
-            entry.value_ptr.* += count;
+            entry.value_ptr.* += occurrences;
         } else {
-            entry.value_ptr.* = count;
+            entry.value_ptr.* = occurrences;
         }
     }
 
@@ -410,8 +410,8 @@ const Multiset = struct {
     pub fn totalCount(self: Multiset) usize {
         var total: usize = 0;
         var it = self.map.valueIterator();
-        while (it.next()) |count| {
-            total += count.*;
+        while (it.next()) |cnt| {
+            total += cnt.*;
         }
         return total;
     }
@@ -445,7 +445,7 @@ while (it.next()) |count| {
 }
 
 // Filter by frequency
-var filtered = std.ArrayList(T){};
+var filtered = std.ArrayList(T).empty;
 var it2 = map.iterator();
 while (it2.next()) |entry| {
     if (entry.value_ptr.* >= threshold) {

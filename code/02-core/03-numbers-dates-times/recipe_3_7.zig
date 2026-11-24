@@ -1,5 +1,5 @@
 // Recipe 3.7: Working with infinity and NaNs
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates detecting and handling infinity and NaN (Not a Number)
 // values in floating-point calculations using std.math functions.

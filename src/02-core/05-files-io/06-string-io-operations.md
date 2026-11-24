@@ -18,35 +18,36 @@ You want to use I/O operations (readers and writers) on in-memory string data in
 
 ## Original Solution
 
-Use `std.io.fixedBufferStream` to create an I/O interface over a byte buffer.
+Use `std.Io.Reader.fixed` and `std.Io.Writer.fixed` to create an I/O interface over a byte buffer.
 
 ## Discussion
 
 ### Fixed Buffer Streams
 
-A `fixedBufferStream` wraps a fixed-size byte array and provides reader/writer interfaces:
+A fixed writer stores bytes in a supplied buffer. Create a separate fixed reader over the initialized bytes when you want to read them:
 
 ```zig
 var buffer: [256]u8 = undefined;
-var fbs = std.io.fixedBufferStream(&buffer);
+var writer = std.Io.Writer.fixed(&buffer);
+try writer.writeAll("hello");
+var reader = std.Io.Reader.fixed(writer.buffered());
+const first = try reader.takeByte(); // 'h'
 
-// Get reader and writer
-const reader = fbs.reader();
-const writer = fbs.writer();
 ```
 
 The stream maintains a position that advances as you read or write:
 
 ```zig
 var buf: [50]u8 = undefined;
-var fbs = std.io.fixedBufferStream(&buf);
-const writer = fbs.writer();
+var fbs = std.Io.Writer.fixed(&buf);
+const writer = &fbs;
 
 try writer.writeAll("First");
 try writer.writeAll(" Second");
 
-const written = fbs.getWritten();
+const written = fbs.buffered();
 // written is "First Second"
+
 ```
 
 ### Reading from String Buffers
@@ -55,12 +56,11 @@ You can treat existing string data as a readable stream:
 
 ```zig
 pub fn parseFromString(data: []const u8) !u32 {
-    var fbs = std.io.fixedBufferStream(data);
-    const reader = fbs.reader();
+    var fbs = std.Io.Reader.fixed(data);
+    const reader = &fbs;
 
     // Read line by line
-    var line_buf: [64]u8 = undefined;
-    const line = try reader.readUntilDelimiter(&line_buf, '\n');
+    const line = (try reader.takeDelimiter('\n')) orelse return error.EndOfStream;
 
     return try std.fmt.parseInt(u32, line, 10);
 }
@@ -77,15 +77,15 @@ test "parse from string" {
 Build formatted strings using writer operations:
 
 ```zig
-pub fn formatMessage(allocator: std.mem.Allocator, level: []const u8, text: []const u8) ![]u8 {
+pub fn formatMessage(io: std.Io, allocator: std.mem.Allocator, level: []const u8, text: []const u8) ![]u8 {
     var buffer: [512]u8 = undefined;
-    var fbs = std.io.fixedBufferStream(&buffer);
-    const writer = fbs.writer();
+    var fbs = std.Io.Writer.fixed(&buffer);
+    const writer = &fbs;
 
-    const timestamp = std.time.timestamp();
+    const timestamp = std.Io.Clock.real.now(io).toSeconds();
     try writer.print("[{d}] {s}: {s}", .{ timestamp, level, text });
 
-    return try allocator.dupe(u8, fbs.getWritten());
+    return try allocator.dupe(u8, fbs.buffered());
 }
 ```
 
@@ -96,19 +96,19 @@ You can manipulate the stream position for random access:
 ```zig
 test "seeking in buffer" {
     var buffer: [100]u8 = undefined;
-    var fbs = std.io.fixedBufferStream(&buffer);
-    const writer = fbs.writer();
+    var fbs = std.Io.Writer.fixed(&buffer);
+    const writer = &fbs;
 
     // Write data
     try writer.writeAll("0123456789");
 
     // Seek to position 5
-    fbs.pos = 5;
+    fbs.end = 5;
 
     // Overwrite from position 5
     try writer.writeAll("ABCDE");
 
-    const written = fbs.getWritten();
+    const written = fbs.buffered();
     try std.testing.expectEqualStrings("01234ABCDE", written);
 }
 ```
@@ -118,19 +118,20 @@ Reset to read what was written:
 ```zig
 test "write then read" {
     var buffer: [100]u8 = undefined;
-    var fbs = std.io.fixedBufferStream(&buffer);
+    var fbs = std.Io.Writer.fixed(&buffer);
 
     // Write data
-    const writer = fbs.writer();
+    const writer = &fbs;
     try writer.writeAll("test data");
 
-    // Reset to beginning
-    fbs.pos = 0;
+    // Get what was written
+    const written = fbs.buffered();
 
-    // Read data
-    const reader = fbs.reader();
+    // Create new stream over written data for reading
+    var read_fbs = std.Io.Reader.fixed(written);
+    const reader = &read_fbs;
     var read_buf: [10]u8 = undefined;
-    const bytes_read = try reader.read(&read_buf);
+    const bytes_read = try reader.readSliceShort(&read_buf);
 
     try std.testing.expectEqualStrings("test data", read_buf[0..bytes_read]);
 }
@@ -143,8 +144,8 @@ test "write then read" {
 ```zig
 pub fn buildReport(allocator: std.mem.Allocator, items: []const Item) ![]u8 {
     var buffer: [4096]u8 = undefined;
-    var fbs = std.io.fixedBufferStream(&buffer);
-    const writer = fbs.writer();
+    var fbs = std.Io.Writer.fixed(&buffer);
+    const writer = &fbs;
 
     try writer.writeAll("REPORT\n");
     try writer.writeAll("======\n\n");
@@ -155,7 +156,7 @@ pub fn buildReport(allocator: std.mem.Allocator, items: []const Item) ![]u8 {
 
     try writer.writeAll("\n");
 
-    return try allocator.dupe(u8, fbs.getWritten());
+    return try allocator.dupe(u8, fbs.buffered());
 }
 ```
 
@@ -168,11 +169,11 @@ fn writeData(writer: anytype, value: u32) !void {
 
 test "writeData output" {
     var buffer: [100]u8 = undefined;
-    var fbs = std.io.fixedBufferStream(&buffer);
+    var fbs = std.Io.Writer.fixed(&buffer);
 
-    try writeData(fbs.writer(), 42);
+    try writeData(&fbs, 42);
 
-    try std.testing.expectEqualStrings("Value: 42\n", fbs.getWritten());
+    try std.testing.expectEqualStrings("Value: 42\n", fbs.buffered());
 }
 ```
 
@@ -180,11 +181,16 @@ test "writeData output" {
 
 ```zig
 pub fn parseHeader(data: []const u8) !struct { magic: u32, version: u16 } {
-    var fbs = std.io.fixedBufferStream(data);
-    const reader = fbs.reader();
+    var fbs = std.Io.Reader.fixed(data);
+    const reader = &fbs;
 
-    const magic = try reader.readInt(u32, .little);
-    const version = try reader.readInt(u16, .little);
+    var buf: [4]u8 = undefined;
+    _ = try reader.readSliceShort(&buf);
+    const magic = std.mem.readInt(u32, &buf, .little);
+
+    var buf2: [2]u8 = undefined;
+    _ = try reader.readSliceShort(&buf2);
+    const version = std.mem.readInt(u16, &buf2, .little);
 
     return .{ .magic = magic, .version = version };
 }
@@ -195,17 +201,20 @@ pub fn parseHeader(data: []const u8) !struct { magic: u32, version: u16 } {
 ```zig
 pub fn buildPacket(allocator: std.mem.Allocator, msg_type: u8, payload: []const u8) ![]u8 {
     var buffer: [1024]u8 = undefined;
-    var fbs = std.io.fixedBufferStream(&buffer);
-    const writer = fbs.writer();
+    var fbs = std.Io.Writer.fixed(&buffer);
+    const writer = &fbs;
 
     // Write header
     try writer.writeByte(msg_type);
-    try writer.writeInt(u16, @intCast(payload.len), .little);
+
+    var len_buf: [2]u8 = undefined;
+    std.mem.writeInt(u16, &len_buf, @intCast(payload.len), .little);
+    try writer.writeAll(&len_buf);
 
     // Write payload
     try writer.writeAll(payload);
 
-    return try allocator.dupe(u8, fbs.getWritten());
+    return try allocator.dupe(u8, fbs.buffered());
 }
 ```
 
@@ -216,20 +225,18 @@ For dynamic growth, use `std.ArrayList(u8)`:
 ```zig
 test "dynamic string building" {
     const allocator = std.testing.allocator;
-    var list: std.ArrayList(u8) = .{};
+    var list: std.ArrayList(u8) = .empty;
     defer list.deinit(allocator);
 
-    const writer = list.writer(allocator);
-
     var i: u32 = 0;
-    while (i < 100) : (i += 1) {
-        try writer.print("{d} ", .{i});
+    while (i < 10) : (i += 1) {
+        try list.print(allocator, "{d} ", .{i});
     }
 
     const result = try list.toOwnedSlice(allocator);
     defer allocator.free(result);
 
-    try std.testing.expect(result.len > 100);
+    try std.testing.expectEqualStrings("0 1 2 3 4 5 6 7 8 9 ", result);
 }
 ```
 
@@ -242,11 +249,11 @@ Fixed buffer streams can fail if you exceed capacity:
 ```zig
 test "buffer overflow" {
     var buffer: [10]u8 = undefined;
-    var fbs = std.io.fixedBufferStream(&buffer);
-    const writer = fbs.writer();
+    var fbs = std.Io.Writer.fixed(&buffer);
+    const writer = &fbs;
 
     const result = writer.writeAll("This is too long");
-    try std.testing.expectError(error.NoSpaceLeft, result);
+    try std.testing.expectError(error.WriteFailed, result);
 }
 ```
 
@@ -279,7 +286,7 @@ Using streams is more idiomatic and composable with generic writer code.
 
 ### Related Functions
 
-- `std.io.fixedBufferStream()` - Create stream over fixed buffer
-- `std.ArrayList(u8).writer()` - Dynamic buffer writer
-- `std.io.countingWriter()` - Count bytes written
-- `std.io.limitedReader()` - Limit bytes read
+- `std.Io.Reader.fixed()` or `std.Io.Writer.fixed()` - Create stream over fixed buffer
+- `std.Io.Writer.Allocating` - Dynamic buffer writer
+- `std.Io.Writer.Discarding` - Count output without retaining it
+- `std.Io.Reader.stream()` - Transfer with an explicit byte limit

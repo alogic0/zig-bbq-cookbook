@@ -1,5 +1,5 @@
 // Recipe 5.3: Printing with different separators and line endings
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates how to customize output formatting with different
 // separators, delimiters, and line endings for various file formats.
@@ -10,14 +10,15 @@ const testing = std.testing;
 // ANCHOR: delimited_output
 /// Print rows with tab separators
 pub fn printTabDelimited(
+    io: std.Io,
     path: []const u8,
     rows: []const []const []const u8,
 ) !void {
-    const file = try std.fs.cwd().createFile(path, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().createFile(io, path, .{});
+    defer file.close(io);
 
     var write_buf: [4096]u8 = undefined;
-    var file_writer = file.writer(&write_buf);
+    var file_writer = file.writer(io, &write_buf);
     const writer = &file_writer.interface;
 
     for (rows) |row| {
@@ -35,14 +36,15 @@ pub fn printTabDelimited(
 
 /// Print CSV with proper escaping
 pub fn printCsv(
+    io: std.Io,
     path: []const u8,
     rows: []const []const []const u8,
 ) !void {
-    const file = try std.fs.cwd().createFile(path, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().createFile(io, path, .{});
+    defer file.close(io);
 
     var write_buf: [4096]u8 = undefined;
-    var file_writer = file.writer(&write_buf);
+    var file_writer = file.writer(io, &write_buf);
     const writer = &file_writer.interface;
 
     for (rows) |row| {
@@ -77,15 +79,16 @@ pub fn printCsv(
 
 /// Print values with a custom separator
 pub fn printWithSeparator(
+    io: std.Io,
     path: []const u8,
     values: []const []const u8,
     separator: []const u8,
 ) !void {
-    const file = try std.fs.cwd().createFile(path, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().createFile(io, path, .{});
+    defer file.close(io);
 
     var write_buf: [4096]u8 = undefined;
-    var file_writer = file.writer(&write_buf);
+    var file_writer = file.writer(io, &write_buf);
     const writer = &file_writer.interface;
 
     for (values, 0..) |value, i| {
@@ -102,14 +105,15 @@ pub fn printWithSeparator(
 // ANCHOR: line_endings
 /// Print lines with Windows CRLF line endings
 pub fn printWithCrlf(
+    io: std.Io,
     path: []const u8,
     lines: []const []const u8,
 ) !void {
-    const file = try std.fs.cwd().createFile(path, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().createFile(io, path, .{});
+    defer file.close(io);
 
     var write_buf: [4096]u8 = undefined;
-    var file_writer = file.writer(&write_buf);
+    var file_writer = file.writer(io, &write_buf);
     const writer = &file_writer.interface;
 
     for (lines) |line| {
@@ -122,16 +126,17 @@ pub fn printWithCrlf(
 
 /// Print numbers with custom separator and precision
 pub fn printNumbersWithFormat(
+    io: std.Io,
     path: []const u8,
     numbers: []const f64,
     separator: []const u8,
     precision: usize,
 ) !void {
-    const file = try std.fs.cwd().createFile(path, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().createFile(io, path, .{});
+    defer file.close(io);
 
     var write_buf: [4096]u8 = undefined;
-    var file_writer = file.writer(&write_buf);
+    var file_writer = file.writer(io, &write_buf);
     const writer = &file_writer.interface;
 
     for (numbers, 0..) |num, i| {
@@ -153,14 +158,15 @@ pub fn printNumbersWithFormat(
 
 /// Print chunks concatenated with no line endings
 pub fn printConcatenated(
+    io: std.Io,
     path: []const u8,
     chunks: []const []const u8,
 ) !void {
-    const file = try std.fs.cwd().createFile(path, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().createFile(io, path, .{});
+    defer file.close(io);
 
     var write_buf: [4096]u8 = undefined;
-    var file_writer = file.writer(&write_buf);
+    var file_writer = file.writer(io, &write_buf);
     const writer = &file_writer.interface;
 
     for (chunks) |chunk| {
@@ -172,22 +178,23 @@ pub fn printConcatenated(
 
 /// Line ending styles
 pub const LineEnding = enum {
-    lf,    // Unix: \n
-    crlf,  // Windows: \r\n
-    cr,    // Old Mac: \r
+    lf, // Unix: \n
+    crlf, // Windows: \r\n
+    cr, // Old Mac: \r
 };
 
 /// Print lines with configurable line endings
 pub fn printWithLineEnding(
+    io: std.Io,
     path: []const u8,
     lines: []const []const u8,
     ending: LineEnding,
 ) !void {
-    const file = try std.fs.cwd().createFile(path, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().createFile(io, path, .{});
+    defer file.close(io);
 
     var write_buf: [4096]u8 = undefined;
-    var file_writer = file.writer(&write_buf);
+    var file_writer = file.writer(io, &write_buf);
     const writer = &file_writer.interface;
 
     const line_end = switch (ending) {
@@ -208,15 +215,16 @@ pub fn printWithLineEnding(
 // ANCHOR: format_variations
 /// Print JSON array with optional indentation
 pub fn printJsonArray(
+    io: std.Io,
     path: []const u8,
     values: []const []const u8,
     indent: bool,
 ) !void {
-    const file = try std.fs.cwd().createFile(path, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().createFile(io, path, .{});
+    defer file.close(io);
 
     var write_buf: [4096]u8 = undefined;
-    var file_writer = file.writer(&write_buf);
+    var file_writer = file.writer(io, &write_buf);
     const writer = &file_writer.interface;
 
     try writer.writeAll("[");
@@ -245,16 +253,17 @@ pub const KeyValue = struct {
 
 /// Print key-value pairs with custom format
 pub fn printKeyValuePairs(
+    io: std.Io,
     path: []const u8,
     pairs: []const KeyValue,
     pair_separator: []const u8,
     kv_separator: []const u8,
 ) !void {
-    const file = try std.fs.cwd().createFile(path, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().createFile(io, path, .{});
+    defer file.close(io);
 
     var write_buf: [4096]u8 = undefined;
-    var file_writer = file.writer(&write_buf);
+    var file_writer = file.writer(io, &write_buf);
     const writer = &file_writer.interface;
 
     for (pairs, 0..) |pair, i| {
@@ -273,20 +282,24 @@ pub fn printKeyValuePairs(
 // Tests
 
 test "print tab delimited" {
+    const io = std.testing.io;
     const test_path = "test_tab_delimited.txt";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
     const row1 = [_][]const u8{ "Name", "Age", "City" };
     const row2 = [_][]const u8{ "Alice", "30", "NYC" };
     const row3 = [_][]const u8{ "Bob", "25", "LA" };
     const rows = [_][]const []const u8{ &row1, &row2, &row3 };
 
-    try printTabDelimited(test_path, &rows);
+    try printTabDelimited(io, test_path, &rows);
 
-    const file = try std.fs.cwd().openFile(test_path, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().openFile(io, test_path, .{});
+    defer file.close(io);
 
-    const content = try file.readToEndAlloc(testing.allocator, 1024);
+    const content = try (read_bytes: {
+        var raw_reader = file.readerStreaming(io, &.{});
+        break :read_bytes raw_reader.interface.allocRemaining(testing.allocator, .limited(1024));
+    });
     defer testing.allocator.free(content);
 
     _ = std.mem.indexOf(u8, content, "Name\tAge\tCity") orelse return error.TestFailed;
@@ -294,20 +307,24 @@ test "print tab delimited" {
 }
 
 test "print csv with escaping" {
+    const io = std.testing.io;
     const test_path = "test_csv.txt";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
     const row1 = [_][]const u8{ "Name", "Description", "Price" };
     const row2 = [_][]const u8{ "Widget", "A nice, useful widget", "$10" };
     const row3 = [_][]const u8{ "Gadget", "Has \"quotes\"", "$20" };
     const rows = [_][]const []const u8{ &row1, &row2, &row3 };
 
-    try printCsv(test_path, &rows);
+    try printCsv(io, test_path, &rows);
 
-    const file = try std.fs.cwd().openFile(test_path, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().openFile(io, test_path, .{});
+    defer file.close(io);
 
-    const content = try file.readToEndAlloc(testing.allocator, 1024);
+    const content = try (read_bytes: {
+        var raw_reader = file.readerStreaming(io, &.{});
+        break :read_bytes raw_reader.interface.allocRemaining(testing.allocator, .limited(1024));
+    });
     defer testing.allocator.free(content);
 
     // Check for proper escaping
@@ -316,48 +333,60 @@ test "print csv with escaping" {
 }
 
 test "print with custom separator" {
+    const io = std.testing.io;
     const test_path = "test_custom_sep.txt";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
     const values = [_][]const u8{ "apple", "banana", "cherry", "date" };
-    try printWithSeparator(test_path, &values, " | ");
+    try printWithSeparator(io, test_path, &values, " | ");
 
-    const file = try std.fs.cwd().openFile(test_path, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().openFile(io, test_path, .{});
+    defer file.close(io);
 
-    const content = try file.readToEndAlloc(testing.allocator, 1024);
+    const content = try (read_bytes: {
+        var raw_reader = file.readerStreaming(io, &.{});
+        break :read_bytes raw_reader.interface.allocRemaining(testing.allocator, .limited(1024));
+    });
     defer testing.allocator.free(content);
 
     try testing.expectEqualStrings("apple | banana | cherry | date", content);
 }
 
 test "print with CRLF line endings" {
+    const io = std.testing.io;
     const test_path = "test_crlf.txt";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
     const lines = [_][]const u8{ "Line 1", "Line 2", "Line 3" };
-    try printWithCrlf(test_path, &lines);
+    try printWithCrlf(io, test_path, &lines);
 
-    const file = try std.fs.cwd().openFile(test_path, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().openFile(io, test_path, .{});
+    defer file.close(io);
 
-    const content = try file.readToEndAlloc(testing.allocator, 1024);
+    const content = try (read_bytes: {
+        var raw_reader = file.readerStreaming(io, &.{});
+        break :read_bytes raw_reader.interface.allocRemaining(testing.allocator, .limited(1024));
+    });
     defer testing.allocator.free(content);
 
     try testing.expectEqualStrings("Line 1\r\nLine 2\r\nLine 3\r\n", content);
 }
 
 test "print numbers with format" {
+    const io = std.testing.io;
     const test_path = "test_numbers_format.txt";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
     const numbers = [_]f64{ 3.14159, 2.71828, 1.41421 };
-    try printNumbersWithFormat(test_path, &numbers, ", ", 2);
+    try printNumbersWithFormat(io, test_path, &numbers, ", ", 2);
 
-    const file = try std.fs.cwd().openFile(test_path, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().openFile(io, test_path, .{});
+    defer file.close(io);
 
-    const content = try file.readToEndAlloc(testing.allocator, 1024);
+    const content = try (read_bytes: {
+        var raw_reader = file.readerStreaming(io, &.{});
+        break :read_bytes raw_reader.interface.allocRemaining(testing.allocator, .limited(1024));
+    });
     defer testing.allocator.free(content);
 
     _ = std.mem.indexOf(u8, content, "3.14") orelse return error.TestFailed;
@@ -366,22 +395,27 @@ test "print numbers with format" {
 }
 
 test "print concatenated without line endings" {
+    const io = std.testing.io;
     const test_path = "test_concatenated.txt";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
     const chunks = [_][]const u8{ "Hello", " ", "World", "!" };
-    try printConcatenated(test_path, &chunks);
+    try printConcatenated(io, test_path, &chunks);
 
-    const file = try std.fs.cwd().openFile(test_path, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().openFile(io, test_path, .{});
+    defer file.close(io);
 
-    const content = try file.readToEndAlloc(testing.allocator, 1024);
+    const content = try (read_bytes: {
+        var raw_reader = file.readerStreaming(io, &.{});
+        break :read_bytes raw_reader.interface.allocRemaining(testing.allocator, .limited(1024));
+    });
     defer testing.allocator.free(content);
 
     try testing.expectEqualStrings("Hello World!", content);
 }
 
 test "print with different line endings" {
+    const io = std.testing.io;
     const allocator = testing.allocator;
 
     const lines = [_][]const u8{ "Line 1", "Line 2", "Line 3" };
@@ -389,14 +423,17 @@ test "print with different line endings" {
     // Test LF (Unix)
     {
         const test_path = "test_lf.txt";
-        defer std.fs.cwd().deleteFile(test_path) catch {};
+        defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
-        try printWithLineEnding(test_path, &lines, .lf);
+        try printWithLineEnding(io, test_path, &lines, .lf);
 
-        const file = try std.fs.cwd().openFile(test_path, .{});
-        defer file.close();
+        const file = try std.Io.Dir.cwd().openFile(io, test_path, .{});
+        defer file.close(io);
 
-        const content = try file.readToEndAlloc(allocator, 1024);
+        const content = try (read_bytes: {
+            var raw_reader = file.readerStreaming(io, &.{});
+            break :read_bytes raw_reader.interface.allocRemaining(allocator, .limited(1024));
+        });
         defer allocator.free(content);
 
         try testing.expectEqualStrings("Line 1\nLine 2\nLine 3\n", content);
@@ -405,14 +442,17 @@ test "print with different line endings" {
     // Test CRLF (Windows)
     {
         const test_path = "test_crlf2.txt";
-        defer std.fs.cwd().deleteFile(test_path) catch {};
+        defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
-        try printWithLineEnding(test_path, &lines, .crlf);
+        try printWithLineEnding(io, test_path, &lines, .crlf);
 
-        const file = try std.fs.cwd().openFile(test_path, .{});
-        defer file.close();
+        const file = try std.Io.Dir.cwd().openFile(io, test_path, .{});
+        defer file.close(io);
 
-        const content = try file.readToEndAlloc(allocator, 1024);
+        const content = try (read_bytes: {
+            var raw_reader = file.readerStreaming(io, &.{});
+            break :read_bytes raw_reader.interface.allocRemaining(allocator, .limited(1024));
+        });
         defer allocator.free(content);
 
         try testing.expectEqualStrings("Line 1\r\nLine 2\r\nLine 3\r\n", content);
@@ -421,14 +461,17 @@ test "print with different line endings" {
     // Test CR (Old Mac)
     {
         const test_path = "test_cr.txt";
-        defer std.fs.cwd().deleteFile(test_path) catch {};
+        defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
-        try printWithLineEnding(test_path, &lines, .cr);
+        try printWithLineEnding(io, test_path, &lines, .cr);
 
-        const file = try std.fs.cwd().openFile(test_path, .{});
-        defer file.close();
+        const file = try std.Io.Dir.cwd().openFile(io, test_path, .{});
+        defer file.close(io);
 
-        const content = try file.readToEndAlloc(allocator, 1024);
+        const content = try (read_bytes: {
+            var raw_reader = file.readerStreaming(io, &.{});
+            break :read_bytes raw_reader.interface.allocRemaining(allocator, .limited(1024));
+        });
         defer allocator.free(content);
 
         try testing.expectEqualStrings("Line 1\rLine 2\rLine 3\r", content);
@@ -436,6 +479,7 @@ test "print with different line endings" {
 }
 
 test "print json array" {
+    const io = std.testing.io;
     const allocator = testing.allocator;
 
     const values = [_][]const u8{ "apple", "banana", "cherry" };
@@ -443,14 +487,17 @@ test "print json array" {
     // Test without indentation
     {
         const test_path = "test_json_compact.txt";
-        defer std.fs.cwd().deleteFile(test_path) catch {};
+        defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
-        try printJsonArray(test_path, &values, false);
+        try printJsonArray(io, test_path, &values, false);
 
-        const file = try std.fs.cwd().openFile(test_path, .{});
-        defer file.close();
+        const file = try std.Io.Dir.cwd().openFile(io, test_path, .{});
+        defer file.close(io);
 
-        const content = try file.readToEndAlloc(allocator, 1024);
+        const content = try (read_bytes: {
+            var raw_reader = file.readerStreaming(io, &.{});
+            break :read_bytes raw_reader.interface.allocRemaining(allocator, .limited(1024));
+        });
         defer allocator.free(content);
 
         try testing.expectEqualStrings("[\"apple\",\"banana\",\"cherry\"]", content);
@@ -459,14 +506,17 @@ test "print json array" {
     // Test with indentation
     {
         const test_path = "test_json_indent.txt";
-        defer std.fs.cwd().deleteFile(test_path) catch {};
+        defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
-        try printJsonArray(test_path, &values, true);
+        try printJsonArray(io, test_path, &values, true);
 
-        const file = try std.fs.cwd().openFile(test_path, .{});
-        defer file.close();
+        const file = try std.Io.Dir.cwd().openFile(io, test_path, .{});
+        defer file.close(io);
 
-        const content = try file.readToEndAlloc(allocator, 1024);
+        const content = try (read_bytes: {
+            var raw_reader = file.readerStreaming(io, &.{});
+            break :read_bytes raw_reader.interface.allocRemaining(allocator, .limited(1024));
+        });
         defer allocator.free(content);
 
         _ = std.mem.indexOf(u8, content, "[\n  \"apple\",\n") orelse return error.TestFailed;
@@ -474,8 +524,9 @@ test "print json array" {
 }
 
 test "print key-value pairs" {
+    const io = std.testing.io;
     const test_path = "test_kvpairs.txt";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
     const pairs = [_]KeyValue{
         .{ .key = "name", .value = "Alice" },
@@ -483,44 +534,55 @@ test "print key-value pairs" {
         .{ .key = "city", .value = "NYC" },
     };
 
-    try printKeyValuePairs(test_path, &pairs, "; ", "=");
+    try printKeyValuePairs(io, test_path, &pairs, "; ", "=");
 
-    const file = try std.fs.cwd().openFile(test_path, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().openFile(io, test_path, .{});
+    defer file.close(io);
 
-    const content = try file.readToEndAlloc(testing.allocator, 1024);
+    const content = try (read_bytes: {
+        var raw_reader = file.readerStreaming(io, &.{});
+        break :read_bytes raw_reader.interface.allocRemaining(testing.allocator, .limited(1024));
+    });
     defer testing.allocator.free(content);
 
     try testing.expectEqualStrings("name=Alice; age=30; city=NYC", content);
 }
 
 test "empty input handling" {
+    const io = std.testing.io;
     const test_path = "test_empty.txt";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
     const empty: []const []const u8 = &[_][]const u8{};
-    try printWithSeparator(test_path, empty, ",");
+    try printWithSeparator(io, test_path, empty, ",");
 
-    const file = try std.fs.cwd().openFile(test_path, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().openFile(io, test_path, .{});
+    defer file.close(io);
 
-    const content = try file.readToEndAlloc(testing.allocator, 1024);
+    const content = try (read_bytes: {
+        var raw_reader = file.readerStreaming(io, &.{});
+        break :read_bytes raw_reader.interface.allocRemaining(testing.allocator, .limited(1024));
+    });
     defer testing.allocator.free(content);
 
     try testing.expectEqual(@as(usize, 0), content.len);
 }
 
 test "single value no separator" {
+    const io = std.testing.io;
     const test_path = "test_single.txt";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
     const values = [_][]const u8{"single"};
-    try printWithSeparator(test_path, &values, ",");
+    try printWithSeparator(io, test_path, &values, ",");
 
-    const file = try std.fs.cwd().openFile(test_path, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().openFile(io, test_path, .{});
+    defer file.close(io);
 
-    const content = try file.readToEndAlloc(testing.allocator, 1024);
+    const content = try (read_bytes: {
+        var raw_reader = file.readerStreaming(io, &.{});
+        break :read_bytes raw_reader.interface.allocRemaining(testing.allocator, .limited(1024));
+    });
     defer testing.allocator.free(content);
 
     try testing.expectEqualStrings("single", content);

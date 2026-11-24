@@ -1,5 +1,5 @@
 // Recipe 4.7: Taking a slice of an iterator
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates how to take a limited number of items from an
 // iterator, similar to slicing operations but for lazy iterators.

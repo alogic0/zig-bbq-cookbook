@@ -29,7 +29,7 @@ You have a raw file descriptor from C code, a network socket, or system call, an
 File descriptors are small integers representing open files:
 
 ```zig
-pub fn getFd(file: std.fs.File) std.posix.fd_t {
+pub fn getFd(file: std.Io.File) std.posix.fd_t {
     return file.handle;
 }
 
@@ -43,12 +43,16 @@ pub fn isValidFd(fd: std.posix.fd_t) bool {
 }
 
 test "check file descriptor validity" {
-    const file = try std.fs.cwd().createFile("/tmp/test_fd.txt", .{});
-    defer file.close();
-    defer std.fs.cwd().deleteFile("/tmp/test_fd.txt") catch {};
+    const io = std.testing.io;
+    const file = try std.Io.Dir.cwd().createFile(io, "/tmp/test_fd_valid.txt", .{});
+    defer file.close(io);
+    defer std.Io.Dir.cwd().deleteFile(io, "/tmp/test_fd_valid.txt") catch {};
 
     const fd = getFd(file);
     try std.testing.expect(isValidFd(fd));
+
+    // Invalid FD
+    try std.testing.expect(!isValidFd(-1));
 }
 ```
 
@@ -57,33 +61,40 @@ test "check file descriptor validity" {
 Wrap stdin, stdout, stderr:
 
 ```zig
-pub fn getStdin() std.fs.File {
-    return std.io.getStdIn();
+pub fn getStdin() std.Io.File {
+    return std.Io.File.stdin();
 }
 
-pub fn getStdout() std.fs.File {
-    return std.io.getStdOut();
+pub fn getStdout() std.Io.File {
+    return std.Io.File.stdout();
 }
 
-pub fn getStderr() std.fs.File {
-    return std.io.getStdErr();
+pub fn getStderr() std.Io.File {
+    return std.Io.File.stderr();
 }
 
-pub fn wrapStdFd(fd_num: u8) !std.fs.File {
+pub fn wrapStdFd(fd_num: u8) !std.Io.File {
+    const builtin = @import("builtin");
+    if (builtin.os.tag == .windows) {
+        return error.NotSupported;
+    }
+
     return switch (fd_num) {
-        0 => getStdin(),
-        1 => getStdout(),
-        2 => getStderr(),
+        0 => std.Io.File{ .flags = .{ .nonblocking = false }, .handle = std.posix.STDIN_FILENO },
+        1 => std.Io.File{ .flags = .{ .nonblocking = false }, .handle = std.posix.STDOUT_FILENO },
+        2 => std.Io.File{ .flags = .{ .nonblocking = false }, .handle = std.posix.STDERR_FILENO },
         else => error.InvalidStdFd,
     };
 }
 
 test "wrap standard file descriptors" {
-    const stdin = getStdin();
-    const stdout = getStdout();
-    const stderr = getStderr();
+    const builtin = @import("builtin");
+    if (builtin.os.tag == .windows) return error.SkipZigTest;
 
-    // Verify they're valid
+    const stdin = try wrapStdFd(0);
+    const stdout = try wrapStdFd(1);
+    const stderr = try wrapStdFd(2);
+
     try std.testing.expect(isValidFd(stdin.handle));
     try std.testing.expect(isValidFd(stdout.handle));
     try std.testing.expect(isValidFd(stderr.handle));
@@ -95,30 +106,27 @@ test "wrap standard file descriptors" {
 Create independent copies:
 
 ```zig
-pub fn duplicateFd(file: std.fs.File) !std.fs.File {
-    const new_fd = try std.posix.dup(file.handle);
-    return std.fs.File{ .handle = new_fd };
+pub fn duplicateFd(file: std.Io.File) !std.Io.File {
+    const fd = std.c.dup(file.handle);
+    if (fd < 0) return error.DuplicateFailed;
+    return .{ .handle = fd, .flags = file.flags };
 }
 
 test "duplicate file descriptor" {
-    const file = try std.fs.cwd().createFile("/tmp/test_dup.txt", .{});
-    defer file.close();
-    defer std.fs.cwd().deleteFile("/tmp/test_dup.txt") catch {};
+    const io = std.testing.io;
+    const file = try std.Io.Dir.cwd().createFile(io, "/tmp/test_dup.txt", .{ .read = true });
+    defer file.close(io);
+    defer std.Io.Dir.cwd().deleteFile(io, "/tmp/test_dup.txt") catch {};
 
-    // Write to original
-    try file.writeAll("Original");
+    try file.writeStreamingAll(io, "Original");
 
-    // Duplicate
     const dup = try duplicateFd(file);
-    defer dup.close();
+    defer dup.close(io);
 
-    // Write to duplicate
-    try dup.writeAll(" Duplicate");
+    try dup.writeStreamingAll(io, " Duplicate");
 
-    // Both refer to same file
-    try file.seekTo(0);
     var buffer: [100]u8 = undefined;
-    const n = try file.read(&buffer);
+    const n = try file.readPositionalAll(io, &buffer, 0);
 
     try std.testing.expect(std.mem.indexOf(u8, buffer[0..n], "Original Duplicate") != null);
 }
@@ -129,25 +137,20 @@ test "duplicate file descriptor" {
 Control FD behavior:
 
 ```zig
-pub fn setNonBlocking(file: std.fs.File) !void {
-    const builtin = @import("builtin");
-    if (builtin.os.tag == .windows) {
-        // Windows non-blocking I/O is different
-        return error.NotSupported;
-    }
-
-    const flags = try std.posix.fcntl(file.handle, std.posix.F.GETFL, 0);
-    _ = try std.posix.fcntl(file.handle, std.posix.F.SETFL, flags | @as(u32, std.posix.O.NONBLOCK));
+pub fn setNonBlocking(file: *std.Io.File) !void {
+    const flags = std.c.fcntl(file.handle, std.posix.F.GETFL, @as(c_int, 0));
+    if (flags < 0) return error.GetFlagsFailed;
+    const nonblock: u32 = @bitCast(std.posix.O{ .NONBLOCK = true });
+    if (std.c.fcntl(file.handle, std.posix.F.SETFL, flags | @as(c_int, @intCast(nonblock))) < 0)
+        return error.SetFlagsFailed;
+    file.flags.nonblocking = true;
 }
 
-pub fn setCloseOnExec(file: std.fs.File) !void {
-    const builtin = @import("builtin");
-    if (builtin.os.tag == .windows) {
-        return error.NotSupported;
-    }
-
-    const flags = try std.posix.fcntl(file.handle, std.posix.F.GETFD, 0);
-    _ = try std.posix.fcntl(file.handle, std.posix.F.SETFD, flags | @as(u32, std.posix.FD_CLOEXEC));
+pub fn setCloseOnExec(file: std.Io.File) !void {
+    const flags = std.c.fcntl(file.handle, std.posix.F.GETFD, @as(c_int, 0));
+    if (flags < 0) return error.GetFlagsFailed;
+    if (std.c.fcntl(file.handle, std.posix.F.SETFD, flags | @as(c_int, std.posix.FD_CLOEXEC)) < 0)
+        return error.SetFlagsFailed;
 }
 ```
 
@@ -156,46 +159,34 @@ pub fn setCloseOnExec(file: std.fs.File) !void {
 Wrap socket as file:
 
 ```zig
-pub fn wrapSocket(socket: std.posix.socket_t) std.fs.File {
-    return std.fs.File{ .handle = socket };
+pub fn wrapSocket(socket: std.posix.socket_t) std.Io.File {
+    return std.Io.File{ .flags = .{ .nonblocking = false }, .handle = socket };
 }
 
-pub fn createSocketPair() ![2]std.fs.File {
-    const builtin = @import("builtin");
-    if (builtin.os.tag == .windows) {
-        return error.NotSupported;
-    }
-
+pub fn createSocketPair() ![2]std.Io.File {
     var fds: [2]std.posix.fd_t = undefined;
-    try std.posix.socketpair(
-        std.posix.AF.UNIX,
-        std.posix.SOCK.STREAM,
-        0,
-        &fds,
-    );
-
-    return [2]std.fs.File{
-        std.fs.File{ .handle = fds[0] },
-        std.fs.File{ .handle = fds[1] },
-    };
+    if (std.c.socketpair(std.posix.AF.UNIX, std.posix.SOCK.STREAM, 0, &fds) < 0)
+        return error.SocketPairFailed;
+    return .{ wrapFileDescriptor(fds[0]), wrapFileDescriptor(fds[1]) };
 }
 
 test "socket pair" {
+    const io = std.testing.io;
     const builtin = @import("builtin");
     if (builtin.os.tag == .windows) return error.SkipZigTest;
 
     const pair = try createSocketPair();
-    defer pair[0].close();
-    defer pair[1].close();
+    defer pair[0].close(io);
+    defer pair[1].close(io);
 
-    // Write to one end
-    try pair[0].writeAll("Hello");
+    try pair[0].writeStreamingAll(io, "ping");
+    var received: [4]u8 = undefined;
+    const count = try pair[1].readStreaming(io, &.{&received});
+    try std.testing.expectEqualStrings("ping", received[0..count]);
 
-    // Read from other end
-    var buffer: [10]u8 = undefined;
-    const n = try pair[1].read(&buffer);
-
-    try std.testing.expectEqualStrings("Hello", buffer[0..n]);
+    // Verify both descriptors are valid
+    try std.testing.expect(isValidFd(pair[0].handle));
+    try std.testing.expect(isValidFd(pair[1].handle));
 }
 ```
 
@@ -204,27 +195,22 @@ test "socket pair" {
 Wrap pipe file descriptors:
 
 ```zig
-pub fn createPipe() ![2]std.fs.File {
+pub fn createPipe() ![2]std.Io.File {
     var fds: [2]std.posix.fd_t = undefined;
-    try std.posix.pipe(&fds);
-
-    return [2]std.fs.File{
-        std.fs.File{ .handle = fds[0] }, // Read end
-        std.fs.File{ .handle = fds[1] }, // Write end
-    };
+    if (std.c.pipe(&fds) < 0) return error.PipeFailed;
+    return .{ wrapFileDescriptor(fds[0]), wrapFileDescriptor(fds[1]) };
 }
 
 test "pipe communication" {
+    const io = std.testing.io;
     const pipe = try createPipe();
-    defer pipe[0].close();
-    defer pipe[1].close();
+    defer pipe[0].close(io);
+    defer pipe[1].close(io);
 
-    // Write to pipe
-    try pipe[1].writeAll("Pipe data");
+    try pipe[1].writeStreamingAll(io, "Pipe data");
 
-    // Read from pipe
     var buffer: [20]u8 = undefined;
-    const n = try pipe[0].read(&buffer);
+    const n = try pipe[0].readStreaming(io, &.{&buffer});
 
     try std.testing.expectEqualStrings("Pipe data", buffer[0..n]);
 }
@@ -235,17 +221,17 @@ test "pipe communication" {
 Interop with C file descriptors:
 
 ```zig
-pub fn fromCInt(c_fd: c_int) std.fs.File {
+pub fn fromCInt(c_fd: c_int) std.Io.File {
     const builtin = @import("builtin");
     const fd: std.posix.fd_t = if (builtin.os.tag == .windows)
         @ptrFromInt(@as(usize, @intCast(c_fd)))
     else
         c_fd;
 
-    return std.fs.File{ .handle = fd };
+    return std.Io.File{ .flags = .{ .nonblocking = false }, .handle = fd };
 }
 
-pub fn toCInt(file: std.fs.File) c_int {
+pub fn toCInt(file: std.Io.File) c_int {
     const builtin = @import("builtin");
     return if (builtin.os.tag == .windows)
         @intCast(@intFromPtr(file.handle))
@@ -260,44 +246,45 @@ Control when FD is closed:
 
 ```zig
 pub const OwnedFile = struct {
-    file: std.fs.File,
+    file: std.Io.File,
     owned: bool,
 
     pub fn init(fd: std.posix.fd_t, owned: bool) OwnedFile {
         return .{
-            .file = std.fs.File{ .handle = fd },
+            .file = std.Io.File{ .flags = .{ .nonblocking = false }, .handle = fd },
             .owned = owned,
         };
     }
 
-    pub fn deinit(self: *OwnedFile) void {
+    pub fn deinit(self: *OwnedFile, io: std.Io) void {
         if (self.owned) {
-            self.file.close();
+            self.file.close(io);
         }
     }
 
-    pub fn writer(self: *OwnedFile) std.fs.File.Writer {
-        return self.file.writer();
+    pub fn writeAll(self: *OwnedFile, io: std.Io, bytes: []const u8) !void {
+        return self.file.writeStreamingAll(io, bytes);
     }
 
-    pub fn reader(self: *OwnedFile) std.fs.File.Reader {
-        return self.file.reader();
+    pub fn readAll(self: *OwnedFile, io: std.Io, buffer: []u8) !usize {
+        return (read_bytes: {
+            var raw_reader = self.file.readerStreaming(io, &.{});
+            break :read_bytes raw_reader.interface.readSliceShort(buffer);
+        });
     }
 };
 
 test "owned file" {
-    const file = try std.fs.cwd().createFile("/tmp/test_owned.txt", .{});
-    defer std.fs.cwd().deleteFile("/tmp/test_owned.txt") catch {};
+    const io = std.testing.io;
+    const file = try std.Io.Dir.cwd().createFile(io, "/tmp/test_owned.txt", .{});
+    defer std.Io.Dir.cwd().deleteFile(io, "/tmp/test_owned.txt") catch {};
 
     const fd = file.handle;
 
-    // Transfer ownership
     var owned = OwnedFile.init(fd, true);
-    defer owned.deinit(); // This will close the fd
+    defer owned.deinit(io);
 
-    try owned.writer().writeAll("Owned file");
-
-    // Original file is closed by owned.deinit()
+    try owned.writeAll(io, "Owned file");
 }
 ```
 
@@ -306,37 +293,35 @@ test "owned file" {
 Create temp file from descriptor:
 
 ```zig
-pub fn makeTempFromFd(fd: std.posix.fd_t) std.fs.File {
-    return std.fs.File{ .handle = fd };
+pub fn makeTempFromFd(fd: std.posix.fd_t) std.Io.File {
+    return std.Io.File{ .handle = fd, .flags = .{ .nonblocking = false } };
 }
 
-pub fn createAnonymousFile() !std.fs.File {
+pub fn createAnonymousFile(io: std.Io) !std.Io.File {
     const builtin = @import("builtin");
     if (builtin.os.tag == .linux) {
-        // Use memfd_create on Linux
         const name = "anonymous";
         const fd = try std.posix.memfd_create(name, 0);
-        return std.fs.File{ .handle = fd };
+        return std.Io.File{ .flags = .{ .nonblocking = false }, .handle = fd };
     } else {
-        // Fall back to regular temp file
-        const file = try std.fs.cwd().createFile("/tmp/anon_temp", .{
+        const file = try std.Io.Dir.cwd().createFile(io, "/tmp/anon_temp", .{
             .read = true,
             .truncate = true,
         });
-        try std.fs.cwd().deleteFile("/tmp/anon_temp");
+        try std.Io.Dir.cwd().deleteFile(io, "/tmp/anon_temp");
         return file;
     }
 }
 
 test "anonymous file" {
-    const file = try createAnonymousFile();
-    defer file.close();
+    const io = std.testing.io;
+    const file = try createAnonymousFile(io);
+    defer file.close(io);
 
-    try file.writeAll("Anonymous data");
+    try file.writeStreamingAll(io, "Anonymous data");
 
-    try file.seekTo(0);
     var buffer: [20]u8 = undefined;
-    const n = try file.read(&buffer);
+    const n = try file.readPositionalAll(io, &buffer, 0);
 
     try std.testing.expectEqualStrings("Anonymous data", buffer[0..n]);
 }
@@ -347,17 +332,11 @@ test "anonymous file" {
 Safe wrapping with validation:
 
 ```zig
-pub fn safeWrapFd(fd: std.posix.fd_t) !std.fs.File {
-    if (!isValidFd(fd)) {
-        return error.InvalidFileDescriptor;
-    }
-
-    // Verify it's actually open
-    _ = std.posix.fcntl(fd, std.posix.F.GETFL, 0) catch {
+pub fn safeWrapFd(fd: std.posix.fd_t) !std.Io.File {
+    if (!isValidFd(fd)) return error.InvalidFileDescriptor;
+    if (std.c.fcntl(fd, std.posix.F.GETFL, @as(c_int, 0)) < 0)
         return error.ClosedFileDescriptor;
-    };
-
-    return std.fs.File{ .handle = fd };
+    return wrapFileDescriptor(fd);
 }
 
 test "safe wrap - invalid fd" {
@@ -371,7 +350,7 @@ test "safe wrap - invalid fd" {
 Replace stdin/stdout/stderr:
 
 ```zig
-pub fn redirectStdout(target_file: std.fs.File) !void {
+pub fn redirectStdout(target_file: std.Io.File) !void {
     const builtin = @import("builtin");
     if (builtin.os.tag == .windows) {
         return error.NotSupported;
@@ -380,7 +359,7 @@ pub fn redirectStdout(target_file: std.fs.File) !void {
     try std.posix.dup2(target_file.handle, std.posix.STDOUT_FILENO);
 }
 
-pub fn redirectStderr(target_file: std.fs.File) !void {
+pub fn redirectStderr(target_file: std.Io.File) !void {
     const builtin = @import("builtin");
     if (builtin.os.tag == .windows) {
         return error.NotSupported;
@@ -392,13 +371,13 @@ pub fn redirectStderr(target_file: std.fs.File) !void {
 
 ### Buffered I/O
 
-Wrap with buffering:
+A file writer borrows its caller-owned buffer. Keep both alive until the last flush; returning a writer that points into a local stack buffer would be invalid.
 
 ```zig
-pub fn createBufferedFile(fd: std.posix.fd_t, allocator: std.mem.Allocator) !std.io.BufferedWriter(4096, std.fs.File.Writer) {
-    const file = std.fs.File{ .handle = fd };
-    return std.io.bufferedWriter(file.writer());
-}
+var buffer: [4096]u8 = undefined;
+var file_writer = file.writer(io, &buffer);
+try file_writer.interface.writeAll("buffered output\n");
+try file_writer.interface.flush();
 ```
 
 ### Platform Differences
@@ -416,22 +395,20 @@ pub fn createBufferedFile(fd: std.posix.fd_t, allocator: std.mem.Allocator) !std
 
 **Cross-platform wrapper:**
 ```zig
-pub fn wrapFdCrossPlatform(fd: std.posix.fd_t) !std.fs.File {
+pub fn wrapFdCrossPlatform(fd: std.posix.fd_t) !std.Io.File {
     const builtin = @import("builtin");
 
     if (builtin.os.tag == .windows) {
-        // Windows-specific validation
         if (fd == std.os.windows.INVALID_HANDLE_VALUE) {
             return error.InvalidHandle;
         }
     } else {
-        // Unix-like validation
         if (fd < 0) {
             return error.InvalidFileDescriptor;
         }
     }
 
-    return std.fs.File{ .handle = fd };
+    return std.Io.File{ .flags = .{ .nonblocking = false }, .handle = fd };
 }
 ```
 
@@ -439,16 +416,16 @@ pub fn wrapFdCrossPlatform(fd: std.posix.fd_t) !std.fs.File {
 
 **Ownership:**
 - Always clarify who owns the FD
-- Use `defer file.close()` for owned FDs
+- Use `defer file.close(io)` for owned FDs
 - Don't close FDs you don't own
 
 **Error handling:**
 ```zig
-pub fn wrapAndUse(fd: std.posix.fd_t) !void {
+pub fn wrapAndUse(io: std.Io, fd: std.posix.fd_t) !void {
     const file = try safeWrapFd(fd);
     // Don't close - we don't own it
 
-    try file.writeAll("Data");
+    try file.writeStreamingAll(io, "Data");
 }
 ```
 
@@ -459,12 +436,12 @@ pub fn wrapAndUse(fd: std.posix.fd_t) !void {
 
 ### Related Functions
 
-- `std.fs.File{ .handle = fd }` - Wrap file descriptor
+- `std.Io.File{ .handle = fd, .flags = .{ .nonblocking = false } }` - Wrap file descriptor
 - `std.posix.dup()` - Duplicate file descriptor
 - `std.posix.dup2()` - Duplicate to specific FD number
-- `std.posix.fcntl()` - File control operations
-- `std.posix.pipe()` - Create pipe
-- `std.posix.socketpair()` - Create socket pair
-- `std.io.getStdIn()` - Get stdin file
-- `std.io.getStdOut()` - Get stdout file
-- `std.io.getStdErr()` - Get stderr file
+- `std.c.fcntl()` - C file control operations (link libc and check the return value)
+- `std.c.pipe()` - Create a pipe through libc
+- `std.c.socketpair()` - Create a socket pair through libc
+- `std.Io.File.stdin()` - Get stdin file
+- `std.Io.File.stdout()` - Get stdout file
+- `std.Io.File.stderr()` - Get stderr file

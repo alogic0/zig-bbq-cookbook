@@ -1,5 +1,5 @@
 // Recipe 1.4: Finding Largest or Smallest N Items
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // Demonstrates different approaches to finding top/bottom N elements efficiently.
 //
@@ -134,19 +134,19 @@ fn findLargestNWithPriorityQueue(
     if (n == 0) return &[_]i32{};
 
     // Create a min-heap to track the N largest items
-    var pq = std.PriorityQueue(i32, void, compareLargest).init(allocator, {});
-    defer pq.deinit();
+    var pq = std.PriorityQueue(i32, void, compareLargest).empty;
+    defer pq.deinit(allocator);
 
     for (items) |item| {
         if (pq.count() < n) {
             // Still filling up to N items
-            try pq.add(item);
+            try pq.push(allocator, item);
         } else {
             // Check if this item should replace the smallest of our top N
             const min_of_top_n = pq.peek() orelse unreachable;
             if (item > min_of_top_n) {
-                _ = pq.remove(); // Remove smallest
-                try pq.add(item); // Add new larger item
+                _ = pq.pop().?; // Remove smallest
+                try pq.push(allocator, item); // Add new larger item
             }
         }
     }
@@ -154,7 +154,7 @@ fn findLargestNWithPriorityQueue(
     // Extract results (will be in heap order, not sorted)
     const result = try allocator.alloc(i32, pq.count());
     var i: usize = 0;
-    while (pq.removeOrNull()) |val| {
+    while (pq.pop()) |val| {
         result[i] = val;
         i += 1;
     }
@@ -171,24 +171,24 @@ fn findSmallestNWithPriorityQueue(
     if (n == 0) return &[_]i32{};
 
     // Create a max-heap to track the N smallest items
-    var pq = std.PriorityQueue(i32, void, compareSmallest).init(allocator, {});
-    defer pq.deinit();
+    var pq = std.PriorityQueue(i32, void, compareSmallest).empty;
+    defer pq.deinit(allocator);
 
     for (items) |item| {
         if (pq.count() < n) {
-            try pq.add(item);
+            try pq.push(allocator, item);
         } else {
             const max_of_bottom_n = pq.peek() orelse unreachable;
             if (item < max_of_bottom_n) {
-                _ = pq.remove();
-                try pq.add(item);
+                _ = pq.pop().?;
+                try pq.push(allocator, item);
             }
         }
     }
 
     const result = try allocator.alloc(i32, pq.count());
     var i: usize = 0;
-    while (pq.removeOrNull()) |val| {
+    while (pq.pop()) |val| {
         result[i] = val;
         i += 1;
     }
@@ -375,7 +375,7 @@ const MaxNTracker = struct {
 
     pub fn init(allocator: std.mem.Allocator, n: usize) MaxNTracker {
         return .{
-            .heap = std.ArrayList(i32){},
+            .heap = std.ArrayList(i32).empty,
             .capacity = n,
             .allocator = allocator,
         };
@@ -536,7 +536,7 @@ fn topKFrequent(allocator: std.mem.Allocator, items: []const i32, k: usize) ![]i
     }
 
     // Convert to array
-    var freq_list = std.ArrayList(FrequencyItem){};
+    var freq_list = std.ArrayList(FrequencyItem).empty;
     defer freq_list.deinit(allocator);
 
     var iter = freq_map.iterator();

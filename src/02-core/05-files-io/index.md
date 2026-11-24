@@ -9,14 +9,14 @@ Master file operations and I/O in Zig with explicit error handling.
 - Custom separators and line endings
 - Binary data I/O (`reader.readInt`)
 - File creation flags (`O_EXCL`)
-- String-based I/O (`std.io.fixedBufferStream`)
+- String-based I/O (`std.Io.Reader.fixed` and `std.Io.Writer.fixed`)
 - Compressed datafiles (`std.compress`)
 - Fixed-sized records
 - Mutable buffer operations
 - Memory mapping (`std.os.mmap`)
-- Path manipulation (`std.fs.path`)
+- Path manipulation (`std.Io.Dir.path`)
 - File existence testing
-- Directory listings (`std.fs.Dir`)
+- Directory listings (`std.Io.Dir`)
 - Filename encoding
 - File descriptor wrapping
 - Temporary files and directories

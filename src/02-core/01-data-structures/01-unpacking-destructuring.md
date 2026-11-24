@@ -22,6 +22,7 @@ Tuples in Zig are created with the anonymous struct literal syntax `.{ ... }`. Y
 const point = .{ 10, 20 };
 const x, const y = point;
 // x = 10, y = 20
+
 ```
 
 This works with any tuple, including those with mixed types:
@@ -30,6 +31,7 @@ This works with any tuple, including those with mixed types:
 const person = .{ "Alice", 30, true };
 const name, const age, const is_active = person;
 // name = "Alice", age = 30, is_active = true
+
 ```
 
 ### Array Destructuring
@@ -40,6 +42,7 @@ You can also destructure arrays, but you must match the exact number of elements
 const coords = [3]i32{ 1, 2, 3 };
 const a, const b, const c = coords;
 // a = 1, b = 2, c = 3
+
 ```
 
 ### Ignoring Values
@@ -85,6 +88,7 @@ var x, var y = point;
 x += 1;
 y += 2;
 // x = 6, y = 12
+
 ```
 
 ## See Also

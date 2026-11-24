@@ -1,15 +1,15 @@
 const std = @import("std");
 
 /// List filenames as raw bytes without encoding validation
-pub fn listRawFilenames(allocator: std.mem.Allocator, path: []const u8) ![][]const u8 {
-    var dir = try std.fs.cwd().openDir(path, .{ .iterate = true });
-    defer dir.close();
+pub fn listRawFilenames(io: std.Io, allocator: std.mem.Allocator, path: []const u8) ![][]const u8 {
+    var dir = try std.Io.Dir.cwd().openDir(io, path, .{ .iterate = true });
+    defer dir.close(io);
 
-    var entries = std.ArrayList([]const u8){};
+    var entries = std.ArrayList([]const u8).empty;
     errdefer entries.deinit(allocator);
 
     var iter = dir.iterate();
-    while (try iter.next()) |entry| {
+    while (try iter.next(io)) |entry| {
         const name = try allocator.dupe(u8, entry.name);
         try entries.append(allocator, name);
     }
@@ -18,8 +18,8 @@ pub fn listRawFilenames(allocator: std.mem.Allocator, path: []const u8) ![][]con
 }
 
 /// Open file using raw byte path
-pub fn openRawPath(path: []const u8) !std.fs.File {
-    return std.fs.cwd().openFile(path, .{});
+pub fn openRawPath(io: std.Io, path: []const u8) !std.Io.File {
+    return std.Io.Dir.cwd().openFile(io, path, .{});
 }
 
 /// Compare paths at byte level
@@ -43,7 +43,7 @@ pub fn sanitizePath(allocator: std.mem.Allocator, path: []const u8) ![]u8 {
         return allocator.dupe(u8, path);
     }
 
-    var result = std.ArrayList(u8){};
+    var result = std.ArrayList(u8).empty;
     errdefer result.deinit(allocator);
 
     var i: usize = 0;
@@ -83,15 +83,15 @@ pub const PathEntry = struct {
 };
 
 /// List directory entries with encoding information
-pub fn listWithEncoding(allocator: std.mem.Allocator, path: []const u8) ![]PathEntry {
-    var dir = try std.fs.cwd().openDir(path, .{ .iterate = true });
-    defer dir.close();
+pub fn listWithEncoding(io: std.Io, allocator: std.mem.Allocator, path: []const u8) ![]PathEntry {
+    var dir = try std.Io.Dir.cwd().openDir(io, path, .{ .iterate = true });
+    defer dir.close(io);
 
-    var entries = std.ArrayList(PathEntry){};
+    var entries = std.ArrayList(PathEntry).empty;
     errdefer entries.deinit(allocator);
 
     var iter = dir.iterate();
-    while (try iter.next()) |entry| {
+    while (try iter.next(io)) |entry| {
         const raw = try allocator.dupe(u8, entry.name);
         errdefer allocator.free(raw);
 
@@ -112,16 +112,16 @@ pub fn listWithEncoding(allocator: std.mem.Allocator, path: []const u8) ![]PathE
 }
 
 /// Create file using raw byte filename
-pub fn createFileRaw(dir_path: []const u8, filename: []const u8) !std.fs.File {
-    var dir = try std.fs.cwd().openDir(dir_path, .{});
-    defer dir.close();
+pub fn createFileRaw(io: std.Io, dir_path: []const u8, filename: []const u8) !std.Io.File {
+    var dir = try std.Io.Dir.cwd().openDir(io, dir_path, .{});
+    defer dir.close(io);
 
-    return dir.createFile(filename, .{});
+    return dir.createFile(io, filename, .{});
 }
 
 /// Normalize path without encoding assumptions
 pub fn normalizePath(allocator: std.mem.Allocator, path: []const u8) ![]u8 {
-    var components = std.ArrayList([]const u8){};
+    var components = std.ArrayList([]const u8).empty;
     defer components.deinit(allocator);
 
     var iter = std.mem.splitScalar(u8, path, '/');
@@ -143,7 +143,7 @@ pub fn normalizePath(allocator: std.mem.Allocator, path: []const u8) ![]u8 {
         return allocator.dupe(u8, "/");
     }
 
-    var result = std.ArrayList(u8){};
+    var result = std.ArrayList(u8).empty;
     errdefer result.deinit(allocator);
 
     for (components.items) |component| {
@@ -156,7 +156,7 @@ pub fn normalizePath(allocator: std.mem.Allocator, path: []const u8) ![]u8 {
 
 /// Escape path for display using hex escaping
 pub fn escapePath(allocator: std.mem.Allocator, path: []const u8) ![]u8 {
-    var result = std.ArrayList(u8){};
+    var result = std.ArrayList(u8).empty;
     errdefer result.deinit(allocator);
 
     for (path) |byte| {
@@ -173,8 +173,8 @@ pub fn escapePath(allocator: std.mem.Allocator, path: []const u8) ![]u8 {
 }
 
 /// Safe open with detailed error handling
-pub fn safeOpenRaw(path: []const u8) !std.fs.File {
-    return std.fs.cwd().openFile(path, .{}) catch |err| switch (err) {
+pub fn safeOpenRaw(io: std.Io, path: []const u8) !std.Io.File {
+    return std.Io.Dir.cwd().openFile(io, path, .{}) catch |err| switch (err) {
         error.FileNotFound => return error.PathNotFound,
         else => return err,
     };
@@ -184,18 +184,19 @@ pub fn safeOpenRaw(path: []const u8) !std.fs.File {
 
 // ANCHOR: raw_byte_handling
 test "list raw filenames" {
+    const io = std.testing.io;
     const allocator = std.testing.allocator;
 
     const test_dir = "/tmp/test_raw_list";
-    try std.fs.cwd().makeDir(test_dir);
-    defer std.fs.cwd().deleteTree(test_dir) catch {};
+    try std.Io.Dir.cwd().createDir(io, test_dir, .default_dir);
+    defer std.Io.Dir.cwd().deleteTree(io, test_dir) catch {};
 
     {
-        const file = try std.fs.cwd().createFile("/tmp/test_raw_list/normal.txt", .{});
-        defer file.close();
+        const file = try std.Io.Dir.cwd().createFile(io, "/tmp/test_raw_list/normal.txt", .{});
+        defer file.close(io);
     }
 
-    const entries = try listRawFilenames(allocator, test_dir);
+    const entries = try listRawFilenames(io, allocator, test_dir);
     defer {
         for (entries) |entry| {
             allocator.free(entry);
@@ -207,20 +208,21 @@ test "list raw filenames" {
 }
 
 test "open raw path" {
+    const io = std.testing.io;
     const test_path = "/tmp/test_raw_open.txt";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
     // Create file
     {
-        const file = try std.fs.cwd().createFile(test_path, .{});
-        defer file.close();
+        const file = try std.Io.Dir.cwd().createFile(io, test_path, .{});
+        defer file.close(io);
     }
 
     // Open using raw path
-    const file = try openRawPath(test_path);
-    defer file.close();
+    const file = try openRawPath(io, test_path);
+    defer file.close(io);
 
-    const stat = try file.stat();
+    const stat = try file.stat(io);
     try std.testing.expect(stat.kind == .file);
 }
 
@@ -263,21 +265,22 @@ test "sanitize path" {
 }
 
 test "list with encoding" {
+    const io = std.testing.io;
     const allocator = std.testing.allocator;
 
     const test_dir = "/tmp/test_encoding";
-    try std.fs.cwd().makeDir(test_dir);
-    defer std.fs.cwd().deleteTree(test_dir) catch {};
+    try std.Io.Dir.cwd().createDir(io, test_dir, .default_dir);
+    defer std.Io.Dir.cwd().deleteTree(io, test_dir) catch {};
 
     // Create test files
     {
-        const file1 = try std.fs.cwd().createFile("/tmp/test_encoding/normal.txt", .{});
-        defer file1.close();
-        const file2 = try std.fs.cwd().createFile("/tmp/test_encoding/test2.txt", .{});
-        defer file2.close();
+        const file1 = try std.Io.Dir.cwd().createFile(io, "/tmp/test_encoding/normal.txt", .{});
+        defer file1.close(io);
+        const file2 = try std.Io.Dir.cwd().createFile(io, "/tmp/test_encoding/test2.txt", .{});
+        defer file2.close(io);
     }
 
-    const entries = try listWithEncoding(allocator, test_dir);
+    const entries = try listWithEncoding(io, allocator, test_dir);
     defer {
         for (entries) |*entry| {
             var mut_entry = entry;
@@ -293,19 +296,20 @@ test "list with encoding" {
 }
 
 test "create file raw" {
+    const io = std.testing.io;
     const dir_path = "/tmp/test_raw_create";
-    try std.fs.cwd().makeDir(dir_path);
-    defer std.fs.cwd().deleteTree(dir_path) catch {};
+    try std.Io.Dir.cwd().createDir(io, dir_path, .default_dir);
+    defer std.Io.Dir.cwd().deleteTree(io, dir_path) catch {};
 
     const filename = "test.txt";
-    const file = try createFileRaw(dir_path, filename);
-    file.close();
+    const file = try createFileRaw(io, dir_path, filename);
+    file.close(io);
 
     // Verify file exists
-    var dir = try std.fs.cwd().openDir(dir_path, .{});
-    defer dir.close();
+    var dir = try std.Io.Dir.cwd().openDir(io, dir_path, .{});
+    defer dir.close(io);
 
-    const stat = try dir.statFile(filename);
+    const stat = try dir.statFile(io, filename, .{});
     try std.testing.expect(stat.kind == .file);
 }
 // ANCHOR_END: sanitize_paths
@@ -352,25 +356,27 @@ test "escape path with special chars" {
 }
 
 test "safe open raw - not found" {
-    const result = safeOpenRaw("/tmp/does_not_exist_12345.txt");
+    const io = std.testing.io;
+    const result = safeOpenRaw(io, "/tmp/does_not_exist_12345.txt");
     try std.testing.expectError(error.PathNotFound, result);
 }
 
 test "safe open raw - success" {
+    const io = std.testing.io;
     const test_path = "/tmp/test_safe_open.txt";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
     // Create file
     {
-        const file = try std.fs.cwd().createFile(test_path, .{});
-        defer file.close();
+        const file = try std.Io.Dir.cwd().createFile(io, test_path, .{});
+        defer file.close(io);
     }
 
     // Open safely
-    const file = try safeOpenRaw(test_path);
-    defer file.close();
+    const file = try safeOpenRaw(io, test_path);
+    defer file.close(io);
 
-    const stat = try file.stat();
+    const stat = try file.stat(io);
     try std.testing.expect(stat.kind == .file);
 }
 

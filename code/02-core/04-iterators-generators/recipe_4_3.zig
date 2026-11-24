@@ -1,5 +1,5 @@
 // Recipe 4.3: Creating new iteration patterns
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates creating custom iterator patterns with complex
 // state management, including stateful generators and iterators with memory.
@@ -446,9 +446,9 @@ test "scan iterator accumulating state" {
     const items = [_]i32{ 1, 2, 3, 4, 5 };
     var iter = ScanIterator(i32, i32).init(&items, 0, sumAccumulator);
 
-    try testing.expectEqual(@as(?i32, 1), iter.next());  // 0 + 1
-    try testing.expectEqual(@as(?i32, 3), iter.next());  // 1 + 2
-    try testing.expectEqual(@as(?i32, 6), iter.next());  // 3 + 3
+    try testing.expectEqual(@as(?i32, 1), iter.next()); // 0 + 1
+    try testing.expectEqual(@as(?i32, 3), iter.next()); // 1 + 2
+    try testing.expectEqual(@as(?i32, 6), iter.next()); // 3 + 3
     try testing.expectEqual(@as(?i32, 10), iter.next()); // 6 + 4
     try testing.expectEqual(@as(?i32, 15), iter.next()); // 10 + 5
     try testing.expectEqual(@as(?i32, null), iter.next());
@@ -462,9 +462,9 @@ test "scan iterator with product" {
     const items = [_]i32{ 2, 3, 4 };
     var iter = ScanIterator(i32, i32).init(&items, 1, productAccumulator);
 
-    try testing.expectEqual(@as(?i32, 2), iter.next());   // 1 * 2
-    try testing.expectEqual(@as(?i32, 6), iter.next());   // 2 * 3
-    try testing.expectEqual(@as(?i32, 24), iter.next());  // 6 * 4
+    try testing.expectEqual(@as(?i32, 2), iter.next()); // 1 * 2
+    try testing.expectEqual(@as(?i32, 6), iter.next()); // 2 * 3
+    try testing.expectEqual(@as(?i32, 24), iter.next()); // 6 * 4
     try testing.expectEqual(@as(?i32, null), iter.next());
 }
 

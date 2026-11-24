@@ -32,10 +32,10 @@ You can create slices from arrays using the address-of operator:
 
 ```zig
 const array = [_]i32{ 10, 20, 30, 40, 50 };
-const all: []const i32 = &array;     // Entire array
-const partial: []const i32 = array[1..4];  // Elements 1, 2, 3
-const from_start: []const i32 = array[0..3];  // Elements 0, 1, 2
-const to_end: []const i32 = array[2..];       // Elements 2, 3, 4
+const all: []const i32 = &array; // Entire array
+const partial: []const i32 = array[1..4]; // Elements 1, 2, 3
+const from_start: []const i32 = array[0..3]; // Elements 0, 1, 2
+const to_end: []const i32 = array[2..]; // Elements 2, 3, 4
 ```
 
 ### Slice Syntax
@@ -59,7 +59,8 @@ const const_slice: []const i32 = &array;
 
 // Mutable slice - can modify elements
 const mut_slice: []i32 = &array;
-mut_slice[0] = 99;  // OK
+mut_slice[0] = 99; // OK
+
 ```
 
 ### Iterating Over Slices
@@ -119,12 +120,13 @@ const src = [_]i32{ 1, 2, 3, 4, 5 };
 @memcpy(&dest, &src);
 
 // Compare slices
-const equal = std.mem.eql(i32, &src, &dest);  // true
+const equal = std.mem.eql(i32, &src, &dest); // true
 
 // Find values
 const haystack = [_]i32{ 1, 2, 3, 4, 5 };
 const needle = [_]i32{ 3, 4 };
-const index = std.mem.indexOf(i32, &haystack, &needle);  // Some(2)
+const index = std.mem.indexOf(i32, &haystack, &needle); // Some(2)
+
 ```
 
 ### Dynamic Slices with ArrayList
@@ -132,12 +134,12 @@ const index = std.mem.indexOf(i32, &haystack, &needle);  // Some(2)
 For dynamically-sized collections, use `ArrayList`:
 
 ```zig
-var list = std.ArrayList(i32).init(allocator);
-defer list.deinit();
+var list = std.ArrayList(i32).empty;
+defer list.deinit(allocator);
 
-try list.append(1);
-try list.append(2);
-try list.append(3);
+try list.append(allocator, 1);
+try list.append(allocator, 2);
+try list.append(allocator, 3);
 
 // Get a slice view of the ArrayList
 const slice: []const i32 = list.items;
@@ -157,7 +159,7 @@ const empty: []const i32 = &[_]i32{};
 Slices can have sentinel values (like null-terminated strings):
 
 ```zig
-const str: [:0]const u8 = "hello";  // Null-terminated
+const str: [:0]const u8 = "hello"; // Null-terminated
 // str.len == 5, but memory contains 6 bytes (including 0)
 ```
 

@@ -29,24 +29,21 @@ You need to print or display filenames that may contain invalid UTF-8, control c
 Display filenames without breaking terminal:
 
 ```zig
-pub fn printToTerminal(filename: []const u8) !void {
-    const stdout = std.io.getStdOut().writer();
-
-    // Escape control characters that could affect terminal
+pub fn printToTerminal(writer: anytype, filename: []const u8) !void {
     for (filename) |byte| {
         if (byte >= 32 and byte < 127) {
-            try stdout.writeByte(byte);
+            try writer.writeByte(byte);
         } else if (byte == '\n') {
-            try stdout.writeAll("\\n");
+            try writer.writeAll("\\n");
         } else if (byte == '\r') {
-            try stdout.writeAll("\\r");
+            try writer.writeAll("\\r");
         } else if (byte == '\t') {
-            try stdout.writeAll("\\t");
+            try writer.writeAll("\\t");
         } else {
-            try std.fmt.format(stdout, "\\x{X:0>2}", .{byte});
+            try writer.print("\\x{X:0>2}", .{byte});
         }
     }
-    try stdout.writeByte('\n');
+    try writer.writeByte('\n');
 }
 ```
 
@@ -55,10 +52,7 @@ pub fn printToTerminal(filename: []const u8) !void {
 Replace invalid sequences with Unicode replacement character:
 
 ```zig
-pub fn printWithReplacement(
-    writer: anytype,
-    filename: []const u8,
-) !void {
+pub fn printWithReplacement(writer: anytype, filename: []const u8) !void {
     if (std.unicode.utf8ValidateSlice(filename)) {
         try writer.writeAll(filename);
         return;
@@ -67,21 +61,18 @@ pub fn printWithReplacement(
     var i: usize = 0;
     while (i < filename.len) {
         const len = std.unicode.utf8ByteSequenceLength(filename[i]) catch {
-            // Invalid UTF-8, use replacement character
             try writer.writeAll("\u{FFFD}");
             i += 1;
             continue;
         };
 
         if (i + len > filename.len) {
-            // Incomplete sequence
             try writer.writeAll("\u{FFFD}");
             break;
         }
 
-        // Check if it's a control character
         if (filename[i] < 32) {
-            try std.fmt.format(writer, "\\x{X:0>2}", .{filename[i]});
+            try writer.print("\\x{X:0>2}", .{filename[i]});
             i += 1;
         } else {
             try writer.writeAll(filename[i .. i + len]);
@@ -92,21 +83,19 @@ pub fn printWithReplacement(
 
 test "print with replacement" {
     const allocator = std.testing.allocator;
-    var buffer = std.ArrayList(u8){};
-    defer buffer.deinit(allocator);
+    var buffer = std.Io.Writer.Allocating.init(allocator);
+    defer buffer.deinit();
 
-    const writer = buffer.writer(allocator);
+    const writer = (&buffer.writer);
 
-    // Valid UTF-8
     try printWithReplacement(writer, "test.txt");
-    try std.testing.expectEqualStrings("test.txt", buffer.items);
+    try std.testing.expectEqualStrings("test.txt", buffer.written());
 
     buffer.clearRetainingCapacity();
 
-    // Invalid UTF-8
     const invalid = [_]u8{ 't', 'e', 's', 't', 0xFF, '.', 't', 'x', 't' };
     try printWithReplacement(writer, &invalid);
-    try std.testing.expect(std.mem.indexOf(u8, buffer.items, "\u{FFFD}") != null);
+    try std.testing.expect(std.mem.indexOf(u8, buffer.written(), "\u{FFFD}") != null);
 }
 ```
 
@@ -125,7 +114,7 @@ pub fn printQuoted(writer: anytype, filename: []const u8) !void {
             '\n' => try writer.writeAll("\\n"),
             '\r' => try writer.writeAll("\\r"),
             '\t' => try writer.writeAll("\\t"),
-            0...31, 127...255 => try std.fmt.format(writer, "\\x{X:0>2}", .{byte}),
+            0...8, 11, 12, 14...31, 127...255 => try writer.print("\\x{X:0>2}", .{byte}),
             else => try writer.writeByte(byte),
         }
     }
@@ -135,18 +124,18 @@ pub fn printQuoted(writer: anytype, filename: []const u8) !void {
 
 test "print quoted" {
     const allocator = std.testing.allocator;
-    var buffer = std.ArrayList(u8){};
-    defer buffer.deinit(allocator);
+    var buffer = std.Io.Writer.Allocating.init(allocator);
+    defer buffer.deinit();
 
-    const writer = buffer.writer(allocator);
+    const writer = (&buffer.writer);
 
     try printQuoted(writer, "test.txt");
-    try std.testing.expectEqualStrings("\"test.txt\"", buffer.items);
+    try std.testing.expectEqualStrings("\"test.txt\"", buffer.written());
 
     buffer.clearRetainingCapacity();
 
     try printQuoted(writer, "test\nfile.txt");
-    try std.testing.expect(std.mem.indexOf(u8, buffer.items, "\\n") != null);
+    try std.testing.expect(std.mem.indexOf(u8, buffer.written(), "\\n") != null);
 }
 ```
 
@@ -155,11 +144,12 @@ test "print quoted" {
 List directory contents with safe filename display:
 
 ```zig
-pub fn listDirectorySafe(allocator: std.mem.Allocator, path: []const u8) !void {
-    const stdout = std.io.getStdOut().writer();
+pub fn listDirectorySafe(io: std.Io, allocator: std.mem.Allocator, path: []const u8) !void {
+    var stdout_writer = std.Io.File.stdout().writerStreaming(io, &.{});
+    const stdout = &stdout_writer.interface;
 
-    var dir = try std.fs.cwd().openDir(path, .{ .iterate = true });
-    defer dir.close();
+    var dir = try std.Io.Dir.cwd().openDir(io, path, .{ .iterate = true });
+    defer dir.close(io);
 
     var iter = dir.iterate();
     while (try iter.next()) |entry| {
@@ -193,20 +183,20 @@ pub fn printTruncated(
 
 test "print truncated" {
     const allocator = std.testing.allocator;
-    var buffer = std.ArrayList(u8){};
-    defer buffer.deinit(allocator);
+    var buffer = std.Io.Writer.Allocating.init(allocator);
+    defer buffer.deinit();
 
-    const writer = buffer.writer(allocator);
+    const writer = (&buffer.writer);
 
     // Short name
     try printTruncated(writer, "short.txt", 20);
-    try std.testing.expectEqualStrings("short.txt", buffer.items);
+    try std.testing.expectEqualStrings("short.txt", buffer.written());
 
     buffer.clearRetainingCapacity();
 
     // Long name
     try printTruncated(writer, "very_long_filename_that_should_be_truncated.txt", 20);
-    try std.testing.expect(std.mem.indexOf(u8, buffer.items, "...") != null);
+    try std.testing.expect(std.mem.indexOf(u8, buffer.written(), "...") != null);
 }
 ```
 
@@ -225,10 +215,10 @@ pub fn printInColumns(
 
     for (filenames) |filename| {
         var buffer: [256]u8 = undefined;
-        var fbs = std.io.fixedBufferStream(&buffer);
-        try printSafeFilename(fbs.writer(), filename);
+        var fbs = std.Io.Writer.fixed(&buffer);
+        try printSafeFilename(&fbs, filename);
 
-        const display = fbs.getWritten();
+        const display = fbs.buffered();
 
         try writer.writeAll(display);
 
@@ -288,14 +278,15 @@ pub fn printColored(
 
 test "print colored" {
     const allocator = std.testing.allocator;
-    var buffer = std.ArrayList(u8){};
-    defer buffer.deinit(allocator);
+    var buffer = std.Io.Writer.Allocating.init(allocator);
+    defer buffer.deinit();
 
-    const writer = buffer.writer(allocator);
+    const writer = (&buffer.writer);
 
     try printColored(writer, "test.txt", .green);
-    try std.testing.expect(std.mem.indexOf(u8, buffer.items, "\x1b[32m") != null);
-    try std.testing.expect(std.mem.indexOf(u8, buffer.items, "test.txt") != null);
+    try std.testing.expect(std.mem.indexOf(u8, buffer.written(), "\x1b[32m") != null);
+    try std.testing.expect(std.mem.indexOf(u8, buffer.written(), "test.txt") != null);
+    try std.testing.expect(std.mem.indexOf(u8, buffer.written(), "\x1b[0m") != null);
 }
 ```
 
@@ -315,12 +306,11 @@ pub fn printVerbose(
         try writer.writeAll(" [bytes: ");
         for (filename, 0..) |byte, i| {
             if (i > 0) try writer.writeByte(' ');
-            try std.fmt.format(writer, "{X:0>2}", .{byte});
+            try writer.print("{X:0>2}", .{byte});
         }
         try writer.writeByte(']');
     }
 
-    // Show encoding status
     if (!std.unicode.utf8ValidateSlice(filename)) {
         try writer.writeAll(" (invalid UTF-8)");
     }
@@ -347,7 +337,6 @@ pub fn printComparison(
     try printSafeFilename(writer, filename2);
     try writer.writeByte('\n');
 
-    // Show differences
     if (!std.mem.eql(u8, filename1, filename2)) {
         try writer.writeAll("Different\n");
     } else {
@@ -363,15 +352,15 @@ Log filenames safely:
 ```zig
 pub fn logFilename(filename: []const u8, level: std.log.Level) !void {
     var buffer: [1024]u8 = undefined;
-    var fbs = std.io.fixedBufferStream(&buffer);
-    const writer = fbs.writer();
+    var fbs = std.Io.Writer.fixed(&buffer);
+    const writer = &fbs;
 
     try printSafeFilename(writer, filename);
 
     switch (level) {
-        .info => std.log.info("{s}", .{fbs.getWritten()}),
-        .warn => std.log.warn("{s}", .{fbs.getWritten()}),
-        .err => std.log.err("{s}", .{fbs.getWritten()}),
+        .info => std.log.info("{s}", .{fbs.buffered()}),
+        .warn => std.log.warn("{s}", .{fbs.buffered()}),
+        .err => std.log.err("{s}", .{fbs.buffered()}),
         else => {},
     }
 }
@@ -394,7 +383,7 @@ pub fn printJsonSafe(writer: anytype, filename: []const u8) !void {
             '\t' => try writer.writeAll("\\t"),
             '\x08' => try writer.writeAll("\\b"),
             '\x0C' => try writer.writeAll("\\f"),
-            0...31, 127 => try std.fmt.format(writer, "\\u{0:0>4X}", .{byte}),
+            0...7, 11, 14...31, 127 => try writer.print("\\u{X:0>4}", .{byte}),
             else => try writer.writeByte(byte),
         }
     }
@@ -404,18 +393,18 @@ pub fn printJsonSafe(writer: anytype, filename: []const u8) !void {
 
 test "print JSON safe" {
     const allocator = std.testing.allocator;
-    var buffer = std.ArrayList(u8){};
-    defer buffer.deinit(allocator);
+    var buffer = std.Io.Writer.Allocating.init(allocator);
+    defer buffer.deinit();
 
-    const writer = buffer.writer(allocator);
+    const writer = (&buffer.writer);
 
     try printJsonSafe(writer, "test.txt");
-    try std.testing.expectEqualStrings("\"test.txt\"", buffer.items);
+    try std.testing.expectEqualStrings("\"test.txt\"", buffer.written());
 
     buffer.clearRetainingCapacity();
 
     try printJsonSafe(writer, "test\nfile.txt");
-    try std.testing.expect(std.mem.indexOf(u8, buffer.items, "\\n") != null);
+    try std.testing.expect(std.mem.indexOf(u8, buffer.written(), "\\n") != null);
 }
 ```
 
@@ -429,8 +418,9 @@ test "print JSON safe" {
 
 **Error handling:**
 ```zig
-pub fn safePrint(filename: []const u8) void {
-    const stdout = std.io.getStdOut().writer();
+pub fn safePrint(io: std.Io, filename: []const u8) void {
+    var stdout_writer = std.Io.File.stdout().writerStreaming(io, &.{});
+    const stdout = &stdout_writer.interface;
     printSafeFilename(stdout, filename) catch {
         // Fallback to hex dump
         for (filename) |byte| {
@@ -450,6 +440,6 @@ pub fn safePrint(filename: []const u8) void {
 
 - `std.unicode.utf8ValidateSlice()` - Validate UTF-8
 - `std.fmt.format()` - Formatted output
-- `std.io.Writer` - Writer interface
+- `std.Io.Writer` - Writer interface
 - `std.mem.indexOf()` - Find substrings
 - `std.log` - Logging framework

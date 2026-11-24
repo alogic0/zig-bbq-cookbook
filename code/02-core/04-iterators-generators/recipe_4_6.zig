@@ -1,5 +1,5 @@
 // Recipe 4.6: Defining generators with extra state
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates how to create iterators that maintain additional
 // state beyond just the current position, enabling more complex iteration patterns

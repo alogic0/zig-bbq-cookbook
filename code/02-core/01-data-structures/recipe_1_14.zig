@@ -67,8 +67,8 @@ const Item = union(enum) {
     }
 
     fn compare(a: Item, b: Item) bool {
-        const tag_a = @intFromEnum(a);
-        const tag_b = @intFromEnum(b);
+        const tag_a = @backingInt(a);
+        const tag_b = @backingInt(b);
 
         if (tag_a != tag_b) return tag_a < tag_b;
 
@@ -534,9 +534,9 @@ test "sort heterogeneous collection" {
     // Then by sortKey within tag
     try testing.expect(items[0] == .number); // 10
     try testing.expect(items[1] == .number); // 42
-    try testing.expect(items[2] == .text);    // "hi" (len 2)
-    try testing.expect(items[3] == .text);    // "hello" (len 5)
-    try testing.expect(items[4] == .flag);    // true
+    try testing.expect(items[2] == .text); // "hi" (len 2)
+    try testing.expect(items[3] == .text); // "hello" (len 5)
+    try testing.expect(items[4] == .flag); // true
 }
 
 test "multi-criteria comparator" {

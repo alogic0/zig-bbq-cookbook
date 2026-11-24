@@ -29,8 +29,8 @@ You need to check if a file or directory exists before performing operations on 
 The simplest way to check if a path exists:
 
 ```zig
-pub fn pathExists(path: []const u8) bool {
-    std.fs.cwd().access(path, .{}) catch return false;
+pub fn pathExists(io: std.Io, path: []const u8) bool {
+    std.Io.Dir.cwd().access(io, path, .{}) catch return false;
     return true;
 }
 ```
@@ -42,33 +42,34 @@ This works for both files and directories. It only checks if the path exists, no
 Distinguish between files and directories:
 
 ```zig
-pub fn isFile(path: []const u8) bool {
-    const stat = std.fs.cwd().statFile(path) catch return false;
+pub fn isFile(io: std.Io, path: []const u8) bool {
+    const stat = std.Io.Dir.cwd().statFile(io, path, .{}) catch return false;
     return stat.kind == .file;
 }
 
-pub fn isDirectory(path: []const u8) bool {
-    const stat = std.fs.cwd().statFile(path) catch return false;
+pub fn isDirectory(io: std.Io, path: []const u8) bool {
+    const stat = std.Io.Dir.cwd().statFile(io, path, .{}) catch return false;
     return stat.kind == .directory;
 }
 
 test "file vs directory" {
+    const io = std.testing.io;
     // File check
     {
-        const file = try std.fs.cwd().createFile("/tmp/test_file.txt", .{});
-        defer file.close();
+        const file = try std.Io.Dir.cwd().createFile(io, "/tmp/test_file.txt", .{});
+        defer file.close(io);
     }
-    defer std.fs.cwd().deleteFile("/tmp/test_file.txt") catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, "/tmp/test_file.txt") catch {};
 
-    try std.testing.expect(isFile("/tmp/test_file.txt"));
-    try std.testing.expect(!isDirectory("/tmp/test_file.txt"));
+    try std.testing.expect(isFile(io, "/tmp/test_file.txt"));
+    try std.testing.expect(!isDirectory(io, "/tmp/test_file.txt"));
 
     // Directory check
-    try std.fs.cwd().makeDir("/tmp/test_dir");
-    defer std.fs.cwd().deleteDir("/tmp/test_dir") catch {};
+    try std.Io.Dir.cwd().createDir(io, "/tmp/test_dir", .default_dir);
+    defer std.Io.Dir.cwd().deleteDir(io, "/tmp/test_dir") catch {};
 
-    try std.testing.expect(isDirectory("/tmp/test_dir"));
-    try std.testing.expect(!isFile("/tmp/test_dir"));
+    try std.testing.expect(isDirectory(io, "/tmp/test_dir"));
+    try std.testing.expect(!isFile(io, "/tmp/test_dir"));
 }
 ```
 
@@ -77,32 +78,31 @@ test "file vs directory" {
 Verify you can actually access the file:
 
 ```zig
-pub fn canRead(path: []const u8) bool {
-    std.fs.cwd().access(path, .{ .mode = .read_only }) catch return false;
+pub fn canRead(io: std.Io, path: []const u8) bool {
+    std.Io.Dir.cwd().access(io, path, .{ .read = true }) catch return false;
     return true;
 }
 
-pub fn canWrite(path: []const u8) bool {
-    // Try opening for writing
-    const file = std.fs.cwd().openFile(path, .{ .mode = .write_only }) catch return false;
-    file.close();
+pub fn canWrite(io: std.Io, path: []const u8) bool {
+    const file = std.Io.Dir.cwd().openFile(io, path, .{ .mode = .write_only }) catch return false;
+    file.close(io);
     return true;
 }
 
-pub fn canExecute(path: []const u8) bool {
+pub fn canExecute(io: std.Io, path: []const u8) bool {
     // Platform-specific executable check
-    const stat = std.fs.cwd().statFile(path) catch return false;
+    const stat = std.Io.Dir.cwd().statFile(io, path, .{}) catch return false;
 
     const builtin = @import("builtin");
     if (builtin.os.tag == .windows) {
         // On Windows, check extension
-        const ext = std.fs.path.extension(path);
+        const ext = std.Io.Dir.path.extension(path);
         return std.mem.eql(u8, ext, ".exe") or
-               std.mem.eql(u8, ext, ".bat") or
-               std.mem.eql(u8, ext, ".cmd");
+            std.mem.eql(u8, ext, ".bat") or
+            std.mem.eql(u8, ext, ".cmd");
     } else {
         // On Unix, check file mode
-        return (stat.mode & 0o111) != 0;
+        return std.Io.File.Permissions.has_executable_bit and (stat.permissions.toMode() & 0o111) != 0;
     }
 }
 ```
@@ -123,8 +123,8 @@ pub const FileType = enum {
     unknown,
 };
 
-pub fn getFileType(path: []const u8) !FileType {
-    const stat = try std.fs.cwd().statFile(path);
+pub fn getFileType(io: std.Io, path: []const u8) !FileType {
+    const stat = try std.Io.Dir.cwd().statFile(io, path, .{});
 
     return switch (stat.kind) {
         .file => .file,
@@ -144,45 +144,46 @@ pub fn getFileType(path: []const u8) !FileType {
 Check when a file was last modified:
 
 ```zig
-pub fn isNewerThan(path1: []const u8, path2: []const u8) !bool {
-    const stat1 = try std.fs.cwd().statFile(path1);
-    const stat2 = try std.fs.cwd().statFile(path2);
+pub fn isNewerThan(io: std.Io, path1: []const u8, path2: []const u8) !bool {
+    const stat1 = try std.Io.Dir.cwd().statFile(io, path1, .{});
+    const stat2 = try std.Io.Dir.cwd().statFile(io, path2, .{});
 
-    return stat1.mtime > stat2.mtime;
+    return stat1.mtime.toNanoseconds() > stat2.mtime.toNanoseconds();
 }
 
-pub fn isOlderThan(path: []const u8, seconds: i128) !bool {
-    const stat = try std.fs.cwd().statFile(path);
-    const now = std.time.nanoTimestamp();
-    const age = now - stat.mtime;
+pub fn isOlderThan(io: std.Io, path: []const u8, seconds: i128) !bool {
+    const stat = try std.Io.Dir.cwd().statFile(io, path, .{});
+    const now = std.Io.Clock.real.now(io).toNanoseconds();
+    const age = now - stat.mtime.toNanoseconds();
 
     return age > (seconds * std.time.ns_per_s);
 }
 
 test "file age" {
+    const io = std.testing.io;
     const path1 = "/tmp/test_age1.txt";
     const path2 = "/tmp/test_age2.txt";
 
-    defer std.fs.cwd().deleteFile(path1) catch {};
-    defer std.fs.cwd().deleteFile(path2) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, path1) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, path2) catch {};
 
     // Create first file
     {
-        const file = try std.fs.cwd().createFile(path1, .{});
-        defer file.close();
+        const file = try std.Io.Dir.cwd().createFile(io, path1, .{});
+        defer file.close(io);
     }
 
     // Wait a bit
-    std.time.sleep(10 * std.time.ns_per_ms);
+    try io.sleep(.fromNanoseconds(@intCast(10 * std.time.ns_per_ms)), .awake);
 
     // Create second file
     {
-        const file = try std.fs.cwd().createFile(path2, .{});
-        defer file.close();
+        const file = try std.Io.Dir.cwd().createFile(io, path2, .{});
+        defer file.close(io);
     }
 
     // path2 is newer than path1
-    try std.testing.expect(try isNewerThan(path2, path1));
+    try std.testing.expect(try isNewerThan(io, path2, path1));
 }
 ```
 
@@ -191,40 +192,41 @@ test "file age" {
 Wait for a file to be created:
 
 ```zig
-pub fn waitForFile(path: []const u8, timeout_ms: u64) !void {
-    const start = std.time.milliTimestamp();
+pub fn waitForFile(io: std.Io, path: []const u8, timeout_ms: u64) !void {
+    const start = std.Io.Clock.real.now(io).toMilliseconds();
 
     while (true) {
-        if (pathExists(path)) {
+        if (pathExists(io, path)) {
             return;
         }
 
-        const elapsed = std.time.milliTimestamp() - start;
+        const elapsed = std.Io.Clock.real.now(io).toMilliseconds() - start;
         if (elapsed > timeout_ms) {
             return error.Timeout;
         }
 
-        std.time.sleep(100 * std.time.ns_per_ms);
+        io.sleep(.fromNanoseconds(@intCast(100 * std.time.ns_per_ms)), .awake) catch {};
     }
 }
 
 test "wait for file" {
+    const io = std.testing.io;
     const path = "/tmp/test_wait.txt";
-    defer std.fs.cwd().deleteFile(path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, path) catch {};
 
     // Start a background task to create the file
     const thread = try std.Thread.spawn(.{}, struct {
-        fn create(file_path: []const u8) void {
-            std.time.sleep(200 * std.time.ns_per_ms);
-            const file = std.fs.cwd().createFile(file_path, .{}) catch return;
-            file.close();
+        fn create(io: std.Io, file_path: []const u8) void {
+            try io.sleep(.fromNanoseconds(@intCast(200 * std.time.ns_per_ms)), .awake);
+            const file = std.Io.Dir.cwd().createFile(io, file_path, .{}) catch return;
+            file.close(io);
         }
     }.create, .{path});
     thread.detach();
 
     // Wait for file creation
-    try waitForFile(path, 5000);
-    try std.testing.expect(pathExists(path));
+    try waitForFile(io, path, 5000);
+    try std.testing.expect(pathExists(io, path));
 }
 ```
 
@@ -233,19 +235,15 @@ test "wait for file" {
 Work with symbolic links:
 
 ```zig
-pub fn isSymlink(path: []const u8) bool {
-    // Use lstat to not follow symlinks
-    var buffer: [std.fs.max_path_bytes]u8 = undefined;
-    const absolute = std.fs.cwd().realpath(path, &buffer) catch return false;
-
-    const stat = std.fs.cwd().statFile(absolute) catch return false;
+pub fn isSymlink(io: std.Io, path: []const u8) bool {
+    const stat = std.Io.Dir.cwd().statFile(io, path, .{ .follow_symlinks = false }) catch return false;
     return stat.kind == .sym_link;
 }
 
-pub fn symlinkTarget(allocator: std.mem.Allocator, path: []const u8) ![]u8 {
-    var buffer: [std.fs.max_path_bytes]u8 = undefined;
-    const target = try std.posix.readlink(path, &buffer);
-    return try allocator.dupe(u8, target);
+pub fn symlinkTarget(io: std.Io, allocator: std.mem.Allocator, path: []const u8) ![]u8 {
+    var buffer: [std.Io.Dir.max_path_bytes]u8 = undefined;
+    const len = try std.Io.Dir.cwd().readLink(io, path, &buffer);
+    return try allocator.dupe(u8, buffer[0..len]);
 }
 ```
 
@@ -254,8 +252,8 @@ pub fn symlinkTarget(allocator: std.mem.Allocator, path: []const u8) ![]u8 {
 Handle all error cases explicitly:
 
 ```zig
-pub fn safeExists(path: []const u8) !bool {
-    std.fs.cwd().access(path, .{}) catch |err| switch (err) {
+pub fn safeExists(io: std.Io, path: []const u8) !bool {
+    std.Io.Dir.cwd().access(io, path, .{}) catch |err| switch (err) {
         error.FileNotFound => return false,
         error.AccessDenied => return error.PermissionDenied,
         else => return err,
@@ -269,18 +267,18 @@ pub fn safeExists(path: []const u8) !bool {
 Check if multiple files exist:
 
 ```zig
-pub fn allExist(paths: []const []const u8) bool {
+pub fn allExist(io: std.Io, paths: []const []const u8) bool {
     for (paths) |path| {
-        if (!pathExists(path)) {
+        if (!pathExists(io, path)) {
             return false;
         }
     }
     return true;
 }
 
-pub fn anyExists(paths: []const []const u8) bool {
+pub fn anyExists(io: std.Io, paths: []const []const u8) bool {
     for (paths) |path| {
-        if (pathExists(path)) {
+        if (pathExists(io, path)) {
             return true;
         }
     }
@@ -288,22 +286,23 @@ pub fn anyExists(paths: []const []const u8) bool {
 }
 
 test "multiple files" {
+    const io = std.testing.io;
     const path1 = "/tmp/test_multi1.txt";
     const path2 = "/tmp/test_multi2.txt";
 
-    defer std.fs.cwd().deleteFile(path1) catch {};
-    defer std.fs.cwd().deleteFile(path2) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, path1) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, path2) catch {};
 
     // Create one file
     {
-        const file = try std.fs.cwd().createFile(path1, .{});
-        defer file.close();
+        const file = try std.Io.Dir.cwd().createFile(io, path1, .{});
+        defer file.close(io);
     }
 
     const paths = [_][]const u8{ path1, path2 };
 
-    try std.testing.expect(!allExist(&paths));
-    try std.testing.expect(anyExists(&paths));
+    try std.testing.expect(!allExist(io, &paths));
+    try std.testing.expect(anyExists(io, &paths));
 }
 ```
 
@@ -312,9 +311,9 @@ test "multiple files" {
 Find the first file that exists from a list:
 
 ```zig
-pub fn findFirstExisting(paths: []const []const u8) ?[]const u8 {
+pub fn findFirstExisting(io: std.Io, paths: []const []const u8) ?[]const u8 {
     for (paths) |path| {
-        if (pathExists(path)) {
+        if (pathExists(io, path)) {
             return path;
         }
     }
@@ -322,20 +321,21 @@ pub fn findFirstExisting(paths: []const []const u8) ?[]const u8 {
 }
 
 test "find first existing" {
+    const io = std.testing.io;
     const path1 = "/tmp/does_not_exist1.txt";
     const path2 = "/tmp/test_first.txt";
     const path3 = "/tmp/does_not_exist2.txt";
 
-    defer std.fs.cwd().deleteFile(path2) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, path2) catch {};
 
     // Create middle file
     {
-        const file = try std.fs.cwd().createFile(path2, .{});
-        defer file.close();
+        const file = try std.Io.Dir.cwd().createFile(io, path2, .{});
+        defer file.close(io);
     }
 
     const paths = [_][]const u8{ path1, path2, path3 };
-    const found = findFirstExisting(&paths);
+    const found = findFirstExisting(io, &paths);
 
     try std.testing.expect(found != null);
     try std.testing.expectEqualStrings(path2, found.?);
@@ -347,15 +347,15 @@ test "find first existing" {
 Verify parent directory exists before creating file:
 
 ```zig
-pub fn parentDirExists(path: []const u8) bool {
+pub fn parentDirExists(io: std.Io, path: []const u8) bool {
     const dir = std.fs.path.dirname(path) orelse return true;
-    return isDirectory(dir);
+    return isDirectory(io, dir);
 }
 
-pub fn ensureParentDir(path: []const u8) !void {
+pub fn ensureParentDir(io: std.Io, path: []const u8) !void {
     const dir = std.fs.path.dirname(path) orelse return;
 
-    std.fs.cwd().makePath(dir) catch |err| switch (err) {
+    std.Io.Dir.cwd().createDirPath(io, dir) catch |err| switch (err) {
         error.PathAlreadyExists => return,
         else => return err,
     };
@@ -373,21 +373,22 @@ pub fn ensureParentDir(path: []const u8) !void {
 ```zig
 // Good: Check then open
 if (fileExists(path)) {
-    const file = try std.fs.cwd().openFile(path, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().openFile(io, path, .{});
+    defer file.close(io);
     // ...
 }
 
 // Better: Just try to open (EAFP style)
-const file = std.fs.cwd().openFile(path, .{}) catch |err| switch (err) {
+const file = std.Io.Dir.cwd().openFile(io, path, .{}) catch |err| switch (err) {
     error.FileNotFound => {
         // Handle missing file
         return;
     },
     else => return err,
 };
-defer file.close();
+defer file.close(io);
 // File definitely exists here
+
 ```
 
 **EAFP (Easier to Ask for Forgiveness than Permission):**
@@ -409,25 +410,25 @@ defer file.close();
 
 **Cross-platform code:**
 ```zig
-pub fn exists(path: []const u8) bool {
+pub fn exists(io: std.Io, path: []const u8) bool {
     const builtin = @import("builtin");
 
     if (builtin.os.tag == .windows) {
         // Windows-specific checks if needed
-        return pathExists(path);
+        return pathExists(io, path);
     } else {
         // Unix checks
-        return pathExists(path);
+        return pathExists(io, path);
     }
 }
 ```
 
 ### Related Functions
 
-- `std.fs.Dir.access()` - Check if path exists
-- `std.fs.Dir.statFile()` - Get file metadata
-- `std.fs.Dir.openFile()` - Open file (fails if doesn't exist)
-- `std.fs.Dir.makeDir()` - Create directory
-- `std.fs.Dir.deleteFile()` - Delete file
-- `std.posix.readlink()` - Read symlink target
-- `std.fs.path.dirname()` - Get parent directory
+- `std.Io.Dir.access()` - Check if path exists
+- `std.Io.Dir.statFile()` - Get file metadata
+- `std.Io.Dir.openFile()` - Open file (fails if doesn't exist)
+- `std.Io.Dir.createDir()` - Create directory
+- `std.Io.Dir.deleteFile()` - Delete file
+- `std.Io.Dir.readLink()` - Read symlink target
+- `std.Io.Dir.path.dirname()` - Get parent directory

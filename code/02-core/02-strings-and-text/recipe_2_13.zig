@@ -1,5 +1,5 @@
 // Recipe 2.13: Sanitizing and Cleaning Up Text
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // Advanced text sanitization including whitespace normalization, line ending
 // conversion, URL encoding/decoding, ANSI escape code removal, and HTML entity
@@ -21,7 +21,7 @@ const Allocator = mem.Allocator;
 pub fn normalizeWhitespace(allocator: Allocator, text: []const u8) ![]u8 {
     if (text.len == 0) return try allocator.dupe(u8, "");
 
-    var result = std.ArrayList(u8){};
+    var result = std.ArrayList(u8).empty;
     errdefer result.deinit(allocator);
 
     var in_whitespace = true; // Start true to skip leading whitespace
@@ -70,14 +70,14 @@ test "normalizeWhitespace - empty and whitespace only" {
 // ============================================================================
 
 pub const LineEnding = enum {
-    lf,    // Unix/Linux/macOS (\n)
-    crlf,  // Windows (\r\n)
-    cr,    // Classic Mac (\r)
+    lf, // Unix/Linux/macOS (\n)
+    crlf, // Windows (\r\n)
+    cr, // Classic Mac (\r)
 };
 
 /// Convert all line endings in text to the specified format.
 pub fn normalizeLineEndings(allocator: Allocator, text: []const u8, target: LineEnding) ![]u8 {
-    var result = std.ArrayList(u8){};
+    var result = std.ArrayList(u8).empty;
     errdefer result.deinit(allocator);
 
     const target_bytes = switch (target) {
@@ -151,7 +151,7 @@ fn shouldEncodeUrlChar(c: u8) bool {
 /// Encode a string for use in URLs (percent encoding).
 /// Encodes all characters except unreserved characters per RFC 3986.
 pub fn urlEncode(allocator: Allocator, text: []const u8) ![]u8 {
-    var result = std.ArrayList(u8){};
+    var result = std.ArrayList(u8).empty;
     errdefer result.deinit(allocator);
 
     for (text) |c| {
@@ -171,7 +171,7 @@ pub fn urlEncode(allocator: Allocator, text: []const u8) ![]u8 {
 /// Decode a percent-encoded URL string.
 /// Returns error.InvalidPercentEncoding if the encoding is malformed.
 pub fn urlDecode(allocator: Allocator, text: []const u8) ![]u8 {
-    var result = std.ArrayList(u8){};
+    var result = std.ArrayList(u8).empty;
     errdefer result.deinit(allocator);
 
     var i: usize = 0;
@@ -245,7 +245,7 @@ test "urlDecode - invalid encoding" {
 /// ANSI codes are sequences starting with ESC (0x1B) followed by '[' and
 /// terminated by a letter (typically 'm' for colors).
 pub fn removeAnsiCodes(allocator: Allocator, text: []const u8) ![]u8 {
-    var result = std.ArrayList(u8){};
+    var result = std.ArrayList(u8).empty;
     errdefer result.deinit(allocator);
 
     var i: usize = 0;
@@ -317,7 +317,7 @@ const html_entities = [_]HtmlEntity{
 /// Encode text for safe display in HTML by escaping special characters.
 /// Handles: <, >, &, ", '
 pub fn htmlEncode(allocator: Allocator, text: []const u8) ![]u8 {
-    var result = std.ArrayList(u8){};
+    var result = std.ArrayList(u8).empty;
     errdefer result.deinit(allocator);
 
     for (text) |c| {
@@ -340,7 +340,7 @@ pub fn htmlEncode(allocator: Allocator, text: []const u8) ![]u8 {
 /// Decode HTML entities back to their original characters.
 /// Handles both named entities (&lt;, &gt;, etc.) and numeric entities (&#65;, &#x41;).
 pub fn htmlDecode(allocator: Allocator, text: []const u8) ![]u8 {
-    var result = std.ArrayList(u8){};
+    var result = std.ArrayList(u8).empty;
     errdefer result.deinit(allocator);
 
     var i: usize = 0;

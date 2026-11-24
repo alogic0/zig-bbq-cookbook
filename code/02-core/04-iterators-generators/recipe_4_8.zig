@@ -1,5 +1,5 @@
 // Recipe 4.8: Skipping the first part of an iterable
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates how to skip items at the beginning of an iterator,
 // including skip N items, skip while predicate, and skip until patterns.

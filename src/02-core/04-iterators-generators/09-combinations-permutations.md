@@ -68,6 +68,7 @@ while (iter.next()) |combo| {
     std.debug.print("{any}\n", .{combo});
 }
 // Output (in order): {1,2}, {1,3}, {1,4}, {2,3}, {2,4}, {3,4}
+
 ```
 
 **How it works**:
@@ -96,6 +97,7 @@ while (iter.next()) |perm| {
     std.debug.print("{any}\n", .{perm});
 }
 // Output: {1,2,3}, {1,3,2}, {2,1,3}, {2,3,1}, {3,1,2}, {3,2,1}
+
 ```
 
 **Knuth's Algorithm L**:
@@ -134,8 +136,8 @@ while (iter.next()) |bitset| {
 
 **Gosper's Hack formula**:
 ```zig
-const c = current & -%current;  // rightmost set bit
-const r = current + c;           // add it
+const c = current & -%current; // rightmost set bit
+const r = current + c; // add it
 const next = (((r ^ current) >> 2) / c) | r;
 ```
 
@@ -162,6 +164,7 @@ while (iter.next()) |perm| {
 }
 // For items = {1,2,3} and k=2:
 // Generates: {1,2}, {1,3}, {2,1}, {2,3}, {3,1}, {3,2}
+
 ```
 
 **Implementation**: Uses Python's itertools.permutations algorithm with cycles tracking. Includes internal buffer for zero-allocation iteration.
@@ -180,6 +183,7 @@ while (iter.next()) |pair| {
     std.debug.print("({}, {c})\n", .{ pair[0], pair[1] });
 }
 // Output: (1,a), (1,b), (2,a), (2,b), (3,a), (3,b)
+
 ```
 
 #### Power Set
@@ -197,6 +201,7 @@ while (iter.next()) |size| {
     std.debug.print("{any}\n", .{subset});
 }
 // Output: {}, {1}, {2}, {1,2}, {3}, {1,3}, {2,3}, {1,2,3}
+
 ```
 
 **How it works**: Iterates through numbers 0 to 2^n-1, where each bit pattern represents a subset. Includes `inline` optimization for the `next()` method.

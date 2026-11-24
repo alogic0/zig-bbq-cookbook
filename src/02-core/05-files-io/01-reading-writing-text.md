@@ -24,19 +24,19 @@ You need to read text from a file or write text to a file efficiently, handling 
 
 ## Original Solution
 
-Use Zig's `std.fs` module to open files, and wrap file handles with buffered readers and writers for efficient I/O operations.
+Use Zig's `std.Io.Dir` module to open files, and wrap file handles with buffered readers and writers for efficient I/O operations.
 
 ### Writing Text to a File
 
 ```zig
 const std = @import("std");
 
-pub fn writeTextFile(path: []const u8, content: []const u8) !void {
-    const file = try std.fs.cwd().createFile(path, .{});
-    defer file.close();
+pub fn writeTextFile(io: std.Io, path: []const u8, content: []const u8) !void {
+    const file = try std.Io.Dir.cwd().createFile(io, path, .{});
+    defer file.close(io);
 
     var write_buf: [4096]u8 = undefined;
-    var file_writer = file.writer(&write_buf);
+    var file_writer = file.writer(io, &write_buf);
     const writer = &file_writer.interface;
 
     try writer.writeAll(content);
@@ -44,28 +44,32 @@ pub fn writeTextFile(path: []const u8, content: []const u8) !void {
 }
 
 // Usage
-try writeTextFile("output.txt", "Hello, Zig!\nThis is a test.\n");
+try writeTextFile(io, "output.txt", "Hello, Zig!\nThis is a test.\n");
 ```
 
 ### Reading Text from a File
 
 ```zig
 pub fn readTextFile(
+    io: std.Io,
     allocator: std.mem.Allocator,
     path: []const u8,
 ) ![]u8 {
-    const file = try std.fs.cwd().openFile(path, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().openFile(io, path, .{});
+    defer file.close(io);
 
-    const file_size = (try file.stat()).size;
+    const file_size = (try file.stat(io)).size;
     const buffer = try allocator.alloc(u8, file_size);
 
-    const bytes_read = try file.readAll(buffer);
+    const bytes_read = try (read_bytes: {
+        var raw_reader = file.readerStreaming(io, &.{});
+        break :read_bytes raw_reader.interface.readSliceShort(buffer);
+    });
     return buffer[0..bytes_read];
 }
 
 // Usage
-const content = try readTextFile(allocator, "input.txt");
+const content = try readTextFile(io, allocator, "input.txt");
 defer allocator.free(content);
 std.debug.print("File content:\n{s}\n", .{content});
 ```
@@ -74,14 +78,15 @@ std.debug.print("File content:\n{s}\n", .{content});
 
 ```zig
 pub fn readLines(
+    io: std.Io,
     allocator: std.mem.Allocator,
     path: []const u8,
 ) !void {
-    const file = try std.fs.cwd().openFile(path, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().openFile(io, path, .{});
+    defer file.close(io);
 
     var read_buf: [4096]u8 = undefined;
-    var file_reader = file.reader(&read_buf);
+    var file_reader = file.reader(io, &read_buf);
     const reader = &file_reader.interface;
 
     var line_writer = std.Io.Writer.Allocating.init(allocator);
@@ -106,14 +111,15 @@ pub fn readLines(
 
 ```zig
 pub fn writeFormattedLines(
+    io: std.Io,
     path: []const u8,
     data: []const i32,
 ) !void {
-    const file = try std.fs.cwd().createFile(path, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().createFile(io, path, .{});
+    defer file.close(io);
 
     var write_buf: [4096]u8 = undefined;
-    var file_writer = file.writer(&write_buf);
+    var file_writer = file.writer(io, &write_buf);
     const writer = &file_writer.interface;
 
     for (data, 0..) |value, i| {
@@ -128,21 +134,22 @@ pub fn writeFormattedLines(
 
 ```zig
 pub fn processLargeFile(
+    io: std.Io,
     allocator: std.mem.Allocator,
     input_path: []const u8,
     output_path: []const u8,
 ) !usize {
-    const input = try std.fs.cwd().openFile(input_path, .{});
-    defer input.close();
+    const input = try std.Io.Dir.cwd().openFile(io, input_path, .{});
+    defer input.close(io);
 
-    const output = try std.fs.cwd().createFile(output_path, .{});
-    defer output.close();
+    const output = try std.Io.Dir.cwd().createFile(io, output_path, .{});
+    defer output.close(io);
 
     var read_buf: [4096]u8 = undefined;
     var write_buf: [4096]u8 = undefined;
 
-    var input_reader = input.reader(&read_buf);
-    var output_writer = output.writer(&write_buf);
+    var input_reader = input.reader(io, &read_buf);
+    var output_writer = output.writer(io, &write_buf);
 
     const reader = &input_reader.interface;
     const writer = &output_writer.interface;
@@ -156,9 +163,10 @@ pub fn processLargeFile(
             if (err == error.EndOfStream) break else return err;
         };
         _ = reader.toss(1); // Skip newline
+
         line_count += 1;
 
-        // Process line (e.g., uppercase conversion)
+        // Transform: convert to uppercase
         const line = line_writer.written();
         for (line) |c| {
             const upper = if (c >= 'a' and c <= 'z') c - 32 else c;
@@ -168,6 +176,17 @@ pub fn processLargeFile(
         line_writer.clearRetainingCapacity();
     }
 
+    // Handle last line if no trailing newline
+    if (line_writer.written().len > 0) {
+        line_count += 1;
+        const line = line_writer.written();
+        for (line) |c| {
+            const upper = if (c >= 'a' and c <= 'z') c - 32 else c;
+            try writer.writeByte(upper);
+        }
+        try writer.writeByte('\n');
+    }
+
     try writer.flush();
     return line_count;
 }
@@ -175,17 +194,17 @@ pub fn processLargeFile(
 
 ## Discussion
 
-### Zig 0.15.2 I/O API
+### Zig 0.17.0 I/O API
 
-Starting with Zig 0.15.1, the I/O system was redesigned with buffered I/O as the default. Key changes:
+The examples use Zig 0.17.0's explicit I/O interfaces:
 
-- **Explicit buffers required**: Pass a buffer to `file.reader(&buffer)` and `file.writer(&buffer)`
+- **Explicit I/O and buffers**: Pass `io` and a buffer to `file.reader(io, &buffer)` and `file.writer(io, &buffer)`
 - **Access via interface**: Get the reader/writer interface with `&file_reader.interface`
 - **Manual flushing**: Always call `.flush()` on writers to ensure data is written
-- **New line reading**: Use `reader.streamDelimiter()` instead of `readUntilDelimiter()`
-- **ArrayList changes**: Use `std.array_list.Managed(T)` instead of `std.ArrayList(T)`
+- **Line reading**: `reader.takeDelimiter('\n')` consumes the delimiter and returns a borrowed slice. Copy it before the next operation if it must remain valid.
+- **Containers**: Initialize `std.ArrayList(T)` with `.empty` and pass the allocator to operations that allocate or release storage.
 
-These changes provide better performance but require explicit buffer management and flush calls.
+Keep the reader or writer and its buffer alive while using the interface. A file reader uses positional reads by default; use `readerStreaming` for pipes and other streams.
 
 ### Buffered I/O Benefits
 
@@ -203,11 +222,12 @@ Buffered readers and writers significantly improve performance by reducing the n
 
 ### Buffer Sizes
 
-The standard library uses reasonable default buffer sizes (4096 bytes). You can customize buffer sizes if needed:
+The caller supplies the buffer and chooses its size. For example, this reader uses 8 KiB:
 
 ```zig
 var buffer: [8192]u8 = undefined;
-var buffered = std.io.bufferedReaderSize(4096, file.reader());
+var file_reader = file.reader(io, &buffer);
+const reader = &file_reader.interface;
 ```
 
 ### Error Handling
@@ -222,7 +242,7 @@ File operations can fail for many reasons:
 Always handle errors explicitly with `try`, `catch`, or proper error propagation:
 
 ```zig
-const file = std.fs.cwd().openFile(path, .{}) catch |err| {
+const file = std.Io.Dir.cwd().openFile(io, path, .{}) catch |err| {
     std.debug.print("Failed to open {s}: {}\n", .{ path, err });
     return err;
 };
@@ -243,9 +263,10 @@ defer arena.deinit();
 const arena_alloc = arena.allocator();
 
 // All allocations cleaned up together
-const content1 = try readTextFile(arena_alloc, "file1.txt");
-const content2 = try readTextFile(arena_alloc, "file2.txt");
+const content1 = try readTextFile(io, arena_alloc, "file1.txt");
+const content2 = try readTextFile(io, arena_alloc, "file2.txt");
 // No individual frees needed
+
 ```
 
 ### Line Endings
@@ -259,7 +280,7 @@ Zig treats `\n` as the line delimiter. For cross-platform text files:
 To handle Windows-style line endings:
 
 ```zig
-const trimmed = std.mem.trimRight(u8, line, "\r");
+const trimmed = std.mem.trimEnd(u8, line, "\r");
 ```
 
 ### File Modes
@@ -268,16 +289,16 @@ When creating files, specify the mode:
 
 ```zig
 // Truncate existing file (default)
-const file = try std.fs.cwd().createFile(path, .{});
+const file = try std.Io.Dir.cwd().createFile(io, path, .{});
 
 // Append to existing file
-const file = try std.fs.cwd().openFile(path, .{
+const file = try std.Io.Dir.cwd().openFile(io, path, .{
     .mode = .write_only,
 });
 try file.seekFromEnd(0);
 
 // Create only if doesn't exist
-const file = try std.fs.cwd().createFile(path, .{
+const file = try std.Io.Dir.cwd().createFile(io, path, .{
     .exclusive = true,
 });
 ```
@@ -288,31 +309,25 @@ Choose the right strategy based on your needs:
 
 **Full file read** - Good for small to medium files:
 ```zig
-const content = try file.readToEndAlloc(allocator, max_size);
+var file_reader = file.reader(io, &.{});
+const content = try file_reader.interface.allocRemaining(allocator, .limited(max_size));
 ```
 
 **Line by line** - Best for large files or when processing sequentially:
 ```zig
-while (try reader.readUntilDelimiterOrEof(&buffer, '\n')) |line| {
+while (try reader.takeDelimiter('\n')) |line| {
     // Process line
 }
 ```
 
 **Fixed chunks** - For binary data or custom processing:
 ```zig
-const bytes_read = try reader.read(buffer);
+const bytes_read = try reader.readSliceShort(buffer);
 ```
 
 ### Performance Considerations
 
-The generic Reader interface used in these examples prioritizes simplicity, portability, and correctness. For most applications, this provides excellent performance with proper buffering.
-
-**When performance matters most:**
-- The generic `streamDelimiter()` reads byte-by-byte through the Reader interface
-- For high-performance scenarios (processing many large files), direct BufferedReader access with SIMD-optimized `std.mem.indexOfScalar()` can be 2-15x faster
-- This advanced optimization trades simplicity for speed and is covered in advanced recipes
-
-For the vast majority of use cases, the patterns shown here are the right choice.
+`std.Io.Reader` works with buffered input and can search for delimiters within that buffer. Choose a buffer large enough for expected lines, copy borrowed slices only when their lifetime must extend, and measure on representative data before changing the read strategy. `readSliceShort` fills the requested slice or stops at EOF; use its returned count to select initialized bytes.
 
 ### Comparison with Other Languages
 
@@ -328,7 +343,7 @@ with open('file.txt', 'r') as f:
         print(line)
 ```
 
-**Zig's approach** requires explicit resource management (`defer file.close()`) and explicit error handling, but provides more control and no hidden allocations.
+**Zig's approach** makes resource management explicit with `defer file.close(io)`, propagates errors, and lets the caller choose buffers and allocation limits.
 
 ## See Also
 

@@ -1,5 +1,5 @@
 // Recipe 3.4: Working with binary, octal, and hexadecimal integers
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates working with integers in different bases: binary, octal,
 // and hexadecimal - including parsing, conversion, and bitwise operations.
@@ -384,6 +384,13 @@ test "security - parse bounds checking" {
     try testing.expectError(error.InvalidBinary, parseBinary(""));
 
     // Very long valid string should work
-    const long_binary = "1" ** 64;
+    const long_binary = &repeat(u8, "1", 64);
     _ = try parseBinary(long_binary[0..63]); // 63 ones is valid u64
+}
+
+// Construct a repeated array at compile time.
+fn repeat(comptime T: type, comptime pattern: []const T, comptime count: usize) [pattern.len * count]T {
+    var result: [pattern.len * count]T = undefined;
+    for (0..count) |i| @memcpy(result[i * pattern.len ..][0..pattern.len], pattern);
+    return result;
 }

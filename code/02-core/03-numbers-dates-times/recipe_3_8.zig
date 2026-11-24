@@ -1,5 +1,5 @@
 // Recipe 3.8: Calculating with fractions
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates implementing rational number (fraction) arithmetic
 // for exact calculations without floating-point precision loss.
@@ -54,9 +54,9 @@ pub fn Rational(comptime T: type) type {
                 self.denominator = -self.denominator;
             }
         }
-// ANCHOR_END: rational_type
+        // ANCHOR_END: rational_type
 
-// ANCHOR: arithmetic_operations
+        // ANCHOR: arithmetic_operations
         /// Add two rational numbers
         pub fn add(self: Self, other: Self) !Self {
             const num = self.numerator * other.denominator + other.numerator * self.denominator;
@@ -137,7 +137,7 @@ pub fn Rational(comptime T: type) type {
             }
             return result;
         }
-// ANCHOR_END: arithmetic_operations
+        // ANCHOR_END: arithmetic_operations
     };
 }
 

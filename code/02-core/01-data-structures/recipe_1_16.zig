@@ -1,5 +1,5 @@
 // Recipe 1.16: Filtering sequence elements
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates idiomatic filtering of sequence elements in Zig
 // using ArrayList and explicit loops rather than functional-style iterators.
@@ -22,7 +22,7 @@ pub fn filter(
     items: []const T,
     predicate: FilterFn(T),
 ) !ArrayList(T) {
-    var result = ArrayList(T){};
+    var result = ArrayList(T).empty;
     errdefer result.deinit(allocator);
 
     for (items) |item| {
@@ -69,6 +69,7 @@ fn isLongString(s: []const u8) bool {
     return s.len >= 5;
 }
 
+// ANCHOR: filter_even_numbers
 test "filter numbers - basic predicate" {
     const numbers = [_]i32{ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 };
 
@@ -78,6 +79,7 @@ test "filter numbers - basic predicate" {
     try testing.expectEqual(@as(usize, 5), filtered.items.len);
     try testing.expectEqualSlices(i32, &[_]i32{ 2, 4, 6, 8, 10 }, filtered.items);
 }
+// ANCHOR_END: filter_even_numbers
 
 // ANCHOR: inline_predicate
 test "filter with inline closure-like function" {
@@ -110,7 +112,7 @@ test "filter strings by length" {
 }
 
 test "filter in place - more efficient" {
-    var list = ArrayList(i32){};
+    var list = ArrayList(i32).empty;
     defer list.deinit(testing.allocator);
 
     try list.appendSlice(testing.allocator, &[_]i32{ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 });

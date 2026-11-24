@@ -20,7 +20,19 @@ For lightweight data or return values, use anonymous structs:
 
 ```zig
 fn calculateStats(numbers: []const i32) struct { min: i32, max: i32, avg: f32 } {
-    // ... calculation logic ...
+    if (numbers.len == 0) return .{ .min = 0, .max = 0, .avg = 0 };
+
+    var min = numbers[0];
+    var max = numbers[0];
+    var sum: i64 = 0;
+
+    for (numbers) |n| {
+        if (n < min) min = n;
+        if (n > max) max = n;
+        sum += n;
+    }
+
+    const avg = @as(f32, @floatFromInt(sum)) / @as(f32, @floatFromInt(numbers.len));
     return .{ .min = min, .max = max, .avg = avg };
 }
 
@@ -89,11 +101,11 @@ const Color = struct {
     channels: [4]u8,
 
     pub fn get(self: Color, channel: ColorChannel) u8 {
-        return self.channels[@intFromEnum(channel)];
+        return self.channels[@backingInt(channel)];
     }
 
     pub fn set(self: *Color, channel: ColorChannel, value: u8) void {
-        self.channels[@intFromEnum(channel)] = value;
+        self.channels[@backingInt(channel)] = value;
     }
 };
 
@@ -143,7 +155,8 @@ Structs are value types in Zig and are copied when assigned:
 ```zig
 const p1 = Point2D{ .x = 1.0, .y = 2.0 };
 var p2 = p1; // Copied
-p2.x = 5.0;  // p1 unchanged
+p2.x = 5.0; // p1 unchanged
+
 ```
 
 For large structs, pass by pointer to avoid copying:

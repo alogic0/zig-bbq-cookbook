@@ -19,7 +19,7 @@ Iterate over the map's values or entries and apply calculations. Zig's for loops
 Find the minimum or maximum value in a map:
 
 ```zig
-fn findMax(comptime T: type, map: std.AutoHashMap([]const u8, T)) ?T {
+fn findMax(map: std.array_hash_map.Auto(u32, i32)) ?i32 {
     if (map.count() == 0) return null;
 
     var max_value = map.values()[0];
@@ -32,7 +32,7 @@ fn findMax(comptime T: type, map: std.AutoHashMap([]const u8, T)) ?T {
 }
 
 // Or find the key with max value
-fn findKeyWithMaxValue(map: std.AutoHashMap([]const u8, i32)) ?[]const u8 {
+fn findKeyWithMaxValue(map: std.array_hash_map.Auto(u32, i32)) ?u32 {
     if (map.count() == 0) return null;
 
     var max_key = map.keys()[0];
@@ -74,16 +74,16 @@ Create a new map with entries matching a condition:
 ```zig
 fn filterByValue(
     allocator: std.mem.Allocator,
-    map: std.AutoHashMap([]const u8, i32),
+    map: std.array_hash_map.Auto(u32, i32),
     min_value: i32,
-) !std.AutoHashMap([]const u8, i32) {
-    var result = std.AutoHashMap([]const u8, i32).init(allocator);
-    errdefer result.deinit();
+) !std.array_hash_map.Auto(u32, i32) {
+    var result = std.array_hash_map.Auto(u32, i32).empty;
+    errdefer result.deinit(allocator);
 
     var it = map.iterator();
     while (it.next()) |entry| {
         if (entry.value_ptr.* >= min_value) {
-            try result.put(entry.key_ptr.*, entry.value_ptr.*);
+            try result.put(allocator, entry.key_ptr.*, entry.value_ptr.*);
         }
     }
     return result;
@@ -95,7 +95,7 @@ fn filterByValue(
 Apply a function to all values:
 
 ```zig
-fn multiplyValues(map: *std.AutoHashMap([]const u8, i32), multiplier: i32) void {
+fn multiplyValues(map: *std.array_hash_map.Auto(u32, i32), multiplier: i32) void {
     for (map.values()) |*value| {
         value.* *= multiplier;
     }
@@ -104,15 +104,15 @@ fn multiplyValues(map: *std.AutoHashMap([]const u8, i32), multiplier: i32) void 
 // Or create a new map with transformed values
 fn mapValues(
     allocator: std.mem.Allocator,
-    map: std.AutoHashMap([]const u8, i32),
-    comptime transform: fn(i32) i32,
-) !std.AutoHashMap([]const u8, i32) {
-    var result = std.AutoHashMap([]const u8, i32).init(allocator);
-    errdefer result.deinit();
+    map: std.array_hash_map.Auto(u32, i32),
+    comptime transform: fn (i32) i32,
+) !std.array_hash_map.Auto(u32, i32) {
+    var result = std.array_hash_map.Auto(u32, i32).empty;
+    errdefer result.deinit(allocator);
 
     var it = map.iterator();
     while (it.next()) |entry| {
-        try result.put(entry.key_ptr.*, transform(entry.value_ptr.*));
+        try result.put(allocator, entry.key_ptr.*, transform(entry.value_ptr.*));
     }
     return result;
 }
@@ -125,13 +125,13 @@ Build frequency maps:
 ```zig
 fn countOccurrences(
     allocator: std.mem.Allocator,
-    items: []const []const u8,
-) !std.StringHashMap(usize) {
-    var counts = std.StringHashMap(usize).init(allocator);
-    errdefer counts.deinit();
+    items: []const u32,
+) !std.array_hash_map.Auto(u32, usize) {
+    var counts = std.array_hash_map.Auto(u32, usize).empty;
+    errdefer counts.deinit(allocator);
 
     for (items) |item| {
-        const entry = try counts.getOrPut(item);
+        const entry = try counts.getOrPut(allocator, item);
         if (entry.found_existing) {
             entry.value_ptr.* += 1;
         } else {
@@ -166,19 +166,19 @@ fn merge(
 // Merge with custom combining function
 fn mergeWith(
     allocator: std.mem.Allocator,
-    map1: std.AutoHashMap([]const u8, i32),
-    map2: std.AutoHashMap([]const u8, i32),
-    comptime combine: fn(i32, i32) i32,
-) !std.AutoHashMap([]const u8, i32) {
-    var result = try map1.clone();
-    errdefer result.deinit();
+    map1: std.array_hash_map.Auto(u32, i32),
+    map2: std.array_hash_map.Auto(u32, i32),
+    comptime combine: fn (i32, i32) i32,
+) !std.array_hash_map.Auto(u32, i32) {
+    var result = try map1.clone(allocator);
+    errdefer result.deinit(allocator);
 
     var it = map2.iterator();
     while (it.next()) |entry| {
         if (result.getPtr(entry.key_ptr.*)) |existing| {
             existing.* = combine(existing.*, entry.value_ptr.*);
         } else {
-            try result.put(entry.key_ptr.*, entry.value_ptr.*);
+            try result.put(allocator, entry.key_ptr.*, entry.value_ptr.*);
         }
     }
     return result;
@@ -213,7 +213,7 @@ Create a multimap grouped by a property:
 fn groupBy(
     allocator: std.mem.Allocator,
     items: []const i32,
-    comptime keyFn: fn(i32) []const u8,
+    comptime keyFn: fn (i32) []const u8,
 ) !std.StringHashMap(std.ArrayList(i32)) {
     var groups = std.StringHashMap(std.ArrayList(i32)).init(allocator);
     errdefer {
@@ -228,7 +228,7 @@ fn groupBy(
         const key = keyFn(item);
         const entry = try groups.getOrPut(key);
         if (!entry.found_existing) {
-            entry.value_ptr.* = std.ArrayList(i32).init(allocator);
+            entry.value_ptr.* = std.ArrayList(i32).empty;
         }
         try entry.value_ptr.append(item);
     }
@@ -242,18 +242,18 @@ Find the N items with largest values:
 
 ```zig
 const Entry = struct {
-    key: []const u8,
+    key: u32,
     value: i32,
 };
 
 fn topN(
     allocator: std.mem.Allocator,
-    map: std.AutoHashMap([]const u8, i32),
+    map: std.array_hash_map.Auto(u32, i32),
     n: usize,
 ) ![]Entry {
     // Collect all entries
     var entries = try allocator.alloc(Entry, map.count());
-    errdefer allocator.free(entries);
+    defer allocator.free(entries);
 
     var i: usize = 0;
     var it = map.iterator();
@@ -271,9 +271,11 @@ fn topN(
         }
     }.lessThan);
 
-    // Return top N
+    // Return top N in a new allocation
     const count = @min(n, entries.len);
-    return entries[0..count];
+    const result = try allocator.alloc(Entry, count);
+    @memcpy(result, entries[0..count]);
+    return result;
 }
 ```
 
@@ -297,7 +299,7 @@ fn anyValue(map: std.AutoHashMap([]const u8, i32), target: i32) bool {
 }
 
 // Count values matching condition
-fn countWhere(map: std.AutoHashMap([]const u8, i32), min: i32) usize {
+fn countWhere(map: std.array_hash_map.Auto(u32, i32), min: i32) usize {
     var count: usize = 0;
     for (map.values()) |value| {
         if (value >= min) count += 1;

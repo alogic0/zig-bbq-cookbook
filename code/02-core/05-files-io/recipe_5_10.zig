@@ -4,14 +4,14 @@ const page_size_min = std.heap.page_size_min;
 
 // ANCHOR: basic_mmap
 /// Map file for reading only
-pub fn mapFileReadOnly(path: []const u8) !struct {
+pub fn mapFileReadOnly(io: std.Io, path: []const u8) !struct {
     data: []align(page_size_min) const u8,
-    file: std.fs.File,
+    file: std.Io.File,
 } {
-    const file = try std.fs.cwd().openFile(path, .{});
-    errdefer file.close();
+    const file = try std.Io.Dir.cwd().openFile(io, path, .{});
+    errdefer file.close(io);
 
-    const file_size = (try file.stat()).size;
+    const file_size = (try file.stat(io)).size;
 
     // Can't map empty files
     if (file_size == 0) {
@@ -21,7 +21,7 @@ pub fn mapFileReadOnly(path: []const u8) !struct {
     const data = try std.posix.mmap(
         null,
         file_size,
-        std.posix.PROT.READ,
+        .{ .READ = true },
         .{ .TYPE = .SHARED },
         file.handle,
         0,
@@ -31,19 +31,19 @@ pub fn mapFileReadOnly(path: []const u8) !struct {
 }
 
 /// Map file for reading and writing
-pub fn mapFileReadWrite(path: []const u8) !struct {
+pub fn mapFileReadWrite(io: std.Io, path: []const u8) !struct {
     data: []align(page_size_min) u8,
-    file: std.fs.File,
+    file: std.Io.File,
 } {
-    const file = try std.fs.cwd().openFile(path, .{ .mode = .read_write });
-    errdefer file.close();
+    const file = try std.Io.Dir.cwd().openFile(io, path, .{ .mode = .read_write });
+    errdefer file.close(io);
 
-    const file_size = (try file.stat()).size;
+    const file_size = (try file.stat(io)).size;
 
     const data = try std.posix.mmap(
         null,
         file_size,
-        std.posix.PROT.READ | std.posix.PROT.WRITE,
+        .{ .READ = true, .WRITE = true },
         .{ .TYPE = .SHARED },
         file.handle,
         0,
@@ -53,19 +53,19 @@ pub fn mapFileReadWrite(path: []const u8) !struct {
 }
 
 /// Map file with private copy-on-write mapping
-pub fn mapFilePrivate(path: []const u8) !struct {
+pub fn mapFilePrivate(io: std.Io, path: []const u8) !struct {
     data: []align(page_size_min) u8,
-    file: std.fs.File,
+    file: std.Io.File,
 } {
-    const file = try std.fs.cwd().openFile(path, .{});
-    errdefer file.close();
+    const file = try std.Io.Dir.cwd().openFile(io, path, .{});
+    errdefer file.close(io);
 
-    const file_size = (try file.stat()).size;
+    const file_size = (try file.stat(io)).size;
 
     const data = try std.posix.mmap(
         null,
         file_size,
-        std.posix.PROT.READ | std.posix.PROT.WRITE,
+        .{ .READ = true, .WRITE = true },
         .{ .TYPE = .PRIVATE },
         file.handle,
         0,
@@ -75,9 +75,9 @@ pub fn mapFilePrivate(path: []const u8) !struct {
 }
 
 /// Unmap and close file
-pub fn unmapFile(mapping: anytype) void {
+pub fn unmapFile(io: std.Io, mapping: anytype) void {
     std.posix.munmap(mapping.data);
-    mapping.file.close();
+    mapping.file.close(io);
 }
 
 /// Sync changes to disk
@@ -91,7 +91,7 @@ pub fn createAnonymousMapping(size: usize) ![]align(page_size_min) u8 {
     const data = try std.posix.mmap(
         null,
         size,
-        std.posix.PROT.READ | std.posix.PROT.WRITE,
+        .{ .READ = true, .WRITE = true },
         .{ .TYPE = .PRIVATE, .ANONYMOUS = true },
         -1,
         0,
@@ -106,21 +106,21 @@ pub fn createAnonymousMapping(size: usize) ![]align(page_size_min) u8 {
 pub fn MappedStructFile(comptime T: type) type {
     return struct {
         data: []align(page_size_min) const u8,
-        file: std.fs.File,
+        file: std.Io.File,
 
         const Self = @This();
         const record_size = @sizeOf(T);
 
-        pub fn init(path: []const u8) !Self {
-            const file = try std.fs.cwd().openFile(path, .{});
-            errdefer file.close();
+        pub fn init(io: std.Io, path: []const u8) !Self {
+            const file = try std.Io.Dir.cwd().openFile(io, path, .{});
+            errdefer file.close(io);
 
-            const file_size = (try file.stat()).size;
+            const file_size = (try file.stat(io)).size;
 
             const data = try std.posix.mmap(
                 null,
                 file_size,
-                std.posix.PROT.READ,
+                .{ .READ = true },
                 .{ .TYPE = .SHARED },
                 file.handle,
                 0,
@@ -129,9 +129,9 @@ pub fn MappedStructFile(comptime T: type) type {
             return .{ .data = data, .file = file };
         }
 
-        pub fn deinit(self: *Self) void {
+        pub fn deinit(self: *Self, io: std.Io) void {
             std.posix.munmap(self.data);
-            self.file.close();
+            self.file.close(io);
         }
 
         pub fn get(self: Self, index: usize) !T {
@@ -141,7 +141,7 @@ pub fn MappedStructFile(comptime T: type) type {
             }
 
             const record_bytes = self.data[offset..][0..record_size];
-            return @bitCast(record_bytes.*);
+            return std.mem.bytesToValue(T, record_bytes);
         }
 
         pub fn count(self: Self) usize {
@@ -197,38 +197,40 @@ const Record = extern struct {
 // Tests
 
 test "map read only" {
+    const io = std.testing.io;
     const test_path = "/tmp/test_mmap_ro.dat";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
     // Create test file
     {
-        const file = try std.fs.cwd().createFile(test_path, .{});
-        defer file.close();
-        try file.writeAll("Hello, Memory Map!");
+        const file = try std.Io.Dir.cwd().createFile(io, test_path, .{});
+        defer file.close(io);
+        try file.writeStreamingAll(io, "Hello, Memory Map!");
     }
 
     // Map and read
-    const mapping = try mapFileReadOnly(test_path);
-    defer unmapFile(mapping);
+    const mapping = try mapFileReadOnly(io, test_path);
+    defer unmapFile(io, mapping);
 
     try std.testing.expectEqualStrings("Hello, Memory Map!", mapping.data);
 }
 
 test "map read write" {
+    const io = std.testing.io;
     const test_path = "/tmp/test_mmap_rw.dat";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
     // Create test file
     {
-        const file = try std.fs.cwd().createFile(test_path, .{});
-        defer file.close();
-        try file.writeAll("AAAA");
+        const file = try std.Io.Dir.cwd().createFile(io, test_path, .{});
+        defer file.close(io);
+        try file.writeStreamingAll(io, "AAAA");
     }
 
     // Map, modify, and sync
     {
-        const mapping = try mapFileReadWrite(test_path);
-        defer unmapFile(mapping);
+        const mapping = try mapFileReadWrite(io, test_path);
+        defer unmapFile(io, mapping);
 
         // Modify in place
         mapping.data[0] = 'B';
@@ -239,30 +241,31 @@ test "map read write" {
     }
 
     // Verify changes persisted
-    const file = try std.fs.cwd().openFile(test_path, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().openFile(io, test_path, .{});
+    defer file.close(io);
 
     var buffer: [4]u8 = undefined;
-    _ = try file.read(&buffer);
+    _ = try file.readStreaming(io, &.{&buffer});
 
     try std.testing.expectEqualStrings("BBAA", &buffer);
 }
 
 test "map private copy-on-write" {
+    const io = std.testing.io;
     const test_path = "/tmp/test_mmap_private.dat";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
     // Create test file
     {
-        const file = try std.fs.cwd().createFile(test_path, .{});
-        defer file.close();
-        try file.writeAll("AAAA");
+        const file = try std.Io.Dir.cwd().createFile(io, test_path, .{});
+        defer file.close(io);
+        try file.writeStreamingAll(io, "AAAA");
     }
 
     // Map with private mapping
     {
-        const mapping = try mapFilePrivate(test_path);
-        defer unmapFile(mapping);
+        const mapping = try mapFilePrivate(io, test_path);
+        defer unmapFile(io, mapping);
 
         // Modify mapping (copy-on-write)
         mapping.data[0] = 'B';
@@ -272,11 +275,11 @@ test "map private copy-on-write" {
     }
 
     // Verify file unchanged
-    const file = try std.fs.cwd().openFile(test_path, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().openFile(io, test_path, .{});
+    defer file.close(io);
 
     var buffer: [4]u8 = undefined;
-    _ = try file.read(&buffer);
+    _ = try file.readStreaming(io, &.{&buffer});
 
     try std.testing.expectEqualStrings("AAAA", &buffer);
 }
@@ -294,13 +297,14 @@ test "anonymous mapping" {
 }
 
 test "mapped struct file" {
+    const io = std.testing.io;
     const test_path = "/tmp/test_mmap_struct.dat";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
     // Create file with records
     {
-        const file = try std.fs.cwd().createFile(test_path, .{});
-        defer file.close();
+        const file = try std.Io.Dir.cwd().createFile(io, test_path, .{});
+        defer file.close(io);
 
         var i: u32 = 0;
         while (i < 10) : (i += 1) {
@@ -308,14 +312,14 @@ test "mapped struct file" {
                 .id = i,
                 .value = @floatFromInt(i),
             };
-            const bytes: [@sizeOf(Record)]u8 = @bitCast(record);
-            try file.writeAll(&bytes);
+            const bytes: [@sizeOf(Record)]u8 = std.mem.toBytes(record);
+            try file.writeStreamingAll(io, &bytes);
         }
     }
 
     // Map and access
-    var mapped = try MappedStructFile(Record).init(test_path);
-    defer mapped.deinit();
+    var mapped = try MappedStructFile(Record).init(io, test_path);
+    defer mapped.deinit(io);
 
     // Check count
     try std.testing.expectEqual(@as(usize, 10), mapped.count());
@@ -331,21 +335,22 @@ test "mapped struct file" {
 }
 
 test "mapped struct file out of bounds" {
+    const io = std.testing.io;
     const test_path = "/tmp/test_mmap_bounds.dat";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
     // Create small file
     {
-        const file = try std.fs.cwd().createFile(test_path, .{});
-        defer file.close();
+        const file = try std.Io.Dir.cwd().createFile(io, test_path, .{});
+        defer file.close(io);
 
         const record = Record{ .id = 1, .value = 1.0 };
-        const bytes: [@sizeOf(Record)]u8 = @bitCast(record);
-        try file.writeAll(&bytes);
+        const bytes: [@sizeOf(Record)]u8 = std.mem.toBytes(record);
+        try file.writeStreamingAll(io, &bytes);
     }
 
-    var mapped = try MappedStructFile(Record).init(test_path);
-    defer mapped.deinit();
+    var mapped = try MappedStructFile(Record).init(io, test_path);
+    defer mapped.deinit(io);
 
     // Try to access out of bounds
     const result = mapped.get(10);
@@ -353,13 +358,14 @@ test "mapped struct file out of bounds" {
 }
 
 test "binary search in mapped file" {
+    const io = std.testing.io;
     const test_path = "/tmp/test_mmap_search.dat";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
     // Create sorted records
     {
-        const file = try std.fs.cwd().createFile(test_path, .{});
-        defer file.close();
+        const file = try std.Io.Dir.cwd().createFile(io, test_path, .{});
+        defer file.close(io);
 
         var i: u32 = 0;
         while (i < 100) : (i += 1) {
@@ -367,14 +373,14 @@ test "binary search in mapped file" {
                 .id = i * 2, // Even numbers only
                 .value = @floatFromInt(i),
             };
-            const bytes: [@sizeOf(Record)]u8 = @bitCast(record);
-            try file.writeAll(&bytes);
+            const bytes: [@sizeOf(Record)]u8 = std.mem.toBytes(record);
+            try file.writeStreamingAll(io, &bytes);
         }
     }
 
     // Map and search
-    const mapping = try mapFileReadOnly(test_path);
-    defer unmapFile(mapping);
+    const mapping = try mapFileReadOnly(io, test_path);
+    defer unmapFile(io, mapping);
 
     const lessThan = struct {
         fn lt(a: Record, b: Record) bool {
@@ -393,65 +399,68 @@ test "binary search in mapped file" {
 }
 
 test "map empty file" {
+    const io = std.testing.io;
     const test_path = "/tmp/test_mmap_empty.dat";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
     // Create empty file
     {
-        const file = try std.fs.cwd().createFile(test_path, .{});
-        defer file.close();
+        const file = try std.Io.Dir.cwd().createFile(io, test_path, .{});
+        defer file.close(io);
     }
 
     // Try to map empty file - should fail
-    const result = mapFileReadOnly(test_path);
+    const result = mapFileReadOnly(io, test_path);
     try std.testing.expectError(error.EmptyFile, result);
 }
 
 test "map large file" {
+    const io = std.testing.io;
     const test_path = "/tmp/test_mmap_large.dat";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
     const size: usize = 1024 * 1024; // 1MB
 
     // Create large file
     {
-        const file = try std.fs.cwd().createFile(test_path, .{});
-        defer file.close();
+        const file = try std.Io.Dir.cwd().createFile(io, test_path, .{});
+        defer file.close(io);
 
-        const chunk = [_]u8{'X'} ** page_size_min;
+        const chunk = @as([page_size_min]u8, @splat('X'));
         var remaining: usize = size;
         while (remaining > 0) {
             const to_write = @min(remaining, chunk.len);
-            try file.writeAll(chunk[0..to_write]);
+            try file.writeStreamingAll(io, chunk[0..to_write]);
             remaining -= to_write;
         }
     }
 
     // Map and verify
-    const mapping = try mapFileReadOnly(test_path);
-    defer unmapFile(mapping);
+    const mapping = try mapFileReadOnly(io, test_path);
+    defer unmapFile(io, mapping);
 
     try std.testing.expectEqual(size, mapping.data.len);
     try std.testing.expect(std.mem.allEqual(u8, mapping.data, 'X'));
 }
 
 test "multiple mappings of same file" {
+    const io = std.testing.io;
     const test_path = "/tmp/test_mmap_multiple.dat";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
     // Create test file
     {
-        const file = try std.fs.cwd().createFile(test_path, .{});
-        defer file.close();
-        try file.writeAll("Shared Data");
+        const file = try std.Io.Dir.cwd().createFile(io, test_path, .{});
+        defer file.close(io);
+        try file.writeStreamingAll(io, "Shared Data");
     }
 
     // Create two mappings
-    const mapping1 = try mapFileReadOnly(test_path);
-    defer unmapFile(mapping1);
+    const mapping1 = try mapFileReadOnly(io, test_path);
+    defer unmapFile(io, mapping1);
 
-    const mapping2 = try mapFileReadOnly(test_path);
-    defer unmapFile(mapping2);
+    const mapping2 = try mapFileReadOnly(io, test_path);
+    defer unmapFile(io, mapping2);
 
     // Both should see same data
     try std.testing.expectEqualStrings("Shared Data", mapping1.data);
@@ -459,22 +468,23 @@ test "multiple mappings of same file" {
 }
 
 test "modify through one shared mapping visible in another" {
+    const io = std.testing.io;
     const test_path = "/tmp/test_mmap_shared.dat";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
     // Create test file
     {
-        const file = try std.fs.cwd().createFile(test_path, .{});
-        defer file.close();
-        try file.writeAll("AAAA");
+        const file = try std.Io.Dir.cwd().createFile(io, test_path, .{});
+        defer file.close(io);
+        try file.writeStreamingAll(io, "AAAA");
     }
 
     // Create two read-write mappings
-    const mapping1 = try mapFileReadWrite(test_path);
-    defer unmapFile(mapping1);
+    const mapping1 = try mapFileReadWrite(io, test_path);
+    defer unmapFile(io, mapping1);
 
-    const mapping2 = try mapFileReadWrite(test_path);
-    defer unmapFile(mapping2);
+    const mapping2 = try mapFileReadWrite(io, test_path);
+    defer unmapFile(io, mapping2);
 
     // Modify through first mapping
     mapping1.data[0] = 'B';
@@ -488,18 +498,19 @@ test "modify through one shared mapping visible in another" {
 }
 
 test "page alignment" {
+    const io = std.testing.io;
     const test_path = "/tmp/test_mmap_align.dat";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
     // Create test file
     {
-        const file = try std.fs.cwd().createFile(test_path, .{});
-        defer file.close();
-        try file.writeAll("Test");
+        const file = try std.Io.Dir.cwd().createFile(io, test_path, .{});
+        defer file.close(io);
+        try file.writeStreamingAll(io, "Test");
     }
 
-    const mapping = try mapFileReadOnly(test_path);
-    defer unmapFile(mapping);
+    const mapping = try mapFileReadOnly(io, test_path);
+    defer unmapFile(io, mapping);
 
     // Check that mapping is page-aligned
     const addr = @intFromPtr(mapping.data.ptr);
@@ -507,18 +518,19 @@ test "page alignment" {
 }
 
 test "sync async vs sync" {
+    const io = std.testing.io;
     const test_path = "/tmp/test_mmap_sync.dat";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
     // Create test file
     {
-        const file = try std.fs.cwd().createFile(test_path, .{});
-        defer file.close();
-        try file.writeAll("AAAA");
+        const file = try std.Io.Dir.cwd().createFile(io, test_path, .{});
+        defer file.close(io);
+        try file.writeStreamingAll(io, "AAAA");
     }
 
-    const mapping = try mapFileReadWrite(test_path);
-    defer unmapFile(mapping);
+    const mapping = try mapFileReadWrite(io, test_path);
+    defer unmapFile(io, mapping);
 
     // Modify
     mapping.data[0] = 'X';
@@ -531,24 +543,25 @@ test "sync async vs sync" {
 }
 
 test "access after file close" {
+    const io = std.testing.io;
     const test_path = "/tmp/test_mmap_after_close.dat";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
     // Create test file
     {
-        const file = try std.fs.cwd().createFile(test_path, .{});
-        defer file.close();
-        try file.writeAll("Data persists!");
+        const file = try std.Io.Dir.cwd().createFile(io, test_path, .{});
+        defer file.close(io);
+        try file.writeStreamingAll(io, "Data persists!");
     }
 
     var data: []align(page_size_min) const u8 = undefined;
 
     // Map file and close immediately
     {
-        const mapping = try mapFileReadOnly(test_path);
+        const mapping = try mapFileReadOnly(io, test_path);
         data = mapping.data;
         // File closed here via defer, but mapping still valid
-        mapping.file.close();
+        mapping.file.close(io);
     }
 
     // Data still accessible through mapping
@@ -559,22 +572,23 @@ test "access after file close" {
 }
 
 test "random access pattern" {
+    const io = std.testing.io;
     const test_path = "/tmp/test_mmap_random.dat";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
     // Create file with identifiable data
     {
-        const file = try std.fs.cwd().createFile(test_path, .{});
-        defer file.close();
+        const file = try std.Io.Dir.cwd().createFile(io, test_path, .{});
+        defer file.close(io);
 
         var i: u8 = 0;
         while (i < 255) : (i += 1) {
-            try file.writeAll(&[_]u8{i});
+            try file.writeStreamingAll(io, &[_]u8{i});
         }
     }
 
-    const mapping = try mapFileReadOnly(test_path);
-    defer unmapFile(mapping);
+    const mapping = try mapFileReadOnly(io, test_path);
+    defer unmapFile(io, mapping);
 
     // Random access
     try std.testing.expectEqual(@as(u8, 0), mapping.data[0]);

@@ -1,5 +1,5 @@
 // Recipe 3.9: Calculating with large numerical arrays using SIMD
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates using @Vector for SIMD operations to perform
 // efficient calculations on large arrays of numbers.

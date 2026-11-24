@@ -47,44 +47,49 @@ Memory mapping maps file contents into virtual memory, allowing you to access fi
 Map a file for reading:
 
 ```zig
-pub fn mapFileReadOnly(path: []const u8) ![]align(std.mem.page_size) const u8 {
-    const file = try std.fs.cwd().openFile(path, .{});
-    errdefer file.close();
+pub fn mapFileReadOnly(io: std.Io, path: []const u8) !struct {
+    data: []align(page_size_min) const u8,
+    file: std.Io.File,
+} {
+    const file = try std.Io.Dir.cwd().openFile(io, path, .{});
+    errdefer file.close(io);
 
-    const file_size = (try file.stat()).size;
+    const file_size = (try file.stat(io)).size;
+
+    // Can't map empty files
+    if (file_size == 0) {
+        return error.EmptyFile;
+    }
 
     const data = try std.posix.mmap(
-        null,                      // Let OS choose address
-        file_size,                 // Map entire file
-        std.posix.PROT.READ,      // Read-only access
-        .{ .TYPE = .SHARED },     // Share mapping with other processes
-        file.handle,               // File descriptor
-        0,                         // Start at beginning
+        null,
+        file_size,
+        .{ .READ = true },
+        .{ .TYPE = .SHARED },
+        file.handle,
+        0,
     );
 
-    // Note: file can be closed immediately after mmap
-    // The mapping keeps file data accessible
-    file.close();
-
-    return data;
+    return .{ .data = data, .file = file };
 }
 
 test "map read only" {
-    const test_path = "/tmp/test_mmap.dat";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    const io = std.testing.io;
+    const test_path = "/tmp/test_mmap_ro.dat";
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
     // Create test file
     {
-        const file = try std.fs.cwd().createFile(test_path, .{});
-        defer file.close();
-        try file.writeAll("Hello, Memory Map!");
+        const file = try std.Io.Dir.cwd().createFile(io, test_path, .{});
+        defer file.close(io);
+        try file.writeStreamingAll(io, "Hello, Memory Map!");
     }
 
     // Map and read
-    const data = try mapFileReadOnly(test_path);
-    defer std.posix.munmap(data);
+    const mapping = try mapFileReadOnly(io, test_path);
+    defer unmapFile(io, mapping);
 
-    try std.testing.expectEqualStrings("Hello, Memory Map!", data);
+    try std.testing.expectEqualStrings("Hello, Memory Map!", mapping.data);
 }
 ```
 
@@ -93,20 +98,20 @@ test "map read only" {
 Map a file for both reading and writing:
 
 ```zig
-pub fn mapFileReadWrite(path: []const u8) !struct {
-    data: []align(std.mem.page_size) u8,
-    file: std.fs.File,
+pub fn mapFileReadWrite(io: std.Io, path: []const u8) !struct {
+    data: []align(page_size_min) u8,
+    file: std.Io.File,
 } {
-    const file = try std.fs.cwd().openFile(path, .{ .mode = .read_write });
-    errdefer file.close();
+    const file = try std.Io.Dir.cwd().openFile(io, path, .{ .mode = .read_write });
+    errdefer file.close(io);
 
-    const file_size = (try file.stat()).size;
+    const file_size = (try file.stat(io)).size;
 
     const data = try std.posix.mmap(
         null,
         file_size,
-        std.posix.PROT.READ | std.posix.PROT.WRITE,
-        .{ .TYPE = .SHARED },  // Changes written back to file
+        .{ .READ = true, .WRITE = true },
+        .{ .TYPE = .SHARED },
         file.handle,
         0,
     );
@@ -114,41 +119,42 @@ pub fn mapFileReadWrite(path: []const u8) !struct {
     return .{ .data = data, .file = file };
 }
 
-pub fn unmapFile(mapping: anytype) void {
+pub fn unmapFile(io: std.Io, mapping: anytype) void {
     std.posix.munmap(mapping.data);
-    mapping.file.close();
+    mapping.file.close(io);
 }
 
 test "map read write" {
+    const io = std.testing.io;
     const test_path = "/tmp/test_mmap_rw.dat";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
     // Create test file
     {
-        const file = try std.fs.cwd().createFile(test_path, .{});
-        defer file.close();
-        try file.writeAll("AAAA");
+        const file = try std.Io.Dir.cwd().createFile(io, test_path, .{});
+        defer file.close(io);
+        try file.writeStreamingAll(io, "AAAA");
     }
 
     // Map, modify, and sync
     {
-        const mapping = try mapFileReadWrite(test_path);
-        defer unmapFile(mapping);
+        const mapping = try mapFileReadWrite(io, test_path);
+        defer unmapFile(io, mapping);
 
         // Modify in place
         mapping.data[0] = 'B';
         mapping.data[1] = 'B';
 
-        // Force write to disk
-        try std.posix.msync(mapping.data, std.posix.MSF.SYNC);
+        // Sync to disk
+        try syncMapping(mapping.data, false);
     }
 
     // Verify changes persisted
-    const file = try std.fs.cwd().openFile(test_path, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().openFile(io, test_path, .{});
+    defer file.close(io);
 
     var buffer: [4]u8 = undefined;
-    _ = try file.read(&buffer);
+    _ = try file.readStreaming(io, &.{&buffer});
 
     try std.testing.expectEqualStrings("BBAA", &buffer);
 }
@@ -167,22 +173,25 @@ test "map read write" {
 - Use for: Templates, loading executables
 
 ```zig
-pub fn mapFilePrivate(path: []const u8) ![]align(std.mem.page_size) u8 {
-    const file = try std.fs.cwd().openFile(path, .{});
-    defer file.close();
+pub fn mapFilePrivate(io: std.Io, path: []const u8) !struct {
+    data: []align(page_size_min) u8,
+    file: std.Io.File,
+} {
+    const file = try std.Io.Dir.cwd().openFile(io, path, .{});
+    errdefer file.close(io);
 
-    const file_size = (try file.stat()).size;
+    const file_size = (try file.stat(io)).size;
 
     const data = try std.posix.mmap(
         null,
         file_size,
-        std.posix.PROT.READ | std.posix.PROT.WRITE,
-        .{ .TYPE = .PRIVATE },  // Copy-on-write
+        .{ .READ = true, .WRITE = true },
+        .{ .TYPE = .PRIVATE },
         file.handle,
         0,
     );
 
-    return data;
+    return .{ .data = data, .file = file };
 }
 ```
 
@@ -192,12 +201,13 @@ Map only part of a large file:
 
 ```zig
 pub fn mapFileRange(
+    io: std.Io,
     path: []const u8,
     offset: u64,
     length: usize,
 ) ![]align(std.mem.page_size) const u8 {
-    const file = try std.fs.cwd().openFile(path, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().openFile(io, path, .{});
+    defer file.close(io);
 
     // Offset must be page-aligned
     const page_size = std.mem.page_size;
@@ -226,31 +236,33 @@ Access structured binary data through memory mapping:
 ```zig
 pub fn MappedStructFile(comptime T: type) type {
     return struct {
-        data: []align(std.mem.page_size) const u8,
+        data: []align(page_size_min) const u8,
+        file: std.Io.File,
 
         const Self = @This();
         const record_size = @sizeOf(T);
 
-        pub fn init(path: []const u8) !Self {
-            const file = try std.fs.cwd().openFile(path, .{});
-            defer file.close();
+        pub fn init(io: std.Io, path: []const u8) !Self {
+            const file = try std.Io.Dir.cwd().openFile(io, path, .{});
+            errdefer file.close(io);
 
-            const file_size = (try file.stat()).size;
+            const file_size = (try file.stat(io)).size;
 
             const data = try std.posix.mmap(
                 null,
                 file_size,
-                std.posix.PROT.READ,
+                .{ .READ = true },
                 .{ .TYPE = .SHARED },
                 file.handle,
                 0,
             );
 
-            return .{ .data = data };
+            return .{ .data = data, .file = file };
         }
 
-        pub fn deinit(self: *Self) void {
+        pub fn deinit(self: *Self, io: std.Io) void {
             std.posix.munmap(self.data);
+            self.file.close(io);
         }
 
         pub fn get(self: Self, index: usize) !T {
@@ -260,7 +272,7 @@ pub fn MappedStructFile(comptime T: type) type {
             }
 
             const record_bytes = self.data[offset..][0..record_size];
-            return @bitCast(record_bytes.*);
+            return std.mem.bytesToValue(T, record_bytes);
         }
 
         pub fn count(self: Self) usize {
@@ -279,13 +291,13 @@ pub fn MappedStructFile(comptime T: type) type {
 Create memory mappings not backed by a file:
 
 ```zig
-pub fn createAnonymousMapping(size: usize) ![]align(std.mem.page_size) u8 {
+pub fn createAnonymousMapping(size: usize) ![]align(page_size_min) u8 {
     const data = try std.posix.mmap(
         null,
         size,
-        std.posix.PROT.READ | std.posix.PROT.WRITE,
+        .{ .READ = true, .WRITE = true },
         .{ .TYPE = .PRIVATE, .ANONYMOUS = true },
-        -1,  // No file descriptor
+        -1,
         0,
     );
 
@@ -334,17 +346,8 @@ pub fn adviseMappedFile(data: []align(std.mem.page_size) const u8, advice: enum 
 Control when changes are written:
 
 ```zig
-pub fn syncMapping(data: []align(std.mem.page_size) u8, sync_type: enum {
-    Async,
-    Sync,
-    Invalidate,
-}) !void {
-    const flags: c_int = switch (sync_type) {
-        .Async => std.posix.MSF.ASYNC,       // Queue changes
-        .Sync => std.posix.MSF.SYNC,         // Wait for completion
-        .Invalidate => std.posix.MSF.INVALIDATE,  // Invalidate caches
-    };
-
+pub fn syncMapping(data: []align(page_size_min) u8, async_sync: bool) !void {
+    const flags: c_int = if (async_sync) @intCast(std.posix.MSF.ASYNC) else @intCast(std.posix.MSF.SYNC);
     try std.posix.msync(data, flags);
 }
 ```
@@ -355,13 +358,14 @@ Work with files larger than address space (32-bit systems):
 
 ```zig
 pub fn processLargeFileMapped(
+    io: std.Io,
     path: []const u8,
     processor: *const fn ([]const u8) anyerror!void,
 ) !void {
-    const file = try std.fs.cwd().openFile(path, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().openFile(io, path, .{});
+    defer file.close(io);
 
-    const file_size = (try file.stat()).size;
+    const file_size = (try file.stat(io)).size;
     const chunk_size = 256 * 1024 * 1024; // 256MB windows
 
     var offset: usize = 0;
@@ -393,8 +397,9 @@ Efficiently search sorted mapped files:
 ```zig
 pub fn binarySearchMapped(
     comptime T: type,
-    data: []align(std.mem.page_size) const u8,
+    data: []align(page_size_min) const u8,
     key: T,
+    comptime lessThan: fn (T, T) bool,
 ) ?usize {
     const records = std.mem.bytesAsSlice(T, data);
 
@@ -404,9 +409,10 @@ pub fn binarySearchMapped(
     while (left < right) {
         const mid = left + (right - left) / 2;
 
-        if (records[mid] == key) {
+        // Check if records[mid] == key by the ordering
+        if (!lessThan(records[mid], key) and !lessThan(key, records[mid])) {
             return mid;
-        } else if (records[mid] < key) {
+        } else if (lessThan(records[mid], key)) {
             left = mid + 1;
         } else {
             right = mid;
@@ -422,11 +428,11 @@ pub fn binarySearchMapped(
 Handle common mapping errors:
 
 ```zig
-pub fn safeMmap(path: []const u8) ![]align(std.mem.page_size) const u8 {
-    const file = try std.fs.cwd().openFile(path, .{});
-    defer file.close();
+pub fn safeMmap(io: std.Io, path: []const u8) ![]align(std.mem.page_size) const u8 {
+    const file = try std.Io.Dir.cwd().openFile(io, path, .{});
+    defer file.close(io);
 
-    const file_size = (try file.stat()).size;
+    const file_size = (try file.stat(io)).size;
     if (file_size == 0) return error.EmptyFile;
 
     return std.posix.mmap(

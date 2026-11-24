@@ -1,12 +1,11 @@
 // Recipe 2.14: Standardizing Unicode text with ICU
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // EDUCATIONAL FOCUS: This recipe demonstrates C library interoperability patterns.
 // For production code, consider pure-Zig alternatives like Ziglyph.
 //
-// IMPORTANT: This recipe requires ICU version 77+ due to Zig's @cImport limitations
-// with ICU's macro system. The versioned function names (_77 suffix) are a workaround
-// for circular dependency errors when using ICU's U_ICU_ENTRY_POINT_RENAME macro.
+// Requires ICU development headers and libraries. The build translates the installed
+// headers so ICU's symbol version matches the linked library.
 //
 // This recipe demonstrates interfacing with the ICU (International Components for Unicode)
 // C library to perform Unicode normalization and case-folding operations.
@@ -18,43 +17,19 @@ const mem = std.mem;
 const unicode = std.unicode;
 const Allocator = mem.Allocator;
 
-// Import ICU C library types (with renaming disabled to avoid circular dependencies)
-// IMPORTANT: Only use ONE @cImport per application to avoid symbol collisions
-const icu = @cImport({
-    @cDefine("U_DISABLE_RENAMING", "1");
-    @cInclude("unicode/utypes.h"); // Base types
-    @cInclude("unicode/unorm2.h"); // For normalization types
-    @cInclude("unicode/ustring.h"); // For string operation types
-});
+// The root build translates ICU headers and provides this module.
+const icu = @import("c");
 
-// Manually declare versioned ICU functions to work around Zig @cImport macro issues
-//
-// WHY VERSIONED?: ICU's U_ICU_ENTRY_POINT_RENAME macro causes circular dependencies
-// in Zig's @cImport. Using U_DISABLE_RENAMING + manual declarations is the workaround.
-// The _77 suffix corresponds to ICU version 77 (check with: icu-config --version).
-//
-// PORTABILITY NOTE: This hardcodes ICU 77. For different ICU versions, adjust the suffix.
-// This is a known limitation of this approach and why production code should prefer
-// pure-Zig Unicode libraries that don't have these FFI complications.
-extern "c" fn unorm2_getNFCInstance_77(pErrorCode: *icu.UErrorCode) ?*const icu.UNormalizer2;
-extern "c" fn unorm2_getNFDInstance_77(pErrorCode: *icu.UErrorCode) ?*const icu.UNormalizer2;
-extern "c" fn unorm2_getNFKCInstance_77(pErrorCode: *icu.UErrorCode) ?*const icu.UNormalizer2;
-extern "c" fn unorm2_normalize_77(
-    norm2: ?*const icu.UNormalizer2,
-    src: [*]const u16,
-    length: i32,
-    dest: ?[*]u16,
-    capacity: i32,
-    pErrorCode: *icu.UErrorCode,
-) i32;
-extern "c" fn u_strFoldCase_77(
-    dest: ?[*]u16,
-    destCapacity: i32,
-    src: [*]const u16,
-    srcLength: i32,
-    options: u32,
-    pErrorCode: *icu.UErrorCode,
-) i32;
+// ICU exposes versioned symbols. Read the suffix from the translated headers;
+// translate-c cannot express ICU's token-pasting aliases directly.
+const icu_symbols = struct {
+    const suffix = "_" ++ std.fmt.comptimePrint("{d}", .{icu.U_ICU_VERSION_MAJOR_NUM});
+    const unorm2_getNFCInstance = @field(icu, "unorm2_getNFCInstance" ++ suffix);
+    const unorm2_getNFDInstance = @field(icu, "unorm2_getNFDInstance" ++ suffix);
+    const unorm2_getNFKCInstance = @field(icu, "unorm2_getNFKCInstance" ++ suffix);
+    const unorm2_normalize = @field(icu, "unorm2_normalize" ++ suffix);
+    const u_strFoldCase = @field(icu, "u_strFoldCase" ++ suffix);
+};
 
 // Custom error set for ICU operations
 const ICUError = error{
@@ -186,14 +161,14 @@ pub fn normalizeNFC(allocator: Allocator, text: []const u8) ![]u8 {
 
     // Get NFC normalizer instance
     var status: icu.UErrorCode = icu.U_ZERO_ERROR;
-    const normalizer = unorm2_getNFCInstance_77(&status);
+    const normalizer = icu_symbols.unorm2_getNFCInstance(&status);
     if (status != icu.U_ZERO_ERROR) {
         return ICUError.InitFailed;
     }
 
     // First call to determine required buffer size
     status = icu.U_ZERO_ERROR;
-    const required_len = unorm2_normalize_77(
+    const required_len = icu_symbols.unorm2_normalize(
         normalizer,
         utf16_input.ptr,
         @intCast(utf16_input.len),
@@ -214,7 +189,7 @@ pub fn normalizeNFC(allocator: Allocator, text: []const u8) ![]u8 {
 
     // Second call to perform normalization
     status = icu.U_ZERO_ERROR;
-    const actual_len = unorm2_normalize_77(
+    const actual_len = icu_symbols.unorm2_normalize(
         normalizer,
         utf16_input.ptr,
         @intCast(utf16_input.len),
@@ -242,13 +217,13 @@ pub fn normalizeNFD(allocator: Allocator, text: []const u8) ![]u8 {
     defer allocator.free(utf16_input);
 
     var status: icu.UErrorCode = icu.U_ZERO_ERROR;
-    const normalizer = unorm2_getNFDInstance_77(&status);
+    const normalizer = icu_symbols.unorm2_getNFDInstance(&status);
     if (status != icu.U_ZERO_ERROR) {
         return ICUError.InitFailed;
     }
 
     status = icu.U_ZERO_ERROR;
-    const required_len = unorm2_normalize_77(
+    const required_len = icu_symbols.unorm2_normalize(
         normalizer,
         utf16_input.ptr,
         @intCast(utf16_input.len),
@@ -265,7 +240,7 @@ pub fn normalizeNFD(allocator: Allocator, text: []const u8) ![]u8 {
     defer allocator.free(utf16_output);
 
     status = icu.U_ZERO_ERROR;
-    const actual_len = unorm2_normalize_77(
+    const actual_len = icu_symbols.unorm2_normalize(
         normalizer,
         utf16_input.ptr,
         @intCast(utf16_input.len),
@@ -291,13 +266,13 @@ pub fn normalizeNFKC(allocator: Allocator, text: []const u8) ![]u8 {
     defer allocator.free(utf16_input);
 
     var status: icu.UErrorCode = icu.U_ZERO_ERROR;
-    const normalizer = unorm2_getNFKCInstance_77(&status);
+    const normalizer = icu_symbols.unorm2_getNFKCInstance(&status);
     if (status != icu.U_ZERO_ERROR) {
         return ICUError.InitFailed;
     }
 
     status = icu.U_ZERO_ERROR;
-    const required_len = unorm2_normalize_77(
+    const required_len = icu_symbols.unorm2_normalize(
         normalizer,
         utf16_input.ptr,
         @intCast(utf16_input.len),
@@ -314,7 +289,7 @@ pub fn normalizeNFKC(allocator: Allocator, text: []const u8) ![]u8 {
     defer allocator.free(utf16_output);
 
     status = icu.U_ZERO_ERROR;
-    const actual_len = unorm2_normalize_77(
+    const actual_len = icu_symbols.unorm2_normalize(
         normalizer,
         utf16_input.ptr,
         @intCast(utf16_input.len),
@@ -342,7 +317,7 @@ pub fn caseFold(allocator: Allocator, text: []const u8) ![]u8 {
     defer allocator.free(utf16_input);
 
     var status: icu.UErrorCode = icu.U_ZERO_ERROR;
-    const required_len = u_strFoldCase_77(
+    const required_len = icu_symbols.u_strFoldCase(
         null,
         0,
         utf16_input.ptr,
@@ -359,7 +334,7 @@ pub fn caseFold(allocator: Allocator, text: []const u8) ![]u8 {
     defer allocator.free(utf16_output);
 
     status = icu.U_ZERO_ERROR;
-    const actual_len = u_strFoldCase_77(
+    const actual_len = icu_symbols.u_strFoldCase(
         utf16_output.ptr,
         @intCast(utf16_output.len),
         utf16_input.ptr,

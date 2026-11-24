@@ -10,8 +10,6 @@ Use named constants to give meaningful names to indices and ranges:
 
 ```zig
 {{#include ../../../code/02-core/01-data-structures/recipe_1_11.zig:named_indices}}
-    std.debug.print("Date:  {s}\n", .{date});
-}
 ```
 
 ## Discussion
@@ -199,16 +197,16 @@ const Grid = struct {
         allocator.free(self.data);
     }
 
-    pub fn index(self: Grid, row: usize, col: usize) usize {
-        return row * self.width + col;
+    pub fn index(self: Grid, row_idx: usize, col: usize) usize {
+        return row_idx * self.width + col;
     }
 
-    pub fn get(self: Grid, row: usize, col: usize) i32 {
-        return self.data[self.index(row, col)];
+    pub fn get(self: Grid, row_idx: usize, col: usize) i32 {
+        return self.data[self.index(row_idx, col)];
     }
 
-    pub fn set(self: *Grid, row: usize, col: usize, value: i32) void {
-        self.data[self.index(row, col)] = value;
+    pub fn set(self: *Grid, row_idx: usize, col: usize, value: i32) void {
+        self.data[self.index(row_idx, col)] = value;
     }
 
     pub fn row(self: Grid, row_num: usize) []i32 {
@@ -224,17 +222,17 @@ Parse fixed-width records with named fields:
 
 ```zig
 const RecordParser = struct {
-    const Field = struct {
+    const RecordField = struct {
         name: []const u8,
         start: usize,
         length: usize,
 
-        pub fn extract(self: Field, record: []const u8) []const u8 {
+        pub fn extract(self: RecordField, record: []const u8) []const u8 {
             return std.mem.trim(u8, record[self.start..][0..self.length], " ");
         }
     };
 
-    fields: []const Field,
+    fields: []const RecordField,
 
     pub fn parse(self: RecordParser, record: []const u8, allocator: std.mem.Allocator) !std.StringHashMap([]const u8) {
         var result = std.StringHashMap([]const u8).init(allocator);
@@ -272,11 +270,15 @@ const Stat = enum(usize) {
     strength = 3,
 
     pub fn get(self: Stat, stats: []const i32) i32 {
-        return stats[@intFromEnum(self)];
+        return stats[@backingInt(self)];
     }
 
     pub fn set(self: Stat, stats: []i32, value: i32) void {
-        stats[@intFromEnum(self)] = value;
+        stats[@backingInt(self)] = value;
+    }
+
+    pub fn modify(self: Stat, stats: []i32, delta: i32) void {
+        stats[@backingInt(self)] += delta;
     }
 };
 
@@ -302,16 +304,16 @@ const HttpRequest = struct {
 
     pub fn path(self: HttpRequest) ?[]const u8 {
         const first_space = std.mem.indexOfScalar(u8, self.raw, ' ') orelse return null;
-        const remaining = self.raw[first_space + 1..];
+        const remaining = self.raw[first_space + 1 ..];
         const second_space = std.mem.indexOfScalar(u8, remaining, ' ') orelse return null;
         return remaining[0..second_space];
     }
 
     pub fn version(self: HttpRequest) ?[]const u8 {
         const first_space = std.mem.indexOfScalar(u8, self.raw, ' ') orelse return null;
-        const remaining = self.raw[first_space + 1..];
+        const remaining = self.raw[first_space + 1 ..];
         const second_space = std.mem.indexOfScalar(u8, remaining, ' ') orelse return null;
-        const after_path = remaining[second_space + 1..];
+        const after_path = remaining[second_space + 1 ..];
         const newline = std.mem.indexOfScalar(u8, after_path, '\n') orelse return null;
         return std.mem.trim(u8, after_path[0..newline], "\r");
     }

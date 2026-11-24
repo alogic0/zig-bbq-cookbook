@@ -25,11 +25,11 @@ fn groupBy(
     allocator: std.mem.Allocator,
     items: []const T,
     keyFn: fn (T) KeyType,
-) !std.AutoHashMap(KeyType, std.ArrayList(T)) {
-    var groups = std.AutoHashMap(KeyType, std.ArrayList(T)).init(allocator);
+) !std.StringHashMap(std.ArrayList(T)) {
+    var groups = std.StringHashMap(std.ArrayList(T)).init(allocator);
     errdefer {
         var it = groups.valueIterator();
-        while (it.next()) |list| list.deinit();
+        while (it.next()) |list| list.deinit(allocator);
         groups.deinit();
     }
 
@@ -37,9 +37,9 @@ fn groupBy(
         const key = keyFn(item);
         const entry = try groups.getOrPut(key);
         if (!entry.found_existing) {
-            entry.value_ptr.* = std.ArrayList(T).init(allocator);
+            entry.value_ptr.* = std.ArrayList(T).empty;
         }
-        try entry.value_ptr.append(item);
+        try entry.value_ptr.append(allocator, item);
     }
 
     return groups;
@@ -157,20 +157,20 @@ fn groupByOrdered(
     allocator: std.mem.Allocator,
     items: []const T,
     keyFn: fn (T) []const u8,
-) !std.StringArrayHashMap(std.ArrayList(T)) {
-    var groups = std.StringArrayHashMap(std.ArrayList(T)).init(allocator);
+) !std.array_hash_map.String(std.ArrayList(T)) {
+    var groups = std.array_hash_map.String(std.ArrayList(T)).empty;
     errdefer {
-        for (groups.values()) |*list| list.deinit();
-        groups.deinit();
+        for (groups.values()) |*list| list.deinit(allocator);
+        groups.deinit(allocator);
     }
 
     for (items) |item| {
         const key = keyFn(item);
-        const entry = try groups.getOrPut(key);
+        const entry = try groups.getOrPut(allocator, key);
         if (!entry.found_existing) {
-            entry.value_ptr.* = std.ArrayList(T).init(allocator);
+            entry.value_ptr.* = std.ArrayList(T).empty;
         }
-        try entry.value_ptr.append(item);
+        try entry.value_ptr.append(allocator, item);
     }
 
     return groups;
@@ -183,12 +183,11 @@ Save memory when you only need counts:
 
 ```zig
 fn groupCount(
-    comptime KeyType: type,
     allocator: std.mem.Allocator,
     items: anytype,
     keyFn: anytype,
-) !std.AutoHashMap(KeyType, usize) {
-    var counts = std.AutoHashMap(KeyType, usize).init(allocator);
+) !std.StringHashMap(usize) {
+    var counts = std.StringHashMap(usize).init(allocator);
     errdefer counts.deinit();
 
     for (items) |item| {
@@ -289,7 +288,7 @@ fn groupByNested(
         var outer_it = outer.valueIterator();
         while (outer_it.next()) |inner_map| {
             var inner_it = inner_map.valueIterator();
-            while (inner_it.next()) |list| list.deinit();
+            while (inner_it.next()) |list| list.deinit(allocator);
             inner_map.deinit();
         }
         outer.deinit();
@@ -303,9 +302,9 @@ fn groupByNested(
 
         const inner_entry = try outer_entry.value_ptr.getOrPut(sale.product);
         if (!inner_entry.found_existing) {
-            inner_entry.value_ptr.* = std.ArrayList(Sale).init(allocator);
+            inner_entry.value_ptr.* = std.ArrayList(Sale).empty;
         }
-        try inner_entry.value_ptr.append(sale);
+        try inner_entry.value_ptr.append(allocator, sale);
     }
 
     return outer;
@@ -319,17 +318,16 @@ Transform items while grouping:
 ```zig
 fn groupAndTransform(
     comptime T: type,
-    comptime KeyType: type,
     comptime ValueType: type,
     allocator: std.mem.Allocator,
     items: []const T,
-    keyFn: fn (T) KeyType,
+    keyFn: fn (T) []const u8,
     transformFn: fn (T) ValueType,
-) !std.AutoHashMap(KeyType, std.ArrayList(ValueType)) {
-    var groups = std.AutoHashMap(KeyType, std.ArrayList(ValueType)).init(allocator);
+) !std.StringHashMap(std.ArrayList(ValueType)) {
+    var groups = std.StringHashMap(std.ArrayList(ValueType)).init(allocator);
     errdefer {
         var it = groups.valueIterator();
-        while (it.next()) |list| list.deinit();
+        while (it.next()) |list| list.deinit(allocator);
         groups.deinit();
     }
 
@@ -338,9 +336,9 @@ fn groupAndTransform(
         const value = transformFn(item);
         const entry = try groups.getOrPut(key);
         if (!entry.found_existing) {
-            entry.value_ptr.* = std.ArrayList(ValueType).init(allocator);
+            entry.value_ptr.* = std.ArrayList(ValueType).empty;
         }
-        try entry.value_ptr.append(value);
+        try entry.value_ptr.append(allocator, value);
     }
 
     return groups;
@@ -373,7 +371,7 @@ fn groupWithPrealloc(
         const key = keyFn(item);
         const entry = try groups.getOrPut(key);
         if (!entry.found_existing) {
-            entry.value_ptr.* = std.ArrayList(T).init(allocator);
+            entry.value_ptr.* = std.ArrayList(T).empty;
         }
         try entry.value_ptr.append(item);
     }
@@ -389,16 +387,15 @@ Group only items matching a predicate:
 ```zig
 fn groupByWhere(
     comptime T: type,
-    comptime KeyType: type,
     allocator: std.mem.Allocator,
     items: []const T,
-    keyFn: fn (T) KeyType,
+    keyFn: fn (T) []const u8,
     filterFn: fn (T) bool,
-) !std.AutoHashMap(KeyType, std.ArrayList(T)) {
-    var groups = std.AutoHashMap(KeyType, std.ArrayList(T)).init(allocator);
+) !std.StringHashMap(std.ArrayList(T)) {
+    var groups = std.StringHashMap(std.ArrayList(T)).init(allocator);
     errdefer {
         var it = groups.valueIterator();
-        while (it.next()) |list| list.deinit();
+        while (it.next()) |list| list.deinit(allocator);
         groups.deinit();
     }
 
@@ -408,9 +405,9 @@ fn groupByWhere(
         const key = keyFn(item);
         const entry = try groups.getOrPut(key);
         if (!entry.found_existing) {
-            entry.value_ptr.* = std.ArrayList(T).init(allocator);
+            entry.value_ptr.* = std.ArrayList(T).empty;
         }
-        try entry.value_ptr.append(item);
+        try entry.value_ptr.append(allocator, item);
     }
 
     return groups;
@@ -424,9 +421,8 @@ Convert groups back to flat list:
 ```zig
 fn flatten(
     comptime T: type,
-    comptime KeyType: type,
     allocator: std.mem.Allocator,
-    groups: std.AutoHashMap(KeyType, std.ArrayList(T)),
+    groups: std.StringHashMap(std.ArrayList(T)),
 ) ![]T {
     var total: usize = 0;
     var it = groups.valueIterator();
@@ -434,7 +430,7 @@ fn flatten(
         total += list.items.len;
     }
 
-    var result = try allocator.alloc(T, total);
+    const result = try allocator.alloc(T, total);
     var index: usize = 0;
 
     it = groups.valueIterator();

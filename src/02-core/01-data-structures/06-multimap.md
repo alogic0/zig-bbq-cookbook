@@ -28,20 +28,20 @@ For string keys, use `StringArrayHashMap` which handles string comparison proper
 
 ```zig
 const Tags = struct {
-    tags: std.StringArrayHashMap(std.ArrayList([]const u8)),
+    tags: std.array_hash_map.String(std.ArrayList([]const u8)),
     allocator: std.mem.Allocator,
 
     pub fn init(allocator: std.mem.Allocator) Tags {
         return .{
-            .tags = std.StringArrayHashMap(std.ArrayList([]const u8)).init(allocator),
+            .tags = std.array_hash_map.String(std.ArrayList([]const u8)).empty,
             .allocator = allocator,
         };
     }
 
     pub fn addTag(self: *Tags, tag: []const u8, item: []const u8) !void {
-        const entry = try self.tags.getOrPut(tag);
+        const entry = try self.tags.getOrPut(self.allocator, tag);
         if (!entry.found_existing) {
-            entry.value_ptr.* = std.ArrayList([]const u8){};
+            entry.value_ptr.* = std.ArrayList([]const u8).empty;
         }
         try entry.value_ptr.append(self.allocator, item);
     }
@@ -53,12 +53,17 @@ const Tags = struct {
         return null;
     }
 
+    pub fn countTags(self: *Tags) usize {
+        return self.tags.count();
+    }
+
     pub fn deinit(self: *Tags) void {
-        var it = self.tags.valueIterator();
-        while (it.next()) |list| {
+        var it = self.tags.iterator();
+        while (it.next()) |entry| {
+            var list = entry.value_ptr.*;
             list.deinit(self.allocator);
         }
-        self.tags.deinit();
+        self.tags.deinit(self.allocator);
     }
 };
 ```
@@ -114,7 +119,7 @@ pub fn remove(self: *Self, key: K, value: V) bool {
     if (self.map.getPtr(key)) |list| {
         for (list.items, 0..) |item, i| {
             if (item == value) {
-                _ = list.swapRemove(i);  // O(1) removal
+                _ = list.swapRemove(i); // O(1) removal
                 return true;
             }
         }
@@ -132,7 +137,7 @@ pub fn removeOrdered(self: *Self, key: K, value: V) bool {
     if (self.map.getPtr(key)) |list| {
         for (list.items, 0..) |item, i| {
             if (item == value) {
-                _ = list.orderedRemove(i);  // O(n) removal
+                _ = list.orderedRemove(i); // O(n) removal
                 return true;
             }
         }
@@ -165,10 +170,10 @@ For small datasets, a simple array of key-value pairs might be simpler:
 
 ```zig
 const Entry = struct { key: []const u8, value: i32 };
-var entries = std.ArrayList(Entry).init(allocator);
+var entries = std.ArrayList(Entry).empty;
 
 // Add
-try entries.append(.{ .key = "score", .value = 100 });
+try entries.append(allocator, .{ .key = "score", .value = 100 });
 
 // Get all values for key
 for (entries.items) |entry| {

@@ -10,14 +10,12 @@ Here's a generic filter function that creates a new ArrayList:
 
 ```zig
 {{#include ../../../code/02-core/01-data-structures/recipe_1_16.zig:basic_filter}}
-    return @mod(n, 2) == 0;
-}
+```
 
-// Usage
-const numbers = [_]i32{ 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 };
-var evens = try filter(i32, allocator, &numbers, isEven);
-defer evens.deinit(allocator);
-// evens.items is now [2, 4, 6, 8, 10]
+Pass a predicate to choose the elements to keep. The caller owns the returned list.
+
+```zig
+{{#include ../../../code/02-core/01-data-structures/recipe_1_16.zig:filter_even_numbers}}
 ```
 
 For better performance when you don't need the original list, use in-place filtering:

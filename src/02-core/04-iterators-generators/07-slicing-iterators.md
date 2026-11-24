@@ -92,11 +92,15 @@ pub fn ChunkIterator(comptime T: type) type {
             const remaining = self.items.len - self.index;
             const actual_size = @min(self.chunk_size, remaining);
 
-            const chunk = self.items[
-                self.index .. self.index + actual_size
-            ];
+            const chunk = self.items[self.index .. self.index + actual_size];
             self.index += actual_size;
             return chunk;
+        }
+
+        pub fn chunksRemaining(self: *const Self) usize {
+            if (self.index >= self.items.len) return 0;
+            const remaining = self.items.len - self.index;
+            return (remaining + self.chunk_size - 1) / self.chunk_size;
         }
     };
 }
@@ -131,11 +135,7 @@ pub fn TakeEveryN(comptime T: type) type {
         count: usize,
         max_count: ?usize,
 
-        pub fn init(
-            items: []const T,
-            step: usize,
-            max_count: ?usize
-        ) Self {
+        pub fn init(items: []const T, step: usize, max_count: ?usize) Self {
             return Self{
                 .items = items,
                 .index = 0,
@@ -156,6 +156,10 @@ pub fn TakeEveryN(comptime T: type) type {
             self.index += self.step;
             self.count += 1;
             return item;
+        }
+
+        pub fn getCount(self: *const Self) usize {
+            return self.count;
         }
     };
 }

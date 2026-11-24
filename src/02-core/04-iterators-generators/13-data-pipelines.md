@@ -74,6 +74,7 @@ while (pipeline.next()) |value| {
     std.debug.print("{} ", .{value});
 }
 // Output: 12 14 16 18 20 (each item doubled then +10)
+
 ```
 
 ### Filter Then Map
@@ -167,10 +168,41 @@ var pipeline = Pipeline(i32).init(&items)
 ```zig
 pub fn MapPipeline(comptime T: type, comptime R: type) type {
     return struct {
-        pub fn collectSlice(
-            self: *Self,
-            allocator: std.mem.Allocator
-        ) ![]R {
+        const Self = @This();
+        const MapFn = *const fn (T) R;
+
+        items: []const T,
+        map_fn: MapFn,
+        index: usize,
+
+        pub fn init(items: []const T, map_fn: MapFn) Self {
+            return Self{
+                .items = items,
+                .map_fn = map_fn,
+                .index = 0,
+            };
+        }
+
+        pub fn next(self: *Self) ?R {
+            if (self.index >= self.items.len) return null;
+
+            const item = self.items[self.index];
+            self.index += 1;
+            return self.map_fn(item);
+        }
+
+        /// Chain another map
+        pub fn map(self: Self, comptime S: type, next_fn: *const fn (R) S) ChainedMap(T, R, S) {
+            return ChainedMap(T, R, S).init(self.items, self.map_fn, next_fn);
+        }
+
+        /// Add filter stage
+        pub fn filter(self: Self, pred: *const fn (R) bool) MapFilter(T, R) {
+            return MapFilter(T, R).init(self.items, self.map_fn, pred);
+        }
+
+        /// Collect results into slice
+        pub fn collectSlice(self: *Self, allocator: std.mem.Allocator) ![]R {
             var list = try allocator.alloc(R, self.items.len);
             var idx: usize = 0;
             while (self.next()) |item| : (idx += 1) {

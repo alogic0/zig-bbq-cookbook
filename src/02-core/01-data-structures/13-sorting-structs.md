@@ -22,6 +22,7 @@ Sort by a single field with ascending or descending order:
 const Person = struct {
     name: []const u8,
     age: u32,
+    salary: u32,
 };
 
 // Sort by age ascending
@@ -70,12 +71,10 @@ const Employee = struct {
 fn sortByDepartmentThenSalary(employees: []Employee) void {
     std.mem.sort(Employee, employees, {}, struct {
         fn lessThan(_: void, a: Employee, b: Employee) bool {
-            // First by department
             const dept_cmp = std.mem.order(u8, a.department, b.department);
             if (dept_cmp != .eq) {
                 return dept_cmp == .lt;
             }
-            // Then by salary descending
             return a.salary > b.salary;
         }
     }.lessThan);
@@ -101,9 +100,12 @@ fn sortByNameCaseInsensitive(allocator: std.mem.Allocator, people: []Person) !vo
         allocator: std.mem.Allocator,
 
         fn lessThan(self: @This(), a: Person, b: Person) bool {
-            const a_lower = std.ascii.allocLowerString(self.allocator, a.name) catch return false;
+            // Use unreachable instead of 'return false' to maintain sort invariants.
+            // If this panics, the allocator is out of memory - which is better than
+            // undefined behavior from inconsistent comparison results.
+            const a_lower = std.ascii.allocLowerString(self.allocator, a.name) catch unreachable;
             defer self.allocator.free(a_lower);
-            const b_lower = std.ascii.allocLowerString(self.allocator, b.name) catch return false;
+            const b_lower = std.ascii.allocLowerString(self.allocator, b.name) catch unreachable;
             defer self.allocator.free(b_lower);
             return std.mem.order(u8, a_lower, b_lower) == .lt;
         }
@@ -178,7 +180,6 @@ const IndexedPerson = struct {
 };
 
 fn stableSort(people: []Person, allocator: std.mem.Allocator) !void {
-    // Create indexed array
     var indexed = try allocator.alloc(IndexedPerson, people.len);
     defer allocator.free(indexed);
 
@@ -186,7 +187,6 @@ fn stableSort(people: []Person, allocator: std.mem.Allocator) !void {
         indexed[i] = .{ .person = person, .original_index = i };
     }
 
-    // Sort by field, using index as tiebreaker
     std.mem.sort(IndexedPerson, indexed, {}, struct {
         fn lessThan(_: void, a: IndexedPerson, b: IndexedPerson) bool {
             if (a.person.age != b.person.age) {
@@ -196,7 +196,6 @@ fn stableSort(people: []Person, allocator: std.mem.Allocator) !void {
         }
     }.lessThan);
 
-    // Copy back
     for (indexed, 0..) |item, i| {
         people[i] = item.person;
     }
@@ -244,6 +243,8 @@ const Point = struct {
 fn sortByDistance(points: []Point) void {
     std.mem.sort(Point, points, {}, struct {
         fn lessThan(_: void, a: Point, b: Point) bool {
+            // Each comparison calls distanceFromOrigin() twice
+            // distanceFromOrigin() calls @sqrt() - EXPENSIVE!
             return a.distanceFromOrigin() < b.distanceFromOrigin();
         }
     }.lessThan);
@@ -343,7 +344,6 @@ const Student = struct {
 fn sortByGrade(students: []Student) void {
     std.mem.sort(Student, students, {}, struct {
         fn lessThan(_: void, a: Student, b: Student) bool {
-            // null values sort to the end
             if (a.grade == null) return false;
             if (b.grade == null) return true;
             return a.grade.? < b.grade.?;
@@ -366,7 +366,7 @@ const Value = union(enum) {
 fn sortByTag(values: []Value) void {
     std.mem.sort(Value, values, {}, struct {
         fn lessThan(_: void, a: Value, b: Value) bool {
-            return @intFromEnum(a) < @intFromEnum(b);
+            return @backingInt(a) < @backingInt(b);
         }
     }.lessThan);
 }
@@ -437,7 +437,7 @@ if (order != .eq) return order == .lt;
 return a.number_field < b.number_field;
 
 // Pattern 3: Reverse sort
-return a.field > b.field;  // Note: > instead of <
+return a.field > b.field; // Note: > instead of <
 
 // Pattern 4: Null handling
 if (a.optional == null) return false;

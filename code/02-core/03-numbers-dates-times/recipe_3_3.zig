@@ -1,5 +1,5 @@
 // Recipe 3.3: Formatting numbers for output
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates various ways to format numbers for output using
 // Zig's std.fmt formatting capabilities for integers and floating-point numbers.

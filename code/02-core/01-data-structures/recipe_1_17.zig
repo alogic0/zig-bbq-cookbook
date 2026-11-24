@@ -1,5 +1,5 @@
 // Recipe 1.17: Extracting a subset of a dictionary
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates how to extract a subset of key-value pairs from
 // a hashmap based on keys or value criteria.
@@ -144,6 +144,7 @@ test "extract by specific keys" {
     try prices.put("grape", 2.00);
     try prices.put("melon", 3.50);
 
+    // ANCHOR: select_fruit
     const wanted = [_][]const u8{ "apple", "orange", "melon" };
     var subset = try extractStringKeys(f32, testing.allocator, prices, &wanted);
     defer subset.deinit();
@@ -153,6 +154,7 @@ test "extract by specific keys" {
     try testing.expectEqual(@as(f32, 1.25), subset.get("orange").?);
     try testing.expectEqual(@as(f32, 3.50), subset.get("melon").?);
     try testing.expect(subset.get("banana") == null);
+    // ANCHOR_END: select_fruit
 }
 
 test "extract by integer keys" {

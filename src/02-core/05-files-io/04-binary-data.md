@@ -58,10 +58,10 @@ Well-designed binary files typically include:
 
 ```zig
 const FileHeader = packed struct {
-    magic: u32,      // File type identifier
-    version: u16,    // Format version
-    flags: u16,      // Feature flags
-    data_size: u64,  // Payload size in bytes
+    magic: u32, // File type identifier
+    version: u16, // Format version
+    flags: u16, // Feature flags
+    data_size: u64, // Payload size in bytes
 };
 ```
 
@@ -119,7 +119,7 @@ Always validate:
 ```zig
 // Good - buffered
 var buf: [8192]u8 = undefined;
-var buffered_reader = file.reader(&buf);
+var buffered_reader = file.reader(io, &buf);
 const reader = &buffered_reader.interface;
 
 // Reading many small values is efficient
@@ -132,17 +132,17 @@ for (0..1000) |_| {
 ```zig
 // Slow - many syscalls
 for (buffer) |*byte| {
-    byte.* = try reader.readByte();
+    byte.* = try reader.takeByte();
 }
 
 // Fast - single read
-_ = try reader.readAll(buffer);
+_ = try reader.readSliceShort(buffer);
 ```
 
 **Use readAll for known-size data:**
 ```zig
 var buffer: [1024]u8 = undefined;
-const bytes_read = try reader.readAll(&buffer);
+const bytes_read = try reader.readSliceShort(&buffer);
 if (bytes_read != buffer.len) return error.UnexpectedEndOfFile;
 ```
 
@@ -162,11 +162,12 @@ const data = try allocator.alloc(u8, size);
 const data = try allocator.alloc(u8, size);
 errdefer allocator.free(data);
 // ... reading can fail ...
+
 ```
 
 3. **Check read lengths:**
 ```zig
-const bytes_read = try reader.readAll(data);
+const bytes_read = try reader.readSliceShort(data);
 if (bytes_read != data.len) return error.UnexpectedEndOfFile;
 ```
 

@@ -90,7 +90,7 @@ fn groupBy(
         const key = keyFn(item);
         const entry = try groups.getOrPut(key);
         if (!entry.found_existing) {
-            entry.value_ptr.* = std.ArrayList(T){};
+            entry.value_ptr.* = std.ArrayList(T).empty;
         }
         try entry.value_ptr.append(allocator, item);
     }
@@ -118,7 +118,7 @@ fn groupByGeneric(
         const key = keyFn(item);
         const entry = try groups.getOrPut(key);
         if (!entry.found_existing) {
-            entry.value_ptr.* = std.ArrayList(T){};
+            entry.value_ptr.* = std.ArrayList(T).empty;
         }
         try entry.value_ptr.append(allocator, item);
     }
@@ -153,18 +153,18 @@ fn groupByOrdered(
     allocator: std.mem.Allocator,
     items: []const T,
     keyFn: fn (T) []const u8,
-) !std.StringArrayHashMap(std.ArrayList(T)) {
-    var groups = std.StringArrayHashMap(std.ArrayList(T)).init(allocator);
+) !std.array_hash_map.String(std.ArrayList(T)) {
+    var groups = std.array_hash_map.String(std.ArrayList(T)).empty;
     errdefer {
         for (groups.values()) |*list| list.deinit(allocator);
-        groups.deinit();
+        groups.deinit(allocator);
     }
 
     for (items) |item| {
         const key = keyFn(item);
-        const entry = try groups.getOrPut(key);
+        const entry = try groups.getOrPut(allocator, key);
         if (!entry.found_existing) {
-            entry.value_ptr.* = std.ArrayList(T){};
+            entry.value_ptr.* = std.ArrayList(T).empty;
         }
         try entry.value_ptr.append(allocator, item);
     }
@@ -266,7 +266,7 @@ fn groupByNested(
 
         const inner_entry = try outer_entry.value_ptr.getOrPut(sale.product);
         if (!inner_entry.found_existing) {
-            inner_entry.value_ptr.* = std.ArrayList(Sale){};
+            inner_entry.value_ptr.* = std.ArrayList(Sale).empty;
         }
         try inner_entry.value_ptr.append(allocator, sale);
     }
@@ -295,7 +295,7 @@ fn groupAndTransform(
         const value = transformFn(item);
         const entry = try groups.getOrPut(key);
         if (!entry.found_existing) {
-            entry.value_ptr.* = std.ArrayList(ValueType){};
+            entry.value_ptr.* = std.ArrayList(ValueType).empty;
         }
         try entry.value_ptr.append(allocator, value);
     }
@@ -324,7 +324,7 @@ fn groupByWhere(
         const key = keyFn(item);
         const entry = try groups.getOrPut(key);
         if (!entry.found_existing) {
-            entry.value_ptr.* = std.ArrayList(T){};
+            entry.value_ptr.* = std.ArrayList(T).empty;
         }
         try entry.value_ptr.append(allocator, item);
     }
@@ -458,7 +458,7 @@ test "grouping with ordered iteration" {
     var groups = try groupByOrdered(Sale, testing.allocator, &sales, getProduct);
     defer {
         for (groups.values()) |*list| list.deinit(testing.allocator);
-        groups.deinit();
+        groups.deinit(testing.allocator);
     }
 
     try testing.expectEqual(@as(usize, 3), groups.count());
@@ -680,7 +680,7 @@ test "grouping by composite key" {
         const key = getCompositeKey(sale);
         const entry = try groups.getOrPut(key);
         if (!entry.found_existing) {
-            entry.value_ptr.* = std.ArrayList(Sale){};
+            entry.value_ptr.* = std.ArrayList(Sale).empty;
         }
         try entry.value_ptr.append(testing.allocator, sale);
     }

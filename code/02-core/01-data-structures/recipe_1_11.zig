@@ -1,5 +1,5 @@
 // Recipe 1.11: Naming Slices and Indices
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // Demonstrates using named constants and descriptive patterns for slice operations.
 // Run: zig test code/02-core/01-data-structures/recipe_1_11.zig
@@ -66,7 +66,7 @@ const PersonFields = struct {
     const name = FieldRange{ .start = 0, .end = 20 };
     const address = FieldRange{ .start = 20, .end = 50 };
     const phone = FieldRange{ .start = 50, .end = 62 };
-// ANCHOR_END: field_range
+    // ANCHOR_END: field_range
 };
 
 test "struct-based field descriptors" {
@@ -375,15 +375,15 @@ const Stat = enum(usize) {
     strength = 3,
 
     pub fn get(self: Stat, stats: []const i32) i32 {
-        return stats[@intFromEnum(self)];
+        return stats[@backingInt(self)];
     }
 
     pub fn set(self: Stat, stats: []i32, value: i32) void {
-        stats[@intFromEnum(self)] = value;
+        stats[@backingInt(self)] = value;
     }
 
     pub fn modify(self: Stat, stats: []i32, delta: i32) void {
-        stats[@intFromEnum(self)] += delta;
+        stats[@backingInt(self)] += delta;
     }
 };
 

@@ -1,5 +1,5 @@
 // Recipe 1.6: Mapping Keys to Multiple Values
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // Demonstrates how to create multimap structures where keys have multiple values.
 // Run: zig test code/02-core/01-data-structures/recipe_1_6.zig
@@ -37,7 +37,7 @@ fn MultiMap(comptime K: type, comptime V: type) type {
         pub fn add(self: *Self, key: K, value: V) !void {
             const entry = try self.map.getOrPut(key);
             if (!entry.found_existing) {
-                entry.value_ptr.* = std.ArrayList(V){};
+                entry.value_ptr.* = std.ArrayList(V).empty;
             }
             try entry.value_ptr.append(self.allocator, value);
         }
@@ -222,20 +222,20 @@ test "MultiMap - remove entire key" {
 // ==============================================================================
 
 const Tags = struct {
-    tags: std.StringArrayHashMap(std.ArrayList([]const u8)),
+    tags: std.array_hash_map.String(std.ArrayList([]const u8)),
     allocator: std.mem.Allocator,
 
     pub fn init(allocator: std.mem.Allocator) Tags {
         return .{
-            .tags = std.StringArrayHashMap(std.ArrayList([]const u8)).init(allocator),
+            .tags = std.array_hash_map.String(std.ArrayList([]const u8)).empty,
             .allocator = allocator,
         };
     }
 
     pub fn addTag(self: *Tags, tag: []const u8, item: []const u8) !void {
-        const entry = try self.tags.getOrPut(tag);
+        const entry = try self.tags.getOrPut(self.allocator, tag);
         if (!entry.found_existing) {
-            entry.value_ptr.* = std.ArrayList([]const u8){};
+            entry.value_ptr.* = std.ArrayList([]const u8).empty;
         }
         try entry.value_ptr.append(self.allocator, item);
     }
@@ -257,7 +257,7 @@ const Tags = struct {
             var list = entry.value_ptr.*;
             list.deinit(self.allocator);
         }
-        self.tags.deinit();
+        self.tags.deinit(self.allocator);
     }
 };
 
@@ -288,7 +288,7 @@ test "Tags - string-based multimap" {
 
 // ANCHOR: category_system
 const CategorySystem = struct {
-    categories: std.StringArrayHashMap(std.ArrayList(Product)),
+    categories: std.array_hash_map.String(std.ArrayList(Product)),
     allocator: std.mem.Allocator,
 
     const Product = struct {
@@ -298,15 +298,15 @@ const CategorySystem = struct {
 
     pub fn init(allocator: std.mem.Allocator) CategorySystem {
         return .{
-            .categories = std.StringArrayHashMap(std.ArrayList(Product)).init(allocator),
+            .categories = std.array_hash_map.String(std.ArrayList(Product)).empty,
             .allocator = allocator,
         };
     }
 
     pub fn addProduct(self: *CategorySystem, category: []const u8, product: Product) !void {
-        const entry = try self.categories.getOrPut(category);
+        const entry = try self.categories.getOrPut(self.allocator, category);
         if (!entry.found_existing) {
-            entry.value_ptr.* = std.ArrayList(Product){};
+            entry.value_ptr.* = std.ArrayList(Product).empty;
         }
         try entry.value_ptr.append(self.allocator, product);
     }
@@ -324,7 +324,7 @@ const CategorySystem = struct {
             var list = entry.value_ptr.*;
             list.deinit(self.allocator);
         }
-        self.categories.deinit();
+        self.categories.deinit(self.allocator);
     }
 };
 // ANCHOR_END: category_system
@@ -363,7 +363,7 @@ const SimpleTupleMap = struct {
 
     pub fn init(allocator: std.mem.Allocator) SimpleTupleMap {
         return .{
-            .entries = std.ArrayList(Entry){},
+            .entries = std.ArrayList(Entry).empty,
             .allocator = allocator,
         };
     }
@@ -395,7 +395,7 @@ test "SimpleTupleMap - array-based multimap" {
     try map.add("score", 88);
     try map.add("count", 5);
 
-    var scores = std.ArrayList(i32){};
+    var scores = std.ArrayList(i32).empty;
     defer scores.deinit(allocator);
     try map.getAll("score", &scores);
 

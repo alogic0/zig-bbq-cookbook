@@ -48,13 +48,14 @@ Use Zig's `std.unicode` module for UTF-8 validation, iteration, and proper Unico
 const text = "A世B";
 
 // Byte indexing
-text[0];  // 'A' (1 byte)
-text[1];  // First byte of '世' (3 bytes)
-text[2];  // Second byte of '世'
-text[3];  // Third byte of '世'
-text[4];  // 'B' (1 byte)
+text[0]; // 'A' (1 byte)
+text[1]; // First byte of '世' (3 bytes)
+text[2]; // Second byte of '世'
+text[3]; // Third byte of '世'
+text[4]; // 'B' (1 byte)
 
 // Total: 5 bytes
+
 ```
 
 **Codepoint indexing (what you usually want):**
@@ -81,9 +82,9 @@ pub fn codepointAt(text: []const u8, index: usize) !?u21 {
 
 // Usage
 const text = "A世B";
-const cp0 = try codepointAt(text, 0);  // 'A'
-const cp1 = try codepointAt(text, 1);  // '世' (0x4E16)
-const cp2 = try codepointAt(text, 2);  // 'B'
+const cp0 = try codepointAt(text, 0); // 'A'
+const cp1 = try codepointAt(text, 1); // '世' (0x4E16)
+const cp2 = try codepointAt(text, 2); // 'B'
 // Total: 3 codepoints
 ```
 
@@ -98,10 +99,10 @@ pub fn getSequenceLength(first_byte: u8) !usize {
 }
 
 // Usage
-const len1 = try getSequenceLength('A');        // 1 byte
-const len2 = try getSequenceLength(0xC0);       // 2 bytes
-const len3 = try getSequenceLength(0xE0);       // 3 bytes
-const len4 = try getSequenceLength(0xF0);       // 4 bytes
+const len1 = try getSequenceLength('A'); // 1 byte
+const len2 = try getSequenceLength(0xC0); // 2 bytes
+const len3 = try getSequenceLength(0xE0); // 3 bytes
+const len4 = try getSequenceLength(0xF0); // 4 bytes
 ```
 
 **Check if byte is continuation byte:**
@@ -191,13 +192,15 @@ pub fn reverseUtf8(
     var codepoints = try iterateCodepoints(allocator, text);
     defer codepoints.deinit(allocator);
 
-    // Calculate total bytes needed
+    // Calculate total size needed
     var total_bytes: usize = 0;
     for (codepoints.items) |cp| {
         total_bytes += unicode.utf8CodepointSequenceLength(cp) catch continue;
     }
 
     var result = try allocator.alloc(u8, total_bytes);
+    errdefer allocator.free(result);
+
     var pos: usize = 0;
     var i: usize = codepoints.items.len;
 
@@ -223,8 +226,8 @@ defer allocator.free(reversed);
 
 ```zig
 const text = "Hello 世界 👋";
-const byte_len = text.len;           // Bytes
-const char_count = try countCodepoints(text);  // Characters
+const byte_len = text.len; // Bytes
+const char_count = try countCodepoints(text); // Characters
 
 // byte_len might be 17, char_count is 9
 ```
@@ -234,12 +237,12 @@ const char_count = try countCodepoints(text);  // Characters
 ```zig
 fn validateInput(input: []const u8) bool {
     if (!isValidUtf8(input)) {
-        return false;  // Invalid UTF-8
+        return false; // Invalid UTF-8
     }
 
     const cp_count = countCodepoints(input) catch return false;
     if (cp_count == 0 or cp_count > 100) {
-        return false;  // Too short or too long
+        return false; // Too short or too long
     }
 
     return true;
@@ -272,10 +275,10 @@ fn containsEmoji(text: []const u8) !bool {
 
     for (codepoints.items) |cp| {
         // Emoji typically in these ranges
-        if (cp >= 0x1F600 and cp <= 0x1F64F) return true;  // Emoticons
-        if (cp >= 0x1F300 and cp <= 0x1F5FF) return true;  // Misc symbols
-        if (cp >= 0x1F680 and cp <= 0x1F6FF) return true;  // Transport
-        if (cp >= 0x2600 and cp <= 0x26FF) return true;    // Misc symbols
+        if (cp >= 0x1F600 and cp <= 0x1F64F) return true; // Emoticons
+        if (cp >= 0x1F300 and cp <= 0x1F5FF) return true; // Misc symbols
+        if (cp >= 0x1F680 and cp <= 0x1F6FF) return true; // Transport
+        if (cp >= 0x2600 and cp <= 0x26FF) return true; // Misc symbols
     }
 
     return false;
@@ -293,17 +296,18 @@ fn containsEmoji(text: []const u8) !bool {
 
 ```zig
 // Cache codepoint positions if accessing frequently
-var positions = std.ArrayList(usize).init(allocator);
-defer positions.deinit();
+var positions = std.ArrayList(usize).empty;
+defer positions.deinit(allocator);
 
 var i: usize = 0;
 while (i < text.len) {
-    try positions.append(i);
+    try positions.append(allocator, i);
     const len = try unicode.utf8ByteSequenceLength(text[i]);
     i += len;
 }
 
 // Now can quickly access any codepoint by index
+
 ```
 
 ### Memory Management
@@ -359,21 +363,21 @@ const len = unicode.utf8ByteSequenceLength(byte) catch {
 
 ```zig
 const text = "世界";
-const char = text[0];  // Just first byte of '世', not complete character
+const char = text[0]; // Just first byte of '世', not complete character
 ```
 
 **✓ Right: Codepoint indexing**
 
 ```zig
 const text = "世界";
-const char = try codepointAt(text, 0);  // Complete '世' codepoint
+const char = try codepointAt(text, 0); // Complete '世' codepoint
 ```
 
 **❌ Wrong: Using .len for character count**
 
 ```zig
 const text = "世界";
-if (text.len > 10) {  // Comparing bytes, not characters
+if (text.len > 10) { // Comparing bytes, not characters
     // ...
 }
 ```
@@ -383,7 +387,7 @@ if (text.len > 10) {  // Comparing bytes, not characters
 ```zig
 const text = "世界";
 const count = try countCodepoints(text);
-if (count > 10) {  // Comparing characters
+if (count > 10) { // Comparing characters
     // ...
 }
 ```

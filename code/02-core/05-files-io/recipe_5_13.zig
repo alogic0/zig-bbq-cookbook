@@ -1,11 +1,11 @@
 const std = @import("std");
 
 /// List all entries in a directory
-pub fn listDirectory(allocator: std.mem.Allocator, path: []const u8) ![][]const u8 {
-    var dir = try std.fs.cwd().openDir(path, .{ .iterate = true });
-    defer dir.close();
+pub fn listDirectory(io: std.Io, allocator: std.mem.Allocator, path: []const u8) ![][]const u8 {
+    var dir = try std.Io.Dir.cwd().openDir(io, path, .{ .iterate = true });
+    defer dir.close(io);
 
-    var entries = std.ArrayList([]const u8){};
+    var entries = std.ArrayList([]const u8).empty;
     errdefer {
         for (entries.items) |item| {
             allocator.free(item);
@@ -14,7 +14,7 @@ pub fn listDirectory(allocator: std.mem.Allocator, path: []const u8) ![][]const 
     }
 
     var iter = dir.iterate();
-    while (try iter.next()) |entry| {
+    while (try iter.next(io)) |entry| {
         const name = try allocator.dupe(u8, entry.name);
         try entries.append(allocator, name);
     }
@@ -52,11 +52,11 @@ pub const DirContents = struct {
 };
 
 /// List directory contents separated by type
-pub fn listByType(allocator: std.mem.Allocator, path: []const u8) !DirContents {
-    var dir = try std.fs.cwd().openDir(path, .{ .iterate = true });
-    defer dir.close();
+pub fn listByType(io: std.Io, allocator: std.mem.Allocator, path: []const u8) !DirContents {
+    var dir = try std.Io.Dir.cwd().openDir(io, path, .{ .iterate = true });
+    defer dir.close(io);
 
-    var files = std.ArrayList([]const u8){};
+    var files = std.ArrayList([]const u8).empty;
     errdefer {
         for (files.items) |item| {
             allocator.free(item);
@@ -64,7 +64,7 @@ pub fn listByType(allocator: std.mem.Allocator, path: []const u8) !DirContents {
         files.deinit(allocator);
     }
 
-    var directories = std.ArrayList([]const u8){};
+    var directories = std.ArrayList([]const u8).empty;
     errdefer {
         for (directories.items) |item| {
             allocator.free(item);
@@ -73,7 +73,7 @@ pub fn listByType(allocator: std.mem.Allocator, path: []const u8) !DirContents {
     }
 
     var iter = dir.iterate();
-    while (try iter.next()) |entry| {
+    while (try iter.next(io)) |entry| {
         const name = try allocator.dupe(u8, entry.name);
         errdefer allocator.free(name);
 
@@ -92,14 +92,15 @@ pub fn listByType(allocator: std.mem.Allocator, path: []const u8) !DirContents {
 
 /// List files with specific extension
 pub fn listByExtension(
+    io: std.Io,
     allocator: std.mem.Allocator,
     path: []const u8,
     ext: []const u8,
 ) ![][]const u8 {
-    var dir = try std.fs.cwd().openDir(path, .{ .iterate = true });
-    defer dir.close();
+    var dir = try std.Io.Dir.cwd().openDir(io, path, .{ .iterate = true });
+    defer dir.close(io);
 
-    var entries = std.ArrayList([]const u8){};
+    var entries = std.ArrayList([]const u8).empty;
     errdefer {
         for (entries.items) |item| {
             allocator.free(item);
@@ -108,7 +109,7 @@ pub fn listByExtension(
     }
 
     var iter = dir.iterate();
-    while (try iter.next()) |entry| {
+    while (try iter.next(io)) |entry| {
         if (entry.kind != .file) continue;
 
         const file_ext = std.fs.path.extension(entry.name);
@@ -123,29 +124,30 @@ pub fn listByExtension(
 
 /// Recursively walk directory tree
 pub fn walkDirectory(
+    io: std.Io,
     allocator: std.mem.Allocator,
     path: []const u8,
     results: *std.ArrayList([]const u8),
 ) !void {
-    var dir = try std.fs.cwd().openDir(path, .{ .iterate = true });
-    defer dir.close();
+    var dir = try std.Io.Dir.cwd().openDir(io, path, .{ .iterate = true });
+    defer dir.close(io);
 
     var iter = dir.iterate();
-    while (try iter.next()) |entry| {
+    while (try iter.next(io)) |entry| {
         const full_path = try std.fs.path.join(allocator, &[_][]const u8{ path, entry.name });
         errdefer allocator.free(full_path);
 
         try results.append(allocator, full_path);
 
         if (entry.kind == .directory) {
-            try walkDirectory(allocator, full_path, results);
+            try walkDirectory(io, allocator, full_path, results);
         }
     }
 }
 
 /// List directory recursively
-pub fn listRecursive(allocator: std.mem.Allocator, path: []const u8) ![][]const u8 {
-    var results = std.ArrayList([]const u8){};
+pub fn listRecursive(io: std.Io, allocator: std.mem.Allocator, path: []const u8) ![][]const u8 {
+    var results = std.ArrayList([]const u8).empty;
     errdefer {
         for (results.items) |item| {
             allocator.free(item);
@@ -153,14 +155,14 @@ pub fn listRecursive(allocator: std.mem.Allocator, path: []const u8) ![][]const 
         results.deinit(allocator);
     }
 
-    try walkDirectory(allocator, path, &results);
+    try walkDirectory(io, allocator, path, &results);
 
     return results.toOwnedSlice(allocator);
 }
 
 /// List directory entries in sorted order
-pub fn listSorted(allocator: std.mem.Allocator, path: []const u8) ![][]const u8 {
-    const entries = try listDirectory(allocator, path);
+pub fn listSorted(io: std.Io, allocator: std.mem.Allocator, path: []const u8) ![][]const u8 {
+    const entries = try listDirectory(io, allocator, path);
     errdefer {
         for (entries) |entry| {
             allocator.free(entry);
@@ -191,11 +193,11 @@ pub const FileInfo = struct {
 };
 
 /// List directory with file information
-pub fn listWithInfo(allocator: std.mem.Allocator, path: []const u8) ![]FileInfo {
-    var dir = try std.fs.cwd().openDir(path, .{});
-    defer dir.close();
+pub fn listWithInfo(io: std.Io, allocator: std.mem.Allocator, path: []const u8) ![]FileInfo {
+    var dir = try std.Io.Dir.cwd().openDir(io, path, .{ .iterate = true });
+    defer dir.close(io);
 
-    var entries = std.ArrayList(FileInfo){};
+    var entries = std.ArrayList(FileInfo).empty;
     errdefer {
         for (entries.items) |*item| {
             allocator.free(item.name);
@@ -204,8 +206,8 @@ pub fn listWithInfo(allocator: std.mem.Allocator, path: []const u8) ![]FileInfo 
     }
 
     var iter = dir.iterate();
-    while (try iter.next()) |entry| {
-        const stat = dir.statFile(entry.name) catch continue;
+    while (try iter.next(io)) |entry| {
+        const stat = dir.statFile(io, entry.name, .{}) catch continue;
 
         const name = try allocator.dupe(u8, entry.name);
         errdefer allocator.free(name);
@@ -214,7 +216,7 @@ pub fn listWithInfo(allocator: std.mem.Allocator, path: []const u8) ![]FileInfo 
             .name = name,
             .size = stat.size,
             .is_dir = entry.kind == .directory,
-            .mtime = stat.mtime,
+            .mtime = stat.mtime.toNanoseconds(),
         });
     }
 
@@ -238,14 +240,15 @@ pub fn matchesPattern(name: []const u8, pattern: []const u8) bool {
 
 /// List files matching pattern
 pub fn listByPattern(
+    io: std.Io,
     allocator: std.mem.Allocator,
     path: []const u8,
     pattern: []const u8,
 ) ![][]const u8 {
-    var dir = try std.fs.cwd().openDir(path, .{ .iterate = true });
-    defer dir.close();
+    var dir = try std.Io.Dir.cwd().openDir(io, path, .{ .iterate = true });
+    defer dir.close(io);
 
-    var entries = std.ArrayList([]const u8){};
+    var entries = std.ArrayList([]const u8).empty;
     errdefer {
         for (entries.items) |item| {
             allocator.free(item);
@@ -254,7 +257,7 @@ pub fn listByPattern(
     }
 
     var iter = dir.iterate();
-    while (try iter.next()) |entry| {
+    while (try iter.next(io)) |entry| {
         if (matchesPattern(entry.name, pattern)) {
             const name = try allocator.dupe(u8, entry.name);
             try entries.append(allocator, name);
@@ -270,11 +273,11 @@ pub fn isHidden(name: []const u8) bool {
 }
 
 /// List visible files (exclude hidden)
-pub fn listVisible(allocator: std.mem.Allocator, path: []const u8) ![][]const u8 {
-    var dir = try std.fs.cwd().openDir(path, .{ .iterate = true });
-    defer dir.close();
+pub fn listVisible(io: std.Io, allocator: std.mem.Allocator, path: []const u8) ![][]const u8 {
+    var dir = try std.Io.Dir.cwd().openDir(io, path, .{ .iterate = true });
+    defer dir.close(io);
 
-    var entries = std.ArrayList([]const u8){};
+    var entries = std.ArrayList([]const u8).empty;
     errdefer {
         for (entries.items) |item| {
             allocator.free(item);
@@ -283,7 +286,7 @@ pub fn listVisible(allocator: std.mem.Allocator, path: []const u8) ![][]const u8
     }
 
     var iter = dir.iterate();
-    while (try iter.next()) |entry| {
+    while (try iter.next(io)) |entry| {
         if (!isHidden(entry.name)) {
             const name = try allocator.dupe(u8, entry.name);
             try entries.append(allocator, name);
@@ -294,11 +297,11 @@ pub fn listVisible(allocator: std.mem.Allocator, path: []const u8) ![][]const u8
 }
 
 /// List limited number of entries
-pub fn listN(allocator: std.mem.Allocator, path: []const u8, max_count: usize) ![][]const u8 {
-    var dir = try std.fs.cwd().openDir(path, .{ .iterate = true });
-    defer dir.close();
+pub fn listN(io: std.Io, allocator: std.mem.Allocator, path: []const u8, max_count: usize) ![][]const u8 {
+    var dir = try std.Io.Dir.cwd().openDir(io, path, .{ .iterate = true });
+    defer dir.close(io);
 
-    var entries = std.ArrayList([]const u8){};
+    var entries = std.ArrayList([]const u8).empty;
     errdefer {
         for (entries.items) |item| {
             allocator.free(item);
@@ -308,7 +311,7 @@ pub fn listN(allocator: std.mem.Allocator, path: []const u8, max_count: usize) !
 
     var iter = dir.iterate();
     var count: usize = 0;
-    while (try iter.next()) |entry| {
+    while (try iter.next(io)) |entry| {
         if (count >= max_count) break;
 
         const name = try allocator.dupe(u8, entry.name);
@@ -320,16 +323,16 @@ pub fn listN(allocator: std.mem.Allocator, path: []const u8, max_count: usize) !
 }
 
 /// List directory with safe error handling
-pub fn safeListing(allocator: std.mem.Allocator, path: []const u8) ![][]const u8 {
-    var dir = std.fs.cwd().openDir(path, .{ .iterate = true }) catch |err| switch (err) {
+pub fn safeListing(io: std.Io, allocator: std.mem.Allocator, path: []const u8) ![][]const u8 {
+    var dir = std.Io.Dir.cwd().openDir(io, path, .{ .iterate = true }) catch |err| switch (err) {
         error.FileNotFound => return error.DirectoryNotFound,
         error.NotDir => return error.NotADirectory,
         error.AccessDenied => return error.PermissionDenied,
         else => return err,
     };
-    defer dir.close();
+    defer dir.close(io);
 
-    var entries = std.ArrayList([]const u8){};
+    var entries = std.ArrayList([]const u8).empty;
     errdefer {
         for (entries.items) |item| {
             allocator.free(item);
@@ -338,7 +341,7 @@ pub fn safeListing(allocator: std.mem.Allocator, path: []const u8) ![][]const u8
     }
 
     var iter = dir.iterate();
-    while (try iter.next()) |entry| {
+    while (try iter.next(io)) |entry| {
         const name = try allocator.dupe(u8, entry.name);
         try entries.append(allocator, name);
     }
@@ -350,22 +353,23 @@ pub fn safeListing(allocator: std.mem.Allocator, path: []const u8) ![][]const u8
 
 // ANCHOR: basic_listing
 test "list directory" {
+    const io = std.testing.io;
     const allocator = std.testing.allocator;
 
     const test_dir = "/tmp/test_list_dir";
-    try std.fs.cwd().makeDir(test_dir);
-    defer std.fs.cwd().deleteTree(test_dir) catch {};
+    try std.Io.Dir.cwd().createDir(io, test_dir, .default_dir);
+    defer std.Io.Dir.cwd().deleteTree(io, test_dir) catch {};
 
     // Create test files
     {
-        const file1 = try std.fs.cwd().createFile("/tmp/test_list_dir/file1.txt", .{});
-        defer file1.close();
-        const file2 = try std.fs.cwd().createFile("/tmp/test_list_dir/file2.txt", .{});
-        defer file2.close();
+        const file1 = try std.Io.Dir.cwd().createFile(io, "/tmp/test_list_dir/file1.txt", .{});
+        defer file1.close(io);
+        const file2 = try std.Io.Dir.cwd().createFile(io, "/tmp/test_list_dir/file2.txt", .{});
+        defer file2.close(io);
     }
 
     // List directory
-    const entries = try listDirectory(allocator, test_dir);
+    const entries = try listDirectory(io, allocator, test_dir);
     defer {
         for (entries) |entry| {
             allocator.free(entry);
@@ -377,35 +381,37 @@ test "list directory" {
 }
 
 test "list empty directory" {
+    const io = std.testing.io;
     const allocator = std.testing.allocator;
 
     const test_dir = "/tmp/test_empty_dir";
-    try std.fs.cwd().makeDir(test_dir);
-    defer std.fs.cwd().deleteTree(test_dir) catch {};
+    try std.Io.Dir.cwd().createDir(io, test_dir, .default_dir);
+    defer std.Io.Dir.cwd().deleteTree(io, test_dir) catch {};
 
-    const entries = try listDirectory(allocator, test_dir);
+    const entries = try listDirectory(io, allocator, test_dir);
     defer allocator.free(entries);
 
     try std.testing.expectEqual(@as(usize, 0), entries.len);
 }
 
 test "list by type" {
+    const io = std.testing.io;
     const allocator = std.testing.allocator;
 
     const test_dir = "/tmp/test_by_type";
-    try std.fs.cwd().makeDir(test_dir);
-    defer std.fs.cwd().deleteTree(test_dir) catch {};
+    try std.Io.Dir.cwd().createDir(io, test_dir, .default_dir);
+    defer std.Io.Dir.cwd().deleteTree(io, test_dir) catch {};
 
     // Create files and subdirectory
     {
-        const file1 = try std.fs.cwd().createFile("/tmp/test_by_type/file1.txt", .{});
-        defer file1.close();
-        const file2 = try std.fs.cwd().createFile("/tmp/test_by_type/file2.txt", .{});
-        defer file2.close();
+        const file1 = try std.Io.Dir.cwd().createFile(io, "/tmp/test_by_type/file1.txt", .{});
+        defer file1.close(io);
+        const file2 = try std.Io.Dir.cwd().createFile(io, "/tmp/test_by_type/file2.txt", .{});
+        defer file2.close(io);
     }
-    try std.fs.cwd().makeDir("/tmp/test_by_type/subdir");
+    try std.Io.Dir.cwd().createDir(io, "/tmp/test_by_type/subdir", .default_dir);
 
-    var contents = try listByType(allocator, test_dir);
+    var contents = try listByType(io, allocator, test_dir);
     defer contents.deinit(allocator);
 
     try std.testing.expectEqual(@as(usize, 2), contents.files.len);
@@ -414,23 +420,24 @@ test "list by type" {
 // ANCHOR_END: basic_listing
 
 test "list by extension" {
+    const io = std.testing.io;
     const allocator = std.testing.allocator;
 
     const test_dir = "/tmp/test_by_ext";
-    try std.fs.cwd().makeDir(test_dir);
-    defer std.fs.cwd().deleteTree(test_dir) catch {};
+    try std.Io.Dir.cwd().createDir(io, test_dir, .default_dir);
+    defer std.Io.Dir.cwd().deleteTree(io, test_dir) catch {};
 
     // Create files with different extensions
     {
-        const file1 = try std.fs.cwd().createFile("/tmp/test_by_ext/file1.txt", .{});
-        defer file1.close();
-        const file2 = try std.fs.cwd().createFile("/tmp/test_by_ext/file2.txt", .{});
-        defer file2.close();
-        const file3 = try std.fs.cwd().createFile("/tmp/test_by_ext/file3.md", .{});
-        defer file3.close();
+        const file1 = try std.Io.Dir.cwd().createFile(io, "/tmp/test_by_ext/file1.txt", .{});
+        defer file1.close(io);
+        const file2 = try std.Io.Dir.cwd().createFile(io, "/tmp/test_by_ext/file2.txt", .{});
+        defer file2.close(io);
+        const file3 = try std.Io.Dir.cwd().createFile(io, "/tmp/test_by_ext/file3.md", .{});
+        defer file3.close(io);
     }
 
-    const entries = try listByExtension(allocator, test_dir, ".txt");
+    const entries = try listByExtension(io, allocator, test_dir, ".txt");
     defer {
         for (entries) |entry| {
             allocator.free(entry);
@@ -443,24 +450,25 @@ test "list by extension" {
 
 // ANCHOR: filtered_listing
 test "list recursive" {
+    const io = std.testing.io;
     const allocator = std.testing.allocator;
 
     const test_dir = "/tmp/test_recursive";
-    try std.fs.cwd().makeDir(test_dir);
-    defer std.fs.cwd().deleteTree(test_dir) catch {};
+    try std.Io.Dir.cwd().createDir(io, test_dir, .default_dir);
+    defer std.Io.Dir.cwd().deleteTree(io, test_dir) catch {};
 
     // Create nested structure
     {
-        const file1 = try std.fs.cwd().createFile("/tmp/test_recursive/file1.txt", .{});
-        defer file1.close();
+        const file1 = try std.Io.Dir.cwd().createFile(io, "/tmp/test_recursive/file1.txt", .{});
+        defer file1.close(io);
     }
-    try std.fs.cwd().makeDir("/tmp/test_recursive/subdir");
+    try std.Io.Dir.cwd().createDir(io, "/tmp/test_recursive/subdir", .default_dir);
     {
-        const file2 = try std.fs.cwd().createFile("/tmp/test_recursive/subdir/file2.txt", .{});
-        defer file2.close();
+        const file2 = try std.Io.Dir.cwd().createFile(io, "/tmp/test_recursive/subdir/file2.txt", .{});
+        defer file2.close(io);
     }
 
-    const entries = try listRecursive(allocator, test_dir);
+    const entries = try listRecursive(io, allocator, test_dir);
     defer {
         for (entries) |entry| {
             allocator.free(entry);
@@ -473,23 +481,24 @@ test "list recursive" {
 }
 
 test "list sorted" {
+    const io = std.testing.io;
     const allocator = std.testing.allocator;
 
     const test_dir = "/tmp/test_sorted";
-    try std.fs.cwd().makeDir(test_dir);
-    defer std.fs.cwd().deleteTree(test_dir) catch {};
+    try std.Io.Dir.cwd().createDir(io, test_dir, .default_dir);
+    defer std.Io.Dir.cwd().deleteTree(io, test_dir) catch {};
 
     // Create files in non-alphabetical order
     {
-        const file_c = try std.fs.cwd().createFile("/tmp/test_sorted/c.txt", .{});
-        defer file_c.close();
-        const file_a = try std.fs.cwd().createFile("/tmp/test_sorted/a.txt", .{});
-        defer file_a.close();
-        const file_b = try std.fs.cwd().createFile("/tmp/test_sorted/b.txt", .{});
-        defer file_b.close();
+        const file_c = try std.Io.Dir.cwd().createFile(io, "/tmp/test_sorted/c.txt", .{});
+        defer file_c.close(io);
+        const file_a = try std.Io.Dir.cwd().createFile(io, "/tmp/test_sorted/a.txt", .{});
+        defer file_a.close(io);
+        const file_b = try std.Io.Dir.cwd().createFile(io, "/tmp/test_sorted/b.txt", .{});
+        defer file_b.close(io);
     }
 
-    const entries = try listSorted(allocator, test_dir);
+    const entries = try listSorted(io, allocator, test_dir);
     defer {
         for (entries) |entry| {
             allocator.free(entry);
@@ -506,20 +515,21 @@ test "list sorted" {
 
 // ANCHOR: advanced_listing
 test "list with info" {
+    const io = std.testing.io;
     const allocator = std.testing.allocator;
 
     const test_dir = "/tmp/test_with_info";
-    try std.fs.cwd().makeDir(test_dir);
-    defer std.fs.cwd().deleteTree(test_dir) catch {};
+    try std.Io.Dir.cwd().createDir(io, test_dir, .default_dir);
+    defer std.Io.Dir.cwd().deleteTree(io, test_dir) catch {};
 
     // Create file with content
     {
-        const file = try std.fs.cwd().createFile("/tmp/test_with_info/file.txt", .{});
-        defer file.close();
-        try file.writeAll("Hello, World!");
+        const file = try std.Io.Dir.cwd().createFile(io, "/tmp/test_with_info/file.txt", .{});
+        defer file.close(io);
+        try file.writeStreamingAll(io, "Hello, World!");
     }
 
-    const entries = try listWithInfo(allocator, test_dir);
+    const entries = try listWithInfo(io, allocator, test_dir);
     defer {
         for (entries) |*entry| {
             entry.deinit(allocator);
@@ -541,23 +551,24 @@ test "matches pattern" {
 }
 
 test "list by pattern" {
+    const io = std.testing.io;
     const allocator = std.testing.allocator;
 
     const test_dir = "/tmp/test_pattern";
-    try std.fs.cwd().makeDir(test_dir);
-    defer std.fs.cwd().deleteTree(test_dir) catch {};
+    try std.Io.Dir.cwd().createDir(io, test_dir, .default_dir);
+    defer std.Io.Dir.cwd().deleteTree(io, test_dir) catch {};
 
     // Create files
     {
-        const file1 = try std.fs.cwd().createFile("/tmp/test_pattern/test1.txt", .{});
-        defer file1.close();
-        const file2 = try std.fs.cwd().createFile("/tmp/test_pattern/test2.txt", .{});
-        defer file2.close();
-        const file3 = try std.fs.cwd().createFile("/tmp/test_pattern/readme.md", .{});
-        defer file3.close();
+        const file1 = try std.Io.Dir.cwd().createFile(io, "/tmp/test_pattern/test1.txt", .{});
+        defer file1.close(io);
+        const file2 = try std.Io.Dir.cwd().createFile(io, "/tmp/test_pattern/test2.txt", .{});
+        defer file2.close(io);
+        const file3 = try std.Io.Dir.cwd().createFile(io, "/tmp/test_pattern/readme.md", .{});
+        defer file3.close(io);
     }
 
-    const entries = try listByPattern(allocator, test_dir, "test*.txt");
+    const entries = try listByPattern(io, allocator, test_dir, "test*.txt");
     defer {
         for (entries) |entry| {
             allocator.free(entry);
@@ -577,21 +588,22 @@ test "is hidden" {
 }
 
 test "list visible" {
+    const io = std.testing.io;
     const allocator = std.testing.allocator;
 
     const test_dir = "/tmp/test_visible";
-    try std.fs.cwd().makeDir(test_dir);
-    defer std.fs.cwd().deleteTree(test_dir) catch {};
+    try std.Io.Dir.cwd().createDir(io, test_dir, .default_dir);
+    defer std.Io.Dir.cwd().deleteTree(io, test_dir) catch {};
 
     // Create visible and hidden files
     {
-        const file1 = try std.fs.cwd().createFile("/tmp/test_visible/visible.txt", .{});
-        defer file1.close();
-        const file2 = try std.fs.cwd().createFile("/tmp/test_visible/.hidden", .{});
-        defer file2.close();
+        const file1 = try std.Io.Dir.cwd().createFile(io, "/tmp/test_visible/visible.txt", .{});
+        defer file1.close(io);
+        const file2 = try std.Io.Dir.cwd().createFile(io, "/tmp/test_visible/.hidden", .{});
+        defer file2.close(io);
     }
 
-    const entries = try listVisible(allocator, test_dir);
+    const entries = try listVisible(io, allocator, test_dir);
     defer {
         for (entries) |entry| {
             allocator.free(entry);
@@ -604,23 +616,24 @@ test "list visible" {
 }
 
 test "list N entries" {
+    const io = std.testing.io;
     const allocator = std.testing.allocator;
 
     const test_dir = "/tmp/test_list_n";
-    try std.fs.cwd().makeDir(test_dir);
-    defer std.fs.cwd().deleteTree(test_dir) catch {};
+    try std.Io.Dir.cwd().createDir(io, test_dir, .default_dir);
+    defer std.Io.Dir.cwd().deleteTree(io, test_dir) catch {};
 
     // Create multiple files
     {
-        const file1 = try std.fs.cwd().createFile("/tmp/test_list_n/file1.txt", .{});
-        defer file1.close();
-        const file2 = try std.fs.cwd().createFile("/tmp/test_list_n/file2.txt", .{});
-        defer file2.close();
-        const file3 = try std.fs.cwd().createFile("/tmp/test_list_n/file3.txt", .{});
-        defer file3.close();
+        const file1 = try std.Io.Dir.cwd().createFile(io, "/tmp/test_list_n/file1.txt", .{});
+        defer file1.close(io);
+        const file2 = try std.Io.Dir.cwd().createFile(io, "/tmp/test_list_n/file2.txt", .{});
+        defer file2.close(io);
+        const file3 = try std.Io.Dir.cwd().createFile(io, "/tmp/test_list_n/file3.txt", .{});
+        defer file3.close(io);
     }
 
-    const entries = try listN(allocator, test_dir, 2);
+    const entries = try listN(io, allocator, test_dir, 2);
     defer {
         for (entries) |entry| {
             allocator.free(entry);
@@ -632,25 +645,27 @@ test "list N entries" {
 }
 
 test "safe listing - not found" {
+    const io = std.testing.io;
     const allocator = std.testing.allocator;
 
-    const result = safeListing(allocator, "/tmp/does_not_exist_dir_12345");
+    const result = safeListing(io, allocator, "/tmp/does_not_exist_dir_12345");
     try std.testing.expectError(error.DirectoryNotFound, result);
 }
 
 test "safe listing - success" {
+    const io = std.testing.io;
     const allocator = std.testing.allocator;
 
     const test_dir = "/tmp/test_safe_list";
-    try std.fs.cwd().makeDir(test_dir);
-    defer std.fs.cwd().deleteTree(test_dir) catch {};
+    try std.Io.Dir.cwd().createDir(io, test_dir, .default_dir);
+    defer std.Io.Dir.cwd().deleteTree(io, test_dir) catch {};
 
     {
-        const file = try std.fs.cwd().createFile("/tmp/test_safe_list/file.txt", .{});
-        defer file.close();
+        const file = try std.Io.Dir.cwd().createFile(io, "/tmp/test_safe_list/file.txt", .{});
+        defer file.close(io);
     }
 
-    const entries = try safeListing(allocator, test_dir);
+    const entries = try safeListing(io, allocator, test_dir);
     defer {
         for (entries) |entry| {
             allocator.free(entry);
@@ -662,9 +677,10 @@ test "safe listing - success" {
 }
 
 test "list nonexistent directory" {
+    const io = std.testing.io;
     const allocator = std.testing.allocator;
 
-    const result = listDirectory(allocator, "/tmp/does_not_exist_12345");
+    const result = listDirectory(io, allocator, "/tmp/does_not_exist_12345");
     try std.testing.expectError(error.FileNotFound, result);
 }
 // ANCHOR_END: advanced_listing

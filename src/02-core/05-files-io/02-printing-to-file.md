@@ -40,16 +40,16 @@ const Person = struct {
     height: f32,
 };
 
-pub fn printStructData(path: []const u8, people: []const Person) !void {
-    const file = try std.fs.cwd().createFile(path, .{});
-    defer file.close();
+pub fn printStructData(io: std.Io, path: []const u8, people: []const Person) !void {
+    const file = try std.Io.Dir.cwd().createFile(io, path, .{});
+    defer file.close(io);
 
     var write_buf: [4096]u8 = undefined;
-    var file_writer = file.writer(&write_buf);
+    var file_writer = file.writer(io, &write_buf);
     const writer = &file_writer.interface;
 
     try writer.print("People Database\n", .{});
-    try writer.print("{s}\n", .{"=" ** 50});
+    try writer.print("{s}\n", .{&repeat(u8, "=", 50)});
 
     for (people, 0..) |person, i| {
         try writer.print("{}: {s}, Age: {}, Height: {d:.1}m\n", .{
@@ -68,15 +68,16 @@ pub fn printStructData(path: []const u8, people: []const Person) !void {
 
 ```zig
 pub fn printTable(
+    io: std.Io,
     path: []const u8,
     headers: []const []const u8,
     data: []const []const []const u8,
 ) !void {
-    const file = try std.fs.cwd().createFile(path, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().createFile(io, path, .{});
+    defer file.close(io);
 
     var write_buf: [4096]u8 = undefined;
-    var file_writer = file.writer(&write_buf);
+    var file_writer = file.writer(io, &write_buf);
     const writer = &file_writer.interface;
 
     // Print headers
@@ -87,7 +88,7 @@ pub fn printTable(
 
     // Print separator
     for (headers) |_| {
-        try writer.print("{s:<15} ", .{"-" ** 15});
+        try writer.print("{s:<15} ", .{&repeat(u8, "-", 15)});
     }
     try writer.print("\n", .{});
 
@@ -107,15 +108,16 @@ pub fn printTable(
 
 ```zig
 pub fn printWithConditions(
+    io: std.Io,
     path: []const u8,
     values: []const i32,
     threshold: i32,
 ) !usize {
-    const file = try std.fs.cwd().createFile(path, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().createFile(io, path, .{});
+    defer file.close(io);
 
     var write_buf: [4096]u8 = undefined;
-    var file_writer = file.writer(&write_buf);
+    var file_writer = file.writer(io, &write_buf);
     const writer = &file_writer.interface;
 
     var count: usize = 0;
@@ -140,26 +142,28 @@ pub fn printWithConditions(
 
 ```zig
 pub fn printLog(
+    io: std.Io,
     path: []const u8,
     level: []const u8,
     message: []const u8,
 ) !void {
-    const file = try std.fs.cwd().openFile(path, .{
+    // Open file for appending by using OpenFlags
+    const file = try std.Io.Dir.cwd().openFile(io, path, .{
         .mode = .write_only,
     });
-    defer file.close();
+    defer file.close(io);
 
     // Seek to end for appending
-    try file.seekFromEnd(0);
+    const end = (try file.stat(io)).size;
 
-    const timestamp = std.time.timestamp();
+    const timestamp = std.Io.Clock.real.now(io).toSeconds();
 
     // Format the message
     var buf: [512]u8 = undefined;
     const log_line = try std.fmt.bufPrint(&buf, "[{}] {s}: {s}\n", .{ timestamp, level, message });
 
-    // Write directly without buffering for reliable appending
-    _ = try file.write(log_line);
+    // Write directly without buffering to avoid issues
+    try file.writePositionalAll(io, log_line, end);
 }
 ```
 
@@ -167,15 +171,16 @@ pub fn printLog(
 
 ```zig
 pub fn printReport(
+    io: std.Io,
     path: []const u8,
     allocator: std.mem.Allocator,
-    generate_data: fn (std.mem.Allocator) anyerror![]const u8,
+    generate_data: *const fn (std.mem.Allocator) anyerror![]const u8,
 ) !void {
-    const file = try std.fs.cwd().createFile(path, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().createFile(io, path, .{});
+    defer file.close(io);
 
     var write_buf: [4096]u8 = undefined;
-    var file_writer = file.writer(&write_buf);
+    var file_writer = file.writer(io, &write_buf);
     const writer = &file_writer.interface;
 
     try writer.print("=== Report ===\n\n", .{});
@@ -227,7 +232,8 @@ try writer.print("Value: {}\n", .{42});
 // Compare to building strings:
 const str = try std.fmt.allocPrint(allocator, "Value: {}\n", .{42});
 defer allocator.free(str);
-try writer.writeAll(str);  // Less efficient
+try writer.writeAll(str); // Less efficient
+
 ```
 
 ### Flushing
@@ -240,8 +246,10 @@ try writer.flush();
 
 Without flushing, data may remain in the buffer and not be written to disk. This is especially important for:
 - Log files where immediate visibility matters
-- Critical data that must be persisted
-- Before closing the file (though `defer file.close()` helps here)
+- Output that must reach the operating system before the next operation
+- Before closing the file: `file.close(io)` does not flush a separate writer's buffer
+
+Flushing a writer transfers bytes to the operating system; use `file.sync(io)` when durability on the storage device is required.
 
 ### Error Handling
 
@@ -262,7 +270,7 @@ writer.print("Data: {}\n", .{value}) catch |err| {
 
 ### Performance Considerations
 
-**Buffered writing is automatic** with the new Zig 0.15.2 API. The buffer you provide to `file.writer(&buffer)` is used for batching write operations.
+**Buffered writing uses caller-owned storage.** Pass `io` and a buffer to `file.writer(io, &buffer)`. The writer batches output in that buffer; flush its interface before closing the file.
 
 **Buffer size matters:**
 - Smaller buffers (1KB-4KB): More frequent flushes, good for logs
@@ -271,8 +279,8 @@ writer.print("Data: {}\n", .{value}) catch |err| {
 
 **For maximum performance:**
 ```zig
-var write_buf: [8192]u8 = undefined;  // Larger buffer
-var file_writer = file.writer(&write_buf);
+var write_buf: [8192]u8 = undefined; // Larger buffer
+var file_writer = file.writer(io, &write_buf);
 const writer = &file_writer.interface;
 
 // Batch many print calls

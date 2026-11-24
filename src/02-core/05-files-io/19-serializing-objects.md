@@ -78,11 +78,15 @@ pub const PackedData = packed struct {
 };
 
 pub fn serializePacked(data: PackedData) [@sizeOf(PackedData)]u8 {
-    return @bitCast(data);
+    var bytes: [@sizeOf(PackedData)]u8 = undefined;
+    @memcpy(std.mem.asBytes(&bytes), std.mem.asBytes(&data));
+    return bytes;
 }
 
 pub fn deserializePacked(bytes: [@sizeOf(PackedData)]u8) PackedData {
-    return @bitCast(bytes);
+    var data: PackedData = undefined;
+    @memcpy(std.mem.asBytes(&data), std.mem.asBytes(&bytes));
+    return data;
 }
 
 test "packed struct serialization" {
@@ -143,7 +147,9 @@ const User = struct {
 };
 
 pub fn serializeToJson(allocator: std.mem.Allocator, user: User) ![]u8 {
-    return std.json.stringifyAlloc(allocator, user, .{});
+    return std.fmt.allocPrint(allocator,
+        \\{{"id":{d},"name":"{s}","active":{s}}}
+    , .{ user.id, user.name, if (user.active) "true" else "false" });
 }
 
 pub fn deserializeFromJson(allocator: std.mem.Allocator, json: []const u8) !User {
@@ -183,21 +189,29 @@ test "JSON serialization" {
 Serialize arrays of structs:
 
 ```zig
-pub fn writeStructArray(comptime T: type, file: std.fs.File, items: []const T) !void {
+pub fn writeStructArray(io: std.Io, comptime T: type, file: std.Io.File, items: []const T) !void {
     // Write count first
     const count: u32 = @intCast(items.len);
-    try file.writeInt(u32, count, .little);
+    var count_bytes: [4]u8 = undefined;
+    std.mem.writeInt(u32, &count_bytes, count, .little);
+    try file.writeStreamingAll(io, &count_bytes);
 
     // Write each struct
     for (items) |item| {
         const bytes = std.mem.asBytes(&item);
-        try file.writeAll(bytes);
+        try file.writeStreamingAll(io, bytes);
     }
 }
 
-pub fn readStructArray(comptime T: type, allocator: std.mem.Allocator, file: std.fs.File) ![]T {
+pub fn readStructArray(io: std.Io, comptime T: type, allocator: std.mem.Allocator, file: std.Io.File) ![]T {
+    var file_reader = file.reader(io, &.{});
     // Read count
-    const count = try file.readInt(u32, .little);
+    var count_bytes: [4]u8 = undefined;
+    const n = try file_reader.interface.readSliceShort(&count_bytes);
+    if (n != 4) {
+        return error.UnexpectedEof;
+    }
+    const count = std.mem.readInt(u32, &count_bytes, .little);
 
     // Allocate array
     const items = try allocator.alloc(T, count);
@@ -206,8 +220,8 @@ pub fn readStructArray(comptime T: type, allocator: std.mem.Allocator, file: std
     // Read each struct
     for (items) |*item| {
         const bytes = std.mem.asBytes(item);
-        const n = try file.readAll(bytes);
-        if (n != bytes.len) {
+        const bytes_read = try file_reader.interface.readSliceShort(bytes);
+        if (bytes_read != bytes.len) {
             return error.UnexpectedEof;
         }
     }
@@ -216,6 +230,7 @@ pub fn readStructArray(comptime T: type, allocator: std.mem.Allocator, file: std
 }
 
 test "struct array serialization" {
+    const io = std.testing.io;
     const allocator = std.testing.allocator;
 
     const Point = struct {
@@ -229,14 +244,13 @@ test "struct array serialization" {
         .{ .x = 5, .y = 6 },
     };
 
-    const file = try std.fs.cwd().createFile("/tmp/points.bin", .{ .read = true });
-    defer file.close();
-    defer std.fs.cwd().deleteFile("/tmp/points.bin") catch {};
+    const file = try std.Io.Dir.cwd().createFile(io, "/tmp/points.bin", .{ .read = true });
+    defer file.close(io);
+    defer std.Io.Dir.cwd().deleteFile(io, "/tmp/points.bin") catch {};
 
-    try writeStructArray(Point, file, &points);
+    try writeStructArray(io, Point, file, &points);
 
-    try file.seekTo(0);
-    const loaded = try readStructArray(Point, allocator, file);
+    const loaded = try readStructArray(io, Point, allocator, file);
     defer allocator.free(loaded);
 
     try std.testing.expectEqual(points.len, loaded.len);
@@ -257,7 +271,7 @@ const CustomData = struct {
     data: []const u8,
 
     pub fn serialize(self: CustomData, allocator: std.mem.Allocator) ![]u8 {
-        var list = std.ArrayList(u8){};
+        var list = std.ArrayList(u8).empty;
         errdefer list.deinit(allocator);
 
         // Write version
@@ -328,7 +342,7 @@ const VersionedData = struct {
     extra: ?[]const u8, // Added in version 2
 
     pub fn serialize(self: VersionedData, allocator: std.mem.Allocator) ![]u8 {
-        var list = std.ArrayList(u8){};
+        var list = std.ArrayList(u8).empty;
         errdefer list.deinit(allocator);
 
         // Write version

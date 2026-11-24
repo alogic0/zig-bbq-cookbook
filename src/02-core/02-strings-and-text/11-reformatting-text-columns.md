@@ -24,7 +24,7 @@ pub fn indent(
     text: []const u8,
     prefix: []const u8,
 ) ![]u8 {
-    var result = std.ArrayList(u8){};
+    var result = std.ArrayList(u8).empty;
     errdefer result.deinit(allocator);
 
     var lines = mem.tokenizeScalar(u8, text, '\n');
@@ -66,7 +66,7 @@ pub fn formatParagraph(
     const wrapped = try wrapText(allocator, text, width);
     defer allocator.free(wrapped);
 
-    var result = std.ArrayList(u8){};
+    var result = std.ArrayList(u8).empty;
     errdefer result.deinit(allocator);
 
     var lines = mem.tokenizeScalar(u8, wrapped, '\n');
@@ -109,12 +109,13 @@ pub fn splitIntoLines(
     text: []const u8,
     width: usize,
 ) !std.ArrayList([]const u8) {
-    var lines = std.ArrayList([]const u8){};
+    var lines = std.ArrayList([]const u8).empty;
     errdefer lines.deinit(allocator);
 
+    var pos: usize = 0;
     var line_start: usize = 0;
 
-    while (line_start < text.len) {
+    while (pos < text.len) {
         var line_end = @min(line_start + width, text.len);
 
         if (line_end < text.len) {
@@ -138,6 +139,8 @@ pub fn splitIntoLines(
         while (line_start < text.len and text[line_start] == ' ') {
             line_start += 1;
         }
+
+        pos = line_start;
     }
 
     return lines;
@@ -167,6 +170,7 @@ defer allocator.free(commented);
 // Result:
 // "// This is a very long comment that should be wrapped"
 // (on multiple lines if needed)
+
 ```
 
 **Format block quotes:**
@@ -177,6 +181,7 @@ const quoted = try indent(allocator, quote, "> ");
 defer allocator.free(quoted);
 
 // Result: "> Life is what happens when you're busy making other plans"
+
 ```
 
 **Format email replies:**
@@ -188,6 +193,7 @@ defer allocator.free(reply_quoted);
 
 // Result:
 // "> Original message text here"
+
 ```
 
 **Format help text:**
@@ -199,6 +205,7 @@ defer allocator.free(formatted);
 
 // First line starts at column 0
 // Subsequent lines indented by 4 spaces
+
 ```
 
 **Format terminal output:**
@@ -245,8 +252,8 @@ defer allocator.free(with_timestamp);
 
 ```zig
 // Reuse ArrayList for multiple wraps
-var wrapper = std.ArrayList(u8).init(allocator);
-defer wrapper.deinit();
+var wrapper = std.ArrayList(u8).empty;
+defer wrapper.deinit(allocator);
 
 for (paragraphs) |para| {
     wrapper.clearRetainingCapacity();
@@ -261,10 +268,11 @@ All wrapping functions allocate:
 
 ```zig
 const wrapped = try wrapText(allocator, text, width);
-defer allocator.free(wrapped);  // Required
+defer allocator.free(wrapped); // Required
 
 const indented = try indent(allocator, text, prefix);
-defer allocator.free(indented);  // Required
+defer allocator.free(indented); // Required
+
 ```
 
 ### UTF-8 Considerations
@@ -279,6 +287,7 @@ defer allocator.free(wrapped);
 
 // Chinese characters take 6 bytes but display as 2 characters
 // Visual wrapping may look off
+
 ```
 
 For proper visual wrapping with multi-byte characters:
@@ -326,7 +335,7 @@ fn formatQuote(
     allocator: mem.Allocator,
     text: []const u8,
 ) ![]u8 {
-    const wrapped = try wrapText(allocator, text, 76);  // 80 - 4 for "> "
+    const wrapped = try wrapText(allocator, text, 76); // 80 - 4 for "> "
     defer allocator.free(wrapped);
 
     return indent(allocator, wrapped, "> ");
@@ -345,32 +354,32 @@ fn formatListItem(
     const wrapped = try wrapText(allocator, text, width);
     defer allocator.free(wrapped);
 
-    var result = std.ArrayList(u8).init(allocator);
-    defer result.deinit();
+    var result = std.ArrayList(u8).empty;
+    defer result.deinit(allocator);
 
     var lines = mem.tokenizeScalar(u8, wrapped, '\n');
     var first = true;
 
     while (lines.next()) |line| {
         if (!first) {
-            try result.append('\n');
+            try result.append(allocator, '\n');
         }
 
         if (first) {
-            try result.appendSlice(bullet);
+            try result.appendSlice(allocator, bullet);
         } else {
             // Indent continuation lines
             var i: usize = 0;
             while (i < bullet.len) : (i += 1) {
-                try result.append(' ');
+                try result.append(allocator, ' ');
             }
         }
 
-        try result.appendSlice(line);
+        try result.appendSlice(allocator, line);
         first = false;
     }
 
-    return result.toOwnedSlice();
+    return result.toOwnedSlice(allocator);
 }
 
 // Usage:

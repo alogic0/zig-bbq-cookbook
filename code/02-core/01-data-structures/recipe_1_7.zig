@@ -1,5 +1,5 @@
 // Recipe 1.7: Keeping Dictionaries in Order
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // Demonstrates ArrayHashMap for maintaining insertion order in hash maps.
 // Run: zig test code/02-core/01-data-structures/recipe_1_7.zig
@@ -15,12 +15,12 @@ const testing = std.testing;
 test "ArrayHashMap - maintains insertion order" {
     const allocator = testing.allocator;
 
-    var map = std.AutoArrayHashMap(u32, []const u8).init(allocator);
-    defer map.deinit();
+    var map = std.array_hash_map.Auto(u32, []const u8).empty;
+    defer map.deinit(allocator);
 
-    try map.put(3, "third");
-    try map.put(1, "first");
-    try map.put(2, "second");
+    try map.put(allocator, 3, "third");
+    try map.put(allocator, 1, "first");
+    try map.put(allocator, 2, "second");
 
     // Keys are in insertion order, not sorted
     const keys = map.keys();
@@ -62,15 +62,15 @@ test "AutoHashMap - no order guarantees" {
 test "StringArrayHashMap - ordered string keys" {
     const allocator = testing.allocator;
 
-    var config = std.StringArrayHashMap(i32).init(allocator);
-    defer config.deinit();
+    var config = std.array_hash_map.String(i32).empty;
+    defer config.deinit(allocator);
 
     // Note: String keys are stored as references. String literals are safe
     // because they have static lifetime. For dynamic keys, duplicate them or
     // use an arena allocator. See idiomatic_examples.zig Cache.put() for details.
-    try config.put("port", 8080);
-    try config.put("timeout", 30);
-    try config.put("retries", 3);
+    try config.put(allocator, "port", 8080);
+    try config.put(allocator, "timeout", 30);
+    try config.put(allocator, "retries", 3);
 
     // Check insertion order
     const keys = config.keys();
@@ -92,12 +92,12 @@ test "StringArrayHashMap - ordered string keys" {
 test "ArrayHashMap - access by index" {
     const allocator = testing.allocator;
 
-    var map = std.StringArrayHashMap(i32).init(allocator);
-    defer map.deinit();
+    var map = std.array_hash_map.String(i32).empty;
+    defer map.deinit(allocator);
 
-    try map.put("a", 10);
-    try map.put("b", 20);
-    try map.put("c", 30);
+    try map.put(allocator, "a", 10);
+    try map.put(allocator, "b", 20);
+    try map.put(allocator, "c", 30);
 
     // Direct index access
     const first_key = map.keys()[0];
@@ -118,13 +118,13 @@ test "ArrayHashMap - access by index" {
 test "ArrayHashMap - put overwrites existing keys" {
     const allocator = testing.allocator;
 
-    var map = std.AutoArrayHashMap(i32, []const u8).init(allocator);
-    defer map.deinit();
+    var map = std.array_hash_map.Auto(i32, []const u8).empty;
+    defer map.deinit(allocator);
 
-    try map.put(1, "first");
+    try map.put(allocator, 1, "first");
     try testing.expectEqual(@as(usize, 1), map.count());
 
-    try map.put(1, "updated");
+    try map.put(allocator, 1, "updated");
     try testing.expectEqual(@as(usize, 1), map.count());
     try testing.expectEqualStrings("updated", map.get(1).?);
 }
@@ -132,10 +132,10 @@ test "ArrayHashMap - put overwrites existing keys" {
 test "ArrayHashMap - contains and get" {
     const allocator = testing.allocator;
 
-    var map = std.AutoArrayHashMap(i32, []const u8).init(allocator);
-    defer map.deinit();
+    var map = std.array_hash_map.Auto(i32, []const u8).empty;
+    defer map.deinit(allocator);
 
-    try map.put(42, "answer");
+    try map.put(allocator, 42, "answer");
 
     try testing.expect(map.contains(42));
     try testing.expect(!map.contains(99));
@@ -151,12 +151,12 @@ test "ArrayHashMap - contains and get" {
 test "ArrayHashMap - remove operations" {
     const allocator = testing.allocator;
 
-    var map = std.AutoArrayHashMap(i32, []const u8).init(allocator);
-    defer map.deinit();
+    var map = std.array_hash_map.Auto(i32, []const u8).empty;
+    defer map.deinit(allocator);
 
-    try map.put(1, "one");
-    try map.put(2, "two");
-    try map.put(3, "three");
+    try map.put(allocator, 1, "one");
+    try map.put(allocator, 2, "two");
+    try map.put(allocator, 3, "three");
 
     // Remove returns true if key existed
     try testing.expect(map.swapRemove(2));
@@ -169,11 +169,11 @@ test "ArrayHashMap - remove operations" {
 test "ArrayHashMap - clear operations" {
     const allocator = testing.allocator;
 
-    var map = std.AutoArrayHashMap(i32, i32).init(allocator);
-    defer map.deinit();
+    var map = std.array_hash_map.Auto(i32, i32).empty;
+    defer map.deinit(allocator);
 
-    try map.put(1, 100);
-    try map.put(2, 200);
+    try map.put(allocator, 1, 100);
+    try map.put(allocator, 2, 200);
 
     // Clear but keep capacity
     const old_capacity = map.capacity();
@@ -182,11 +182,11 @@ test "ArrayHashMap - clear operations" {
     try testing.expectEqual(old_capacity, map.capacity());
 
     // Can add again
-    try map.put(3, 300);
+    try map.put(allocator, 3, 300);
     try testing.expectEqual(@as(usize, 1), map.count());
 
     // Clear and free memory
-    map.clearAndFree();
+    map.clearAndFree(allocator);
     try testing.expectEqual(@as(usize, 0), map.count());
 }
 
@@ -197,12 +197,12 @@ test "ArrayHashMap - clear operations" {
 test "ArrayHashMap - iterate keys and values" {
     const allocator = testing.allocator;
 
-    var map = std.AutoArrayHashMap(i32, i32).init(allocator);
-    defer map.deinit();
+    var map = std.array_hash_map.Auto(i32, i32).empty;
+    defer map.deinit(allocator);
 
-    try map.put(1, 10);
-    try map.put(2, 20);
-    try map.put(3, 30);
+    try map.put(allocator, 1, 10);
+    try map.put(allocator, 2, 20);
+    try map.put(allocator, 3, 30);
 
     var key_sum: i32 = 0;
     var value_sum: i32 = 0;
@@ -212,19 +212,19 @@ test "ArrayHashMap - iterate keys and values" {
         value_sum += value;
     }
 
-    try testing.expectEqual(@as(i32, 6), key_sum);   // 1 + 2 + 3
+    try testing.expectEqual(@as(i32, 6), key_sum); // 1 + 2 + 3
     try testing.expectEqual(@as(i32, 60), value_sum); // 10 + 20 + 30
 }
 
 test "ArrayHashMap - iterate with index" {
     const allocator = testing.allocator;
 
-    var map = std.StringArrayHashMap(i32).init(allocator);
-    defer map.deinit();
+    var map = std.array_hash_map.String(i32).empty;
+    defer map.deinit(allocator);
 
-    try map.put("a", 1);
-    try map.put("b", 2);
-    try map.put("c", 3);
+    try map.put(allocator, "a", 1);
+    try map.put(allocator, "b", 2);
+    try map.put(allocator, "c", 3);
 
     for (map.keys(), 0..) |key, i| {
         const value = map.values()[i];
@@ -239,11 +239,11 @@ test "ArrayHashMap - iterate with index" {
 test "ArrayHashMap - iterator method" {
     const allocator = testing.allocator;
 
-    var map = std.AutoArrayHashMap(i32, i32).init(allocator);
-    defer map.deinit();
+    var map = std.array_hash_map.Auto(i32, i32).empty;
+    defer map.deinit(allocator);
 
-    try map.put(1, 100);
-    try map.put(2, 200);
+    try map.put(allocator, 1, 100);
+    try map.put(allocator, 2, 200);
 
     var count: usize = 0;
     var it = map.iterator();
@@ -262,12 +262,12 @@ test "ArrayHashMap - iterator method" {
 test "ArrayHashMap - modify values during iteration" {
     const allocator = testing.allocator;
 
-    var map = std.AutoArrayHashMap(i32, i32).init(allocator);
-    defer map.deinit();
+    var map = std.array_hash_map.Auto(i32, i32).empty;
+    defer map.deinit(allocator);
 
-    try map.put(1, 10);
-    try map.put(2, 20);
-    try map.put(3, 30);
+    try map.put(allocator, 1, 10);
+    try map.put(allocator, 2, 20);
+    try map.put(allocator, 3, 30);
 
     // Double all values
     for (map.values()) |*value| {
@@ -282,11 +282,11 @@ test "ArrayHashMap - modify values during iteration" {
 test "ArrayHashMap - modify with iterator" {
     const allocator = testing.allocator;
 
-    var map = std.AutoArrayHashMap(i32, i32).init(allocator);
-    defer map.deinit();
+    var map = std.array_hash_map.Auto(i32, i32).empty;
+    defer map.deinit(allocator);
 
-    try map.put(1, 5);
-    try map.put(2, 10);
+    try map.put(allocator, 1, 5);
+    try map.put(allocator, 2, 10);
 
     var it = map.iterator();
     while (it.next()) |entry| {
@@ -304,16 +304,16 @@ test "ArrayHashMap - modify with iterator" {
 test "ArrayHashMap - capacity management" {
     const allocator = testing.allocator;
 
-    var map = std.AutoArrayHashMap(i32, i32).init(allocator);
-    defer map.deinit();
+    var map = std.array_hash_map.Auto(i32, i32).empty;
+    defer map.deinit(allocator);
 
     // Pre-allocate capacity
-    try map.ensureTotalCapacity(100);
+    try map.ensureTotalCapacity(allocator, 100);
     try testing.expect(map.capacity() >= 100);
 
     // Add items without reallocation
     for (0..50) |i| {
-        try map.put(@as(i32, @intCast(i)), @as(i32, @intCast(i * 10)));
+        try map.put(allocator, @as(i32, @intCast(i)), @as(i32, @intCast(i * 10)));
     }
 
     try testing.expectEqual(@as(usize, 50), map.count());
@@ -324,12 +324,12 @@ test "ArrayHashMap - capacity management" {
 // ==============================================================================
 
 const Config = struct {
-    settings: std.StringArrayHashMap([]const u8),
+    settings: std.array_hash_map.String([]const u8),
     allocator: std.mem.Allocator,
 
     pub fn init(allocator: std.mem.Allocator) Config {
         return .{
-            .settings = std.StringArrayHashMap([]const u8).init(allocator),
+            .settings = std.array_hash_map.String([]const u8).empty,
             .allocator = allocator,
         };
     }
@@ -339,7 +339,7 @@ const Config = struct {
         errdefer self.allocator.free(owned_value);
 
         // Use getOrPut to safely handle existing keys
-        const entry = try self.settings.getOrPut(key);
+        const entry = try self.settings.getOrPut(self.allocator, key);
         if (entry.found_existing) {
             // Free old value before replacing
             self.allocator.free(entry.value_ptr.*);
@@ -360,7 +360,7 @@ const Config = struct {
         for (self.settings.values()) |value| {
             self.allocator.free(value);
         }
-        self.settings.deinit();
+        self.settings.deinit(self.allocator);
     }
 };
 
@@ -408,18 +408,18 @@ test "Config - handles value updates" {
 
 // ANCHOR: ordered_counter
 const OrderedCounter = struct {
-    counts: std.StringArrayHashMap(usize),
+    counts: std.array_hash_map.String(usize),
     allocator: std.mem.Allocator,
 
     pub fn init(allocator: std.mem.Allocator) OrderedCounter {
         return .{
-            .counts = std.StringArrayHashMap(usize).init(allocator),
+            .counts = std.array_hash_map.String(usize).empty,
             .allocator = allocator,
         };
     }
 
     pub fn increment(self: *OrderedCounter, item: []const u8) !void {
-        const entry = try self.counts.getOrPut(item);
+        const entry = try self.counts.getOrPut(self.allocator, item);
         if (entry.found_existing) {
             entry.value_ptr.* += 1;
         } else {
@@ -441,7 +441,7 @@ const OrderedCounter = struct {
     }
 
     pub fn deinit(self: *OrderedCounter) void {
-        self.counts.deinit();
+        self.counts.deinit(self.allocator);
     }
 };
 // ANCHOR_END: ordered_counter
@@ -479,7 +479,7 @@ test "OrderedCounter - topN items" {
     try counter.increment("third");
     try counter.increment("fourth");
 
-    var results = std.ArrayList([]const u8){};
+    var results = std.ArrayList([]const u8).empty;
     defer results.deinit(allocator);
 
     try counter.topN(2, &results);

@@ -16,41 +16,6 @@ Build struct-based iterators that hold extra state fields and update them during
 
 ```zig
 {{#include ../../../code/02-core/04-iterators-generators/recipe_4_6.zig:tracking_iterators}}
-
-        pub fn init(items: []const T) ?Self {
-            if (items.len == 0) return null;
-
-            return Self{
-                .items = items,
-                .index = 0,
-                .sum = 0,
-                .min = items[0],
-                .max = items[0],
-                .count = 0,
-            };
-        }
-
-        pub fn next(self: *Self) ?T {
-            if (self.index >= self.items.len) return null;
-
-            const item = self.items[self.index];
-            self.index += 1;
-            self.count += 1;
-
-            self.sum += item;
-            if (item < self.min) self.min = item;
-            if (item > self.max) self.max = item;
-
-            return item;
-        }
-
-        pub fn getAverage(self: *const Self) f64 {
-            if (self.count == 0) return 0.0;
-            return @as(f64, @floatFromInt(self.sum)) /
-                   @as(f64, @floatFromInt(self.count));
-        }
-    };
-}
 ```
 
 ### Sliding Window Iterator
@@ -75,15 +40,21 @@ pub fn WindowIterator(comptime T: type) type {
         }
 
         pub fn next(self: *Self) ?[]const T {
-            if (self.index + self.window_size > self.items.len)
-                return null;
+            if (self.index + self.window_size > self.items.len) return null;
 
-            const window = self.items[
-                self.index .. self.index + self.window_size
-            ];
+            const window = self.items[self.index .. self.index + self.window_size];
             self.index += 1;
             self.windows_produced += 1;
             return window;
+        }
+
+        pub fn getWindowCount(self: *const Self) usize {
+            return self.windows_produced;
+        }
+
+        pub fn getRemainingWindows(self: *const Self) usize {
+            if (self.index + self.window_size > self.items.len) return 0;
+            return self.items.len - self.window_size - self.index + 1;
         }
     };
 }
@@ -134,13 +105,18 @@ Always provide `deinit()` methods when your iterator allocates:
 ```zig
 pub fn CountingIterator(comptime T: type) type {
     return struct {
+        const Self = @This();
+
+        items: []const T,
+        index: usize,
         occurrence_count: std.AutoHashMap(T, usize),
         allocator: std.mem.Allocator,
 
-        pub fn init(allocator: std.mem.Allocator) !Self {
+        pub fn init(allocator: std.mem.Allocator, items: []const T) !Self {
             return Self{
-                .occurrence_count =
-                    std.AutoHashMap(T, usize).init(allocator),
+                .items = items,
+                .index = 0,
+                .occurrence_count = std.AutoHashMap(T, usize).init(allocator),
                 .allocator = allocator,
             };
         }
@@ -149,7 +125,29 @@ pub fn CountingIterator(comptime T: type) type {
             self.occurrence_count.deinit();
         }
 
-        // ... next() implementation
+        pub fn next(self: *Self) !?T {
+            if (self.index >= self.items.len) return null;
+
+            const item = self.items[self.index];
+            self.index += 1;
+
+            const entry = try self.occurrence_count.getOrPut(item);
+            if (entry.found_existing) {
+                entry.value_ptr.* += 1;
+            } else {
+                entry.value_ptr.* = 1;
+            }
+
+            return item;
+        }
+
+        pub fn getCount(self: *const Self, item: T) ?usize {
+            return self.occurrence_count.get(item);
+        }
+
+        pub fn getTotalUnique(self: *const Self) usize {
+            return self.occurrence_count.count();
+        }
     };
 }
 ```

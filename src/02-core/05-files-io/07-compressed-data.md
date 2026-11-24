@@ -34,10 +34,7 @@ The constant `max_window_len` is 65536 bytes (64 KB), which is the maximum DEFLA
 
 ```zig
 // Direct mode (slower, no extra buffer needed)
-var decompressor = std.compress.flate.Decompress.init(
-    &file_reader.interface,
-    .gzip,
-    &.{} // empty slice = direct mode
+var decompressor = std.compress.flate.Decompress.init(&file_reader.interface, .gzip, &.{} // empty slice = direct mode
 );
 ```
 
@@ -65,9 +62,10 @@ Always free decompressed data:
 
 ```zig
 test "proper cleanup" {
+    const io = std.testing.io;
     const allocator = std.testing.allocator;
 
-    const data = try readGzipFile("test.gz", allocator);
+    const data = try readGzipFile(io, "test.gz", allocator);
     defer allocator.free(data); // Always free!
 
     // Use data...
@@ -78,10 +76,10 @@ For large files, consider streaming to avoid memory issues:
 
 ```zig
 // Bad: Loads entire file into memory
-const data = try readGzipFile("huge.gz", allocator);
+const data = try readGzipFile(io, "huge.gz", allocator);
 
 // Good: Streams to output file
-try streamDecompressFile("huge.gz", "huge.txt");
+try streamDecompressFile(io, "huge.gz", "huge.txt");
 ```
 
 ### Platform Compatibility
@@ -125,7 +123,7 @@ var dec = Decompress.init(&reader, .gzip, &.{});
 
 ### Note on Compression
 
-As of Zig 0.15.2, the compression side of `std.compress.flate` is not yet fully implemented. For creating gzip/zlib files, you'll need to:
+As of Zig 0.17.0, the compression side of `std.compress.flate` is not yet fully implemented. For creating gzip/zlib files, you'll need to:
 
 1. Use external tools (`gzip`, `zlib`)
 2. Wait for Zig stdlib completion

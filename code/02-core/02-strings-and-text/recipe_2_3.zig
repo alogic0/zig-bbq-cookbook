@@ -1,5 +1,5 @@
 // Recipe 2.3: Matching strings using shell wildcard patterns
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates implementing simple glob-style wildcard matching
 // similar to shell filename patterns (* and ?).
@@ -82,7 +82,7 @@ pub fn filterByGlob(
     items: []const []const u8,
     pattern: []const u8,
 ) !std.ArrayList([]const u8) {
-    var result = std.ArrayList([]const u8){};
+    var result = std.ArrayList([]const u8).empty;
     errdefer result.deinit(allocator);
 
     for (items) |item| {
@@ -294,7 +294,7 @@ test "memory safety - no allocations for glob matching" {
 
 test "security - bounds checking" {
     // Very long patterns don't cause issues
-    const long_pattern = "*" ** 100 ++ ".txt";
+    const long_pattern = &repeat(u8, "*", 100) ++ ".txt";
     try testing.expect(glob("file.txt", long_pattern));
 
     // Pattern longer than text is safe
@@ -307,4 +307,11 @@ test "performance - no catastrophic backtracking" {
     try testing.expect(!glob("aaaaaaaaaa", "*a*a*a*a*a*b")); // No 'b', should not match
     try testing.expect(glob("aaaaaaaaaaab", "*a*a*a*a*a*b")); // Has 'b' at end
     try testing.expect(!glob("aaaaaaaaaax", "*a*a*a*a*a*b")); // No 'b', should not match
+}
+
+// Construct a repeated array at compile time.
+fn repeat(comptime T: type, comptime pattern: []const T, comptime count: usize) [pattern.len * count]T {
+    var result: [pattern.len * count]T = undefined;
+    for (0..count) |i| @memcpy(result[i * pattern.len ..][0..pattern.len], pattern);
+    return result;
 }

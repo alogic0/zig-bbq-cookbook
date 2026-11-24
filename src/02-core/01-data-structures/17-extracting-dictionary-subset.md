@@ -12,21 +12,12 @@ The most common case is extracting entries for a known set of keys:
 
 ```zig
 {{#include ../../../code/02-core/01-data-structures/recipe_1_17.zig:extract_by_keys}}
+```
 
-    return result;
-}
+For string keys, the full recipe also defines `extractStringKeys`. This test selects three entries from a price map.
 
-// Usage
-var prices = std.StringHashMap(f32).init(allocator);
-try prices.put("apple", 1.50);
-try prices.put("banana", 0.75);
-try prices.put("orange", 1.25);
-try prices.put("grape", 2.00);
-
-const wanted = [_][]const u8{ "apple", "orange" };
-var subset = try extractStringKeys(f32, allocator, prices, &wanted);
-defer subset.deinit();
-// subset now contains only "apple" and "orange"
+```zig
+{{#include ../../../code/02-core/01-data-structures/recipe_1_17.zig:select_fruit}}
 ```
 
 ### Extract by Value Predicate

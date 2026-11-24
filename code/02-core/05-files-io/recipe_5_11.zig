@@ -31,13 +31,15 @@ pub fn isAbsolutePath(path: []const u8) bool {
 }
 
 /// Compute relative path from one to another
-pub fn relativePath(allocator: std.mem.Allocator, from: []const u8, to: []const u8) ![]u8 {
-    return try std.fs.path.relative(allocator, from, to);
+pub fn relativePath(io: std.Io, allocator: std.mem.Allocator, from: []const u8, to: []const u8) ![]u8 {
+    const cwd = try std.process.currentPathAlloc(io, allocator);
+    defer allocator.free(cwd);
+    return std.fs.path.relativeAlloc(allocator, cwd, null, from, to);
 }
 
 /// Split path into components
 pub fn splitPath(allocator: std.mem.Allocator, path: []const u8) ![][]const u8 {
-    var components: std.ArrayList([]const u8) = .{};
+    var components: std.ArrayList([]const u8) = .empty;
     errdefer components.deinit(allocator);
 
     var iter = std.mem.splitScalar(u8, path, std.fs.path.sep);
@@ -52,11 +54,11 @@ pub fn splitPath(allocator: std.mem.Allocator, path: []const u8) ![][]const u8 {
 
 /// Normalize path by removing redundant separators and resolving dots
 pub fn normalizePath(allocator: std.mem.Allocator, path: []const u8) ![]u8 {
-    var result: std.ArrayList(u8) = .{};
+    var result: std.ArrayList(u8) = .empty;
     errdefer result.deinit(allocator);
 
     var iter = std.mem.splitScalar(u8, path, std.fs.path.sep);
-    var components: std.ArrayList([]const u8) = .{};
+    var components: std.ArrayList([]const u8) = .empty;
     defer components.deinit(allocator);
 
     while (iter.next()) |component| {
@@ -84,7 +86,7 @@ pub fn normalizePath(allocator: std.mem.Allocator, path: []const u8) ![]u8 {
 
 /// Convert Windows path to Unix format
 pub fn convertToUnixPath(allocator: std.mem.Allocator, windows_path: []const u8) ![]u8 {
-    var result: std.ArrayList(u8) = .{};
+    var result: std.ArrayList(u8) = .empty;
     errdefer result.deinit(allocator);
 
     for (windows_path) |c| {
@@ -100,7 +102,7 @@ pub fn convertToUnixPath(allocator: std.mem.Allocator, windows_path: []const u8)
 
 /// Convert Unix path to Windows format
 pub fn convertToWindowsPath(allocator: std.mem.Allocator, unix_path: []const u8) ![]u8 {
-    var result: std.ArrayList(u8) = .{};
+    var result: std.ArrayList(u8) = .empty;
     errdefer result.deinit(allocator);
 
     for (unix_path) |c| {
@@ -155,7 +157,7 @@ pub fn commonPrefix(allocator: std.mem.Allocator, paths: []const []const u8) ![]
     if (paths.len == 1) return try allocator.dupe(u8, paths[0]);
 
     // Split all paths into components
-    var all_components: std.ArrayList([][]const u8) = .{};
+    var all_components: std.ArrayList([][]const u8) = .empty;
     defer {
         for (all_components.items) |components| {
             allocator.free(components);
@@ -288,7 +290,7 @@ test "is absolute" {
 test "relative path" {
     const allocator = std.testing.allocator;
 
-    const rel = try relativePath(allocator, "/home/user", "/home/user/docs/file.txt");
+    const rel = try relativePath(std.testing.io, allocator, "/home/user", "/home/user/docs/file.txt");
     defer allocator.free(rel);
 
     try std.testing.expectEqualStrings("docs/file.txt", rel);
@@ -297,7 +299,7 @@ test "relative path" {
 test "relative path same directory" {
     const allocator = std.testing.allocator;
 
-    const rel = try relativePath(allocator, "/home/user", "/home/user");
+    const rel = try relativePath(std.testing.io, allocator, "/home/user", "/home/user");
     defer allocator.free(rel);
 
     // Same directory returns empty string, not "."

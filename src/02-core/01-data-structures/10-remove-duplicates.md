@@ -35,17 +35,17 @@ fn removeDuplicates(
     var seen = std.AutoHashMap(T, void).init(allocator);
     defer seen.deinit();
 
-    var result = std.ArrayList(T).init(allocator);
-    errdefer result.deinit();
+    var result = std.ArrayList(T).empty;
+    errdefer result.deinit(allocator);
 
     for (items) |item| {
         if (!seen.contains(item)) {
             try seen.put(item, {});
-            try result.append(item);
+            try result.append(allocator, item);
         }
     }
 
-    return result.toOwnedSlice();
+    return result.toOwnedSlice(allocator);
 }
 ```
 
@@ -61,17 +61,17 @@ fn removeDuplicateStrings(
     var seen = std.StringHashMap(void).init(allocator);
     defer seen.deinit();
 
-    var result = std.ArrayList([]const u8).init(allocator);
-    errdefer result.deinit();
+    var result = std.ArrayList([]const u8).empty;
+    errdefer result.deinit(allocator);
 
     for (strings) |str| {
         if (!seen.contains(str)) {
             try seen.put(str, {});
-            try result.append(str);
+            try result.append(allocator, str);
         }
     }
 
-    return result.toOwnedSlice();
+    return result.toOwnedSlice(allocator);
 }
 ```
 
@@ -97,7 +97,7 @@ fn deduplicateInPlace(
         }
     }
 
-    return write_pos; // New length
+    return write_pos;
 }
 ```
 
@@ -121,17 +121,17 @@ fn removeDuplicateIds(
     var seen = std.AutoHashMap(u32, void).init(allocator);
     defer seen.deinit();
 
-    var result = std.ArrayList(Person).init(allocator);
-    errdefer result.deinit();
+    var result = std.ArrayList(Person).empty;
+    errdefer result.deinit(allocator);
 
     for (people) |person| {
         if (!seen.contains(person.id)) {
             try seen.put(person.id, {});
-            try result.append(person);
+            try result.append(allocator, person);
         }
     }
 
-    return result.toOwnedSlice();
+    return result.toOwnedSlice(allocator);
 }
 ```
 
@@ -154,16 +154,16 @@ fn keepLastOccurrence(
     }
 
     // Build result keeping only last occurrences in order
-    var result = std.ArrayList(T).init(allocator);
-    errdefer result.deinit();
+    var result = std.ArrayList(T).empty;
+    errdefer result.deinit(allocator);
 
     for (items, 0..) |item, i| {
         if (last_index.get(item).? == i) {
-            try result.append(item);
+            try result.append(allocator, item);
         }
     }
 
-    return result.toOwnedSlice();
+    return result.toOwnedSlice(allocator);
 }
 ```
 
@@ -180,10 +180,10 @@ const Point = struct {
         return self.x == other.x and self.y == other.y;
     }
 
-    pub fn hash(self: Point) u64 {
+    pub fn hashFn(self: Point) u64 {
         var hasher = std.hash.Wyhash.init(0);
-        std.hash.autoHash(&hasher, self.x);
-        std.hash.autoHash(&hasher, self.y);
+        hasher.update(std.mem.asBytes(&self.x));
+        hasher.update(std.mem.asBytes(&self.y));
         return hasher.final();
     }
 };
@@ -194,7 +194,7 @@ fn removeDuplicatePoints(
 ) ![]Point {
     const Context = struct {
         pub fn hash(_: @This(), p: Point) u64 {
-            return p.hash();
+            return p.hashFn();
         }
         pub fn eql(_: @This(), a: Point, b: Point) bool {
             return a.eql(b);
@@ -204,17 +204,17 @@ fn removeDuplicatePoints(
     var seen = std.HashMap(Point, void, Context, std.hash_map.default_max_load_percentage).init(allocator);
     defer seen.deinit();
 
-    var result = std.ArrayList(Point).init(allocator);
-    errdefer result.deinit();
+    var result = std.ArrayList(Point).empty;
+    errdefer result.deinit(allocator);
 
     for (points) |point| {
         if (!seen.contains(point)) {
             try seen.put(point, {});
-            try result.append(point);
+            try result.append(allocator, point);
         }
     }
 
-    return result.toOwnedSlice();
+    return result.toOwnedSlice(allocator);
 }
 ```
 
@@ -235,8 +235,13 @@ fn cleanTagList(
     var seen = std.StringHashMap(void).init(allocator);
     defer seen.deinit();
 
-    var result = std.ArrayList([]const u8).init(allocator);
-    errdefer result.deinit();
+    var result = std.ArrayList([]const u8).empty;
+    errdefer {
+        for (result.items) |tag| {
+            allocator.free(tag);
+        }
+        result.deinit(allocator);
+    }
 
     for (tags) |tag| {
         // Skip empty tags
@@ -247,12 +252,14 @@ fn cleanTagList(
         defer allocator.free(lower);
 
         if (!seen.contains(lower)) {
-            try seen.put(try allocator.dupe(u8, lower), {});
-            try result.append(try allocator.dupe(u8, lower));
+            const owned = try allocator.dupe(u8, lower);
+            errdefer allocator.free(owned);
+            try seen.put(owned, {});
+            try result.append(allocator, owned);
         }
     }
 
-    return result.toOwnedSlice();
+    return result.toOwnedSlice(allocator);
 }
 ```
 

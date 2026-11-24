@@ -34,12 +34,12 @@ Use `ArrayHashMap` or `StringArrayHashMap` instead of `AutoHashMap`. These varia
 For string keys, always use `StringArrayHashMap` which handles string comparison correctly:
 
 ```zig
-var settings = std.StringArrayHashMap(i32).init(allocator);
-defer settings.deinit();
+var settings = std.array_hash_map.String(i32).empty;
+defer settings.deinit(allocator);
 
-try settings.put("width", 1920);
-try settings.put("height", 1080);
-try settings.put("fps", 60);
+try settings.put(allocator, "width", 1920);
+try settings.put(allocator, "height", 1080);
+try settings.put(allocator, "fps", 60);
 ```
 
 ### Index-Based Access
@@ -77,6 +77,7 @@ _ = map.remove("key");
 map.clearRetainingCapacity(); // Keeps allocated memory
 // OR
 map.clearAndFree(); // Frees memory
+
 ```
 
 ### Iteration Patterns
@@ -149,12 +150,12 @@ const len = map.count();
 
 ```zig
 const Config = struct {
-    settings: std.StringArrayHashMap([]const u8),
+    settings: std.array_hash_map.String([]const u8),
     allocator: std.mem.Allocator,
 
     pub fn init(allocator: std.mem.Allocator) Config {
         return .{
-            .settings = std.StringArrayHashMap([]const u8).init(allocator),
+            .settings = std.array_hash_map.String([]const u8).empty,
             .allocator = allocator,
         };
     }
@@ -163,24 +164,29 @@ const Config = struct {
         const owned_value = try self.allocator.dupe(u8, value);
         errdefer self.allocator.free(owned_value);
 
-        // Free old value if key exists
-        if (self.settings.get(key)) |old_value| {
-            self.allocator.free(old_value);
+        // Use getOrPut to safely handle existing keys
+        const entry = try self.settings.getOrPut(self.allocator, key);
+        if (entry.found_existing) {
+            // Free old value before replacing
+            self.allocator.free(entry.value_ptr.*);
         }
-
-        try self.settings.put(key, owned_value);
+        entry.value_ptr.* = owned_value;
     }
 
     pub fn get(self: *Config, key: []const u8) ?[]const u8 {
         return self.settings.get(key);
     }
 
+    pub fn count(self: Config) usize {
+        return self.settings.count();
+    }
+
     pub fn deinit(self: *Config) void {
-        // Free all values
+        // Free all owned values
         for (self.settings.values()) |value| {
             self.allocator.free(value);
         }
-        self.settings.deinit();
+        self.settings.deinit(self.allocator);
     }
 };
 ```

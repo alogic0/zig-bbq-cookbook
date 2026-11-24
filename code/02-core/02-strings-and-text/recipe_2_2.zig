@@ -1,5 +1,5 @@
 // Recipe 2.2: Matching text at the start or end of a string
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates how to check if strings start with or end with
 // specific prefixes or suffixes using Zig's standard library.
@@ -59,7 +59,6 @@ pub fn stripSuffix(text: []const u8, suffix: []const u8) []const u8 {
     return text;
 }
 // ANCHOR_END: strip_affixes
-
 
 test "basic startsWith" {
     try testing.expect(startsWith("hello world", "hello"));

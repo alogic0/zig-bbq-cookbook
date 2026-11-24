@@ -58,6 +58,7 @@ The standard library provides basic case comparison, but you'll often need to im
 **Custom indexOfIgnoreCase:**
 ```zig
 pub fn indexOfIgnoreCase(text: []const u8, needle: []const u8) ?usize {
+    if (needle.len == 0) return 0;
     if (needle.len > text.len) return null;
 
     var i: usize = 0;
@@ -73,19 +74,21 @@ pub fn indexOfIgnoreCase(text: []const u8, needle: []const u8) ?usize {
 **Count occurrences (case-insensitive):**
 ```zig
 pub fn countIgnoreCase(text: []const u8, needle: []const u8) usize {
-    var count: usize = 0;
+    if (needle.len == 0) return 0;
+
+    var occurrences: usize = 0;
     var pos: usize = 0;
 
     while (pos < text.len) {
         if (indexOfIgnoreCase(text[pos..], needle)) |found| {
-            count += 1;
+            occurrences += 1;
             pos += found + needle.len;
         } else {
             break;
         }
     }
 
-    return count;
+    return occurrences;
 }
 ```
 
@@ -95,7 +98,7 @@ pub fn countIgnoreCase(text: []const u8, needle: []const u8) usize {
 ```zig
 pub fn endsWithIgnoreCase(text: []const u8, suffix: []const u8) bool {
     if (suffix.len > text.len) return false;
-    return ascii.eqlIgnoreCase(text[text.len - suffix.len..], suffix);
+    return ascii.eqlIgnoreCase(text[text.len - suffix.len ..], suffix);
 }
 
 const filename = "document.PDF";
@@ -163,6 +166,7 @@ const lower = try ascii.allocLowerString(allocator, text);
 defer allocator.free(lower);
 
 // Result: "hello 世界" (Chinese characters unchanged)
+
 ```
 
 For full Unicode case folding, you would need:
@@ -200,9 +204,10 @@ Case conversion functions allocate new strings:
 
 ```zig
 const upper = try ascii.allocUpperString(allocator, "hello");
-defer allocator.free(upper);  // Must free
+defer allocator.free(upper); // Must free
 
 // Original string unchanged
+
 ```
 
 For in-place conversion (if you own the buffer):
@@ -225,10 +230,11 @@ All operations are bounds-safe:
 
 ```zig
 // Safe - won't overflow
-ascii.eqlIgnoreCase("short", "very long string");  // false
+ascii.eqlIgnoreCase("short", "very long string"); // false
 
 // Safe - returns null for impossible matches
-indexOfIgnoreCase("abc", "longer needle");  // null
+indexOfIgnoreCase("abc", "longer needle"); // null
+
 ```
 
 Zig's bounds checking prevents buffer overflows in debug mode.
@@ -310,9 +316,9 @@ pub fn parseCommand(input: []const u8) ?Command {
 ```zig
 pub fn isImageFile(filename: []const u8) bool {
     return endsWithIgnoreCase(filename, ".jpg") or
-           endsWithIgnoreCase(filename, ".jpeg") or
-           endsWithIgnoreCase(filename, ".png") or
-           endsWithIgnoreCase(filename, ".gif");
+        endsWithIgnoreCase(filename, ".jpeg") or
+        endsWithIgnoreCase(filename, ".png") or
+        endsWithIgnoreCase(filename, ".gif");
 }
 ```
 
@@ -322,7 +328,7 @@ pub fn parseLogLevel(text: []const u8) ?LogLevel {
     if (containsIgnoreCase(text, "ERROR")) return .Error;
     if (containsIgnoreCase(text, "WARN")) return .Warning;
     if (containsIgnoreCase(text, "INFO")) return .Info;
-    if (containsIgnoreCase(text, "DEBUG")) return .Debug;
+    if (containsIgnoreCase(text, "DEBUG")) return .debug;
     return null;
 }
 ```

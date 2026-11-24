@@ -1,500 +1,180 @@
-// Recipe 5.21: File Position and Buffering Gotchas
-// Target Zig Version: 0.15.2
-//
-// This recipe demonstrates common file I/O pitfalls that beginners encounter,
-// particularly around file positions, read/write permissions, and buffering.
-
+// Recipe 5.21: File positions and buffering in Zig 0.17.0
 const std = @import("std");
 const testing = std.testing;
 
 // ANCHOR: write_then_read_wrong
-/// GOTCHA: Writing then reading without resetting position
-pub fn writeAndReadWrong(path: []const u8) ![]const u8 {
-    const allocator = std.heap.page_allocator;
-
-    const file = try std.fs.cwd().createFile(path, .{ .read = true });
-    defer file.close();
-
-    // Write data
-    try file.writeAll("Hello, Zig!");
-
-    // Try to read immediately - WRONG!
-    var buf: [100]u8 = undefined;
-    const n = try file.read(&buf); // n will be 0 - we're at EOF!
-
-    return try allocator.dupe(u8, buf[0..n]); // Returns empty string!
+/// Streaming operations share the operating system's file offset.
+pub fn streamingWriteThenRead(io: std.Io, file: std.Io.File, buffer: []u8) !usize {
+    try file.writeStreamingAll(io, "Hello, Zig!");
+    // The write advanced the shared offset to EOF, so this reports EndOfStream.
+    return file.readStreaming(io, &.{buffer});
 }
 
-/// CORRECT: Reset file position before reading
-pub fn writeAndReadCorrect(path: []const u8) ![]const u8 {
-    const allocator = std.heap.page_allocator;
-
-    const file = try std.fs.cwd().createFile(path, .{ .read = true });
-    defer file.close();
-
-    // Write data
-    try file.writeAll("Hello, Zig!");
-
-    // Reset position to beginning
-    try file.seekTo(0);
-
-    // Now read works correctly
-    var buf: [100]u8 = undefined;
-    const n = try file.read(&buf);
-
-    return try allocator.dupe(u8, buf[0..n]);
+/// A positional read starts at the supplied offset, independently of streaming I/O.
+pub fn readFromBeginning(io: std.Io, file: std.Io.File, buffer: []u8) !usize {
+    return file.readPositionalAll(io, buffer, 0);
 }
 // ANCHOR_END: write_then_read_wrong
 
 // ANCHOR: missing_read_permission
-/// GOTCHA: Creating file without read permission
-pub fn createWithoutReadPermission(path: []const u8) ![]const u8 {
-    const allocator = std.heap.page_allocator;
-
-    // Created without .read = true
-    const file = try std.fs.cwd().createFile(path, .{});
-    defer file.close();
-
-    try file.writeAll("Data");
-
-    try file.seekTo(0);
-
-    var buf: [100]u8 = undefined;
-    const n = file.read(&buf) catch |err| {
-        // Returns error.AccessDenied!
-        std.debug.print("Error reading: {}\n", .{err});
-        return err;
-    };
-
-    return try allocator.dupe(u8, buf[0..n]);
-}
-
-/// CORRECT: Create with read permission
-pub fn createWithReadPermission(path: []const u8) ![]const u8 {
-    const allocator = std.heap.page_allocator;
-
-    // Create with .read = true
-    const file = try std.fs.cwd().createFile(path, .{ .read = true });
-    defer file.close();
-
-    try file.writeAll("Data");
-    try file.seekTo(0);
-
-    var buf: [100]u8 = undefined;
-    const n = try file.read(&buf);
-
-    return try allocator.dupe(u8, buf[0..n]);
+/// Request read access when creating a file that will also be read.
+pub fn createReadable(io: std.Io, dir: std.Io.Dir, path: []const u8) !std.Io.File {
+    return dir.createFile(io, path, .{ .read = true });
 }
 // ANCHOR_END: missing_read_permission
 
 // ANCHOR: buffering_gotchas
-/// GOTCHA: Not flushing buffered writer (Zig 0.15.2)
-pub fn writeWithoutFlushing(path: []const u8) !void {
-    const file = try std.fs.cwd().createFile(path, .{});
-    defer file.close();
-
-    var write_buf: [4096]u8 = undefined;
-    var file_writer = file.writer(&write_buf);
-    const writer = &file_writer.interface;
-
-    try writer.writeAll("Important data");
-
-    // MISSING: try writer.flush();
-    // Data might not be written to disk!
+pub fn writeBuffered(io: std.Io, file: std.Io.File) !void {
+    var buffer: [4096]u8 = undefined;
+    var file_writer = file.writer(io, &buffer);
+    try file_writer.interface.writeAll("Important data\n");
+    // Closing File does not flush a separate Writer's buffer.
+    try file_writer.interface.flush();
 }
 
-/// CORRECT: Always flush buffered writers
-pub fn writeWithFlushing(path: []const u8) !void {
-    const file = try std.fs.cwd().createFile(path, .{});
-    defer file.close();
-
-    var write_buf: [4096]u8 = undefined;
-    var file_writer = file.writer(&write_buf);
-    const writer = &file_writer.interface;
-
-    try writer.writeAll("Important data");
-
-    // Always flush before closing!
-    try writer.flush();
-}
-
-/// Understanding file position with buffered I/O
-pub fn bufferedPositionExample(path: []const u8) !void {
-    const file = try std.fs.cwd().createFile(path, .{ .read = true });
-    defer file.close();
-
-    // Write with buffered writer
-    var write_buf: [4096]u8 = undefined;
-    var file_writer = file.writer(&write_buf);
-    const writer = &file_writer.interface;
-
-    try writer.writeAll("Line 1\n");
-    try writer.writeAll("Line 2\n");
-    try writer.flush(); // Flush to ensure data is written
-
-    // Get position after writing
-    const pos = try file.getPos();
-    std.debug.print("Position after write: {}\n", .{pos});
-
-    // Reset to read
-    try file.seekTo(0);
-
-    // Read with buffered reader
-    var read_buf: [4096]u8 = undefined;
-    var file_reader = file.reader(&read_buf);
-    const reader = &file_reader.interface;
-
-    var line_buf: [100]u8 = undefined;
-    if (try reader.readUntilDelimiterOrEof(&line_buf, '\n')) |line| {
-        std.debug.print("Read line: {s}\n", .{line});
-    }
+pub fn firstLine(io: std.Io, file: std.Io.File, output: []u8) ![]u8 {
+    var buffer: [4096]u8 = undefined;
+    var file_reader = file.reader(io, &buffer);
+    // File.reader starts at offset zero. Its buffer owns the returned line.
+    const line = try file_reader.interface.takeDelimiter('\n') orelse return output[0..0];
+    if (line.len > output.len) return error.NoSpaceLeft;
+    @memcpy(output[0..line.len], line);
+    return output[0..line.len];
 }
 // ANCHOR_END: buffering_gotchas
 
 // ANCHOR: position_tracking
-/// Track file position explicitly
+/// Keep a logical position when mixing reads and writes on a regular file.
 pub const PositionTracker = struct {
-    file: std.fs.File,
-    expected_pos: u64,
+    file: std.Io.File,
+    position: u64 = 0,
 
-    pub fn init(file: std.fs.File) PositionTracker {
-        return .{ .file = file, .expected_pos = 0 };
+    pub fn write(self: *PositionTracker, io: std.Io, bytes: []const u8) !void {
+        try self.file.writePositionalAll(io, bytes, self.position);
+        self.position += bytes.len;
     }
 
-    pub fn write(self: *PositionTracker, data: []const u8) !void {
-        try self.file.writeAll(data);
-        self.expected_pos += data.len;
-    }
-
-    pub fn resetForReading(self: *PositionTracker) !void {
-        try self.file.seekTo(0);
-        self.expected_pos = 0;
-    }
-
-    pub fn read(self: *PositionTracker, buffer: []u8) !usize {
-        const n = try self.file.read(buffer);
-        self.expected_pos += n;
+    pub fn read(self: *PositionTracker, io: std.Io, buffer: []u8) !usize {
+        const n = try self.file.readPositionalAll(io, buffer, self.position);
+        self.position += n;
         return n;
     }
 
-    pub fn currentPosition(self: *PositionTracker) u64 {
-        return self.expected_pos;
-    }
-
-    pub fn verifyPosition(self: *PositionTracker) !void {
-        const actual = try self.file.getPos();
-        if (actual != self.expected_pos) {
-            std.debug.print("Position mismatch! Expected: {}, Actual: {}\n", .{ self.expected_pos, actual });
-            return error.PositionMismatch;
-        }
+    pub fn seekTo(self: *PositionTracker, offset: u64) void {
+        self.position = offset;
     }
 };
 // ANCHOR_END: position_tracking
 
 // ANCHOR: append_gotcha
-/// GOTCHA: Appending and then trying to read
-pub fn appendAndReadWrong(path: []const u8) ![]const u8 {
-    const allocator = std.heap.page_allocator;
-
-    // Open for writing (append mode)
-    const file = try std.fs.cwd().openFile(path, .{
-        .mode = .read_write,
-    });
-    defer file.close();
-
-    // Seek to end for appending
-    try file.seekFromEnd(0);
-
-    // Write new data
-    try file.writeAll("\nNew line");
-
-    // Try to read - but we're at end of file!
-    var buf: [100]u8 = undefined;
-    const n = try file.read(&buf); // n will be 0
-
-    return try allocator.dupe(u8, buf[0..n]); // Empty!
-}
-
-/// CORRECT: Seek to beginning before reading
-pub fn appendAndReadCorrect(path: []const u8) ![]const u8 {
-    const allocator = std.heap.page_allocator;
-
-    const file = try std.fs.cwd().openFile(path, .{
-        .mode = .read_write,
-    });
-    defer file.close();
-
-    // Append new data
-    try file.seekFromEnd(0);
-    try file.writeAll("\nNew line");
-
-    // Reset to beginning to read all content
-    try file.seekTo(0);
-
-    // Now we can read everything
-    return try file.readToEndAlloc(allocator, 1024);
+/// For a file owned by one writer, append at its current size.
+/// A stat followed by a write is not atomic with respect to other writers.
+pub fn appendAndRead(io: std.Io, file: std.Io.File, buffer: []u8) !usize {
+    const end = (try file.stat(io)).size;
+    try file.writePositionalAll(io, "\nNew line", end);
+    return file.readPositionalAll(io, buffer, 0);
 }
 // ANCHOR_END: append_gotcha
 
 // ANCHOR: partial_read_gotcha
-/// GOTCHA: Assuming read() always fills the buffer
-pub fn assumeFullRead(path: []const u8) !void {
-    const file = try std.fs.cwd().openFile(path, .{});
-    defer file.close();
-
-    var buf: [1000]u8 = undefined;
-
-    // WRONG: Assumes buffer is completely filled
-    _ = try file.read(&buf);
-    // If file is smaller than 1000 bytes, buf contains garbage!
-
-    // What if we want to process the data?
-    // This would include uninitialized memory!
-    for (buf) |byte| {
-        _ = byte; // Processing garbage data!
-    }
-}
-
-/// CORRECT: Use the return value from read()
-pub fn correctPartialRead(path: []const u8) !usize {
-    const file = try std.fs.cwd().openFile(path, .{});
-    defer file.close();
-
-    var buf: [1000]u8 = undefined;
-
-    // Use the return value
-    const bytes_read = try file.read(&buf);
-
-    // Only process the bytes actually read
-    for (buf[0..bytes_read]) |byte| {
-        _ = byte; // Process only valid data
-    }
-
-    return bytes_read;
-}
-
-/// Use readAll() when you need the entire buffer filled
-pub fn ensureFullRead(path: []const u8) !void {
-    const file = try std.fs.cwd().openFile(path, .{});
-    defer file.close();
-
-    var buf: [1000]u8 = undefined;
-
-    // readAll() returns error.EndOfStream if buffer can't be filled
-    const bytes_read = try file.readAll(&buf);
-
-    // Now we know buf is completely filled
-    for (buf[0..bytes_read]) |byte| {
-        _ = byte;
-    }
+/// readStreaming may return fewer bytes than requested without reaching EOF.
+/// A Reader can collect an entire fixed-size header, reporting EndOfStream if short.
+pub fn readHeader(reader: *std.Io.Reader) ![4]u8 {
+    var header: [4]u8 = undefined;
+    try reader.readSliceAll(&header);
+    return header;
 }
 // ANCHOR_END: partial_read_gotcha
 
-// Tests
-
-test "write then read without seek - demonstrates gotcha" {
-    const test_path = "/tmp/test_write_read_wrong.txt";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
-
-    const result_wrong = try writeAndReadWrong(test_path);
-    defer std.heap.page_allocator.free(result_wrong);
-
-    // Result is empty because we didn't seek!
-    try testing.expectEqual(@as(usize, 0), result_wrong.len);
+test "streaming offset and positional reads are independent" {
+    const io = testing.io;
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const file = try createReadable(io, tmp.dir, "data");
+    defer file.close(io);
+    var buf: [64]u8 = undefined;
+    try testing.expectError(error.EndOfStream, streamingWriteThenRead(io, file, &buf));
+    const n = try readFromBeginning(io, file, &buf);
+    try testing.expectEqualStrings("Hello, Zig!", buf[0..n]);
+    try testing.expectError(error.EndOfStream, file.readStreaming(io, &.{&buf}));
 }
 
-test "write then read with seek - correct way" {
-    const test_path = "/tmp/test_write_read_correct.txt";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
-
-    const result_correct = try writeAndReadCorrect(test_path);
-    defer std.heap.page_allocator.free(result_correct);
-
-    try testing.expectEqualStrings("Hello, Zig!", result_correct);
+test "flush a writer before reading its output" {
+    const io = testing.io;
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const file = try createReadable(io, tmp.dir, "data");
+    defer file.close(io);
+    try writeBuffered(io, file);
+    var buf: [64]u8 = undefined;
+    try testing.expectEqualStrings("Important data", try firstLine(io, file, &buf));
 }
 
-test "create without read permission fails" {
-    const test_path = "/tmp/test_no_read.txt";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
-
-    const result = createWithoutReadPermission(test_path);
-    try testing.expectError(error.NotOpenForReading, result);
+test "unflushed bytes remain in the writer" {
+    const io = testing.io;
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const file = try createReadable(io, tmp.dir, "data");
+    defer file.close(io);
+    var buf: [64]u8 = undefined;
+    var writer = file.writer(io, &buf);
+    try writer.interface.writeAll("pending");
+    try testing.expectEqual(0, (try file.stat(io)).size);
+    try writer.interface.flush();
+    try testing.expectEqual(7, (try file.stat(io)).size);
 }
 
-test "create with read permission succeeds" {
-    const test_path = "/tmp/test_with_read.txt";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
-
-    const result = try createWithReadPermission(test_path);
-    defer std.heap.page_allocator.free(result);
-
-    try testing.expectEqualStrings("Data", result);
-}
-
-test "buffered write without flush may lose data" {
-    const test_path = "/tmp/test_no_flush.txt";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
-
-    try writeWithoutFlushing(test_path);
-
-    // Data might not be written - this is platform-dependent
-    // On some systems, closing the file flushes automatically
-    // But you should ALWAYS flush explicitly!
-}
-
-test "buffered write with flush ensures data" {
-    const test_path = "/tmp/test_with_flush.txt";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
-
-    try writeWithFlushing(test_path);
-
-    // Verify data was written
-    const file = try std.fs.cwd().openFile(test_path, .{});
-    defer file.close();
-
-    var buf: [100]u8 = undefined;
-    const n = try file.read(&buf);
-
-    try testing.expectEqualStrings("Important data", buf[0..n]);
-}
-
-test "position tracker" {
-    const test_path = "/tmp/test_position.txt";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
-
-    const file = try std.fs.cwd().createFile(test_path, .{ .read = true });
-    defer file.close();
-
-    var tracker = PositionTracker.init(file);
-
-    // Write some data
-    try tracker.write("Hello");
-    try testing.expectEqual(@as(u64, 5), tracker.currentPosition());
-
-    try tracker.write(" World");
-    try testing.expectEqual(@as(u64, 11), tracker.currentPosition());
-
-    // Verify actual position matches
-    try tracker.verifyPosition();
-
-    // Reset for reading
-    try tracker.resetForReading();
-    try testing.expectEqual(@as(u64, 0), tracker.currentPosition());
-
-    // Read data
-    var buf: [100]u8 = undefined;
-    _ = try tracker.read(&buf);
-    try testing.expectEqual(@as(u64, 11), tracker.currentPosition());
-}
-
-test "append and read gotcha" {
-    const test_path = "/tmp/test_append.txt";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
-
-    // Create initial file
-    {
-        const file = try std.fs.cwd().createFile(test_path, .{});
-        defer file.close();
-        try file.writeAll("Initial content");
-    }
-
-    // Try wrong way
-    const result_wrong = try appendAndReadWrong(test_path);
-    defer std.heap.page_allocator.free(result_wrong);
-
-    try testing.expectEqual(@as(usize, 0), result_wrong.len);
-
-    // Try correct way
-    const result_correct = try appendAndReadCorrect(test_path);
-    defer std.heap.page_allocator.free(result_correct);
-
-    try testing.expect(std.mem.indexOf(u8, result_correct, "Initial content") != null);
-    try testing.expect(std.mem.indexOf(u8, result_correct, "New line") != null);
-}
-
-test "partial read demonstration" {
-    const test_path = "/tmp/test_partial_read.txt";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
-
-    // Create small file
-    {
-        const file = try std.fs.cwd().createFile(test_path, .{});
-        defer file.close();
-        try file.writeAll("Small");
-    }
-
-    const bytes_read = try correctPartialRead(test_path);
-    try testing.expectEqual(@as(usize, 5), bytes_read);
-}
-
-test "readAll with file smaller than buffer succeeds" {
-    const test_path = "/tmp/test_readall_small.txt";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
-
-    // Create small file
-    {
-        const file = try std.fs.cwd().createFile(test_path, .{});
-        defer file.close();
-        try file.writeAll("Tiny");
-    }
-
-    // readAll with larger buffer succeeds
-    const file = try std.fs.cwd().openFile(test_path, .{});
-    defer file.close();
-
-    var buf: [100]u8 = undefined;
-    const n = try file.readAll(&buf);
-
-    try testing.expectEqual(@as(usize, 4), n);
-}
-
-test "multiple writes and seeks" {
-    const test_path = "/tmp/test_multi_seek.txt";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
-
-    const file = try std.fs.cwd().createFile(test_path, .{ .read = true });
-    defer file.close();
-
-    // Write at beginning
-    try file.writeAll("Start");
-
-    // Seek to position 0 and overwrite
-    try file.seekTo(0);
-    try file.writeAll("Begin");
-
-    // Seek to end and append
-    try file.seekFromEnd(0);
-    try file.writeAll("End");
-
-    // Read everything
-    try file.seekTo(0);
-    var buf: [100]u8 = undefined;
-    const n = try file.read(&buf);
-
+test "logical position supports overwrites and append" {
+    const io = testing.io;
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const file = try createReadable(io, tmp.dir, "data");
+    defer file.close(io);
+    var cursor: PositionTracker = .{ .file = file };
+    try cursor.write(io, "Start");
+    try testing.expectEqual(5, cursor.position);
+    cursor.seekTo(0);
+    try cursor.write(io, "Begin");
+    try cursor.write(io, "End");
+    cursor.seekTo(0);
+    var buf: [32]u8 = undefined;
+    const n = try cursor.read(io, &buf);
     try testing.expectEqualStrings("BeginEnd", buf[0..n]);
+    try testing.expectEqual(n, cursor.position);
 }
 
-test "file position after truncate" {
-    const test_path = "/tmp/test_truncate_pos.txt";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
-
-    const file = try std.fs.cwd().createFile(test_path, .{ .read = true });
-    defer file.close();
-
-    // Write data
-    try file.writeAll("Hello, World!");
-
-    // Truncate to 5 bytes
-    try file.setEndPos(5);
-
-    // Position might be beyond end of file now!
-    const pos = try file.getPos();
-    try testing.expectEqual(@as(u64, 13), pos); // Still at write position
-
-    // Seek to beginning to read truncated content
-    try file.seekTo(0);
-    var buf: [100]u8 = undefined;
-    const n = try file.read(&buf);
-
+test "truncation leaves logical positions unchanged" {
+    const io = testing.io;
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const file = try createReadable(io, tmp.dir, "data");
+    defer file.close(io);
+    var cursor: PositionTracker = .{ .file = file };
+    try cursor.write(io, "Hello, World!");
+    try file.setLength(io, 5);
+    try testing.expectEqual(13, cursor.position);
+    var buf: [32]u8 = undefined;
+    try testing.expectEqual(0, try cursor.read(io, &buf));
+    cursor.seekTo(0);
+    const n = try cursor.read(io, &buf);
     try testing.expectEqualStrings("Hello", buf[0..n]);
+}
+
+test "read after append starts at an explicit offset" {
+    const io = testing.io;
+    var tmp = testing.tmpDir(.{});
+    defer tmp.cleanup();
+    const file = try createReadable(io, tmp.dir, "data");
+    defer file.close(io);
+    try file.writeStreamingAll(io, "Original");
+    var buf: [64]u8 = undefined;
+    const n = try appendAndRead(io, file, &buf);
+    try testing.expectEqualStrings("Original\nNew line", buf[0..n]);
+}
+
+test "exact header read rejects truncated input" {
+    var complete = std.Io.Reader.fixed("HEADmore");
+    try testing.expectEqualStrings("HEAD", &(try readHeader(&complete)));
+    var partial = std.Io.Reader.fixed("HE");
+    try testing.expectError(error.EndOfStream, readHeader(&partial));
 }

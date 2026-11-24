@@ -1,5 +1,5 @@
 // Recipe 1.13: Sorting a List of Structs by a Common Field
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates various sorting techniques, with special attention to
 // performance pitfalls when sorting by expensive-to-compute keys.
@@ -503,7 +503,7 @@ fn sortByGrade(students: []Student) void {
 fn sortByTag(values: []Value) void {
     std.mem.sort(Value, values, {}, struct {
         fn lessThan(_: void, a: Value, b: Value) bool {
-            return @intFromEnum(a) < @intFromEnum(b);
+            return @backingInt(a) < @backingInt(b);
         }
     }.lessThan);
 }

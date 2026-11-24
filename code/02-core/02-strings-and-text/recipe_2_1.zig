@@ -1,5 +1,5 @@
 // Recipe 2.1: Splitting strings on any of multiple delimiters
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates various approaches to splitting strings in Zig
 // using the standard library's tokenization and splitting functions.
@@ -40,7 +40,7 @@ pub fn collectTokens(
     text: []const u8,
     delimiters: []const u8,
 ) !std.ArrayList([]const u8) {
-    var result = std.ArrayList([]const u8){};
+    var result = std.ArrayList([]const u8).empty;
     errdefer result.deinit(allocator);
 
     var iter = tokenizeAny(text, delimiters);

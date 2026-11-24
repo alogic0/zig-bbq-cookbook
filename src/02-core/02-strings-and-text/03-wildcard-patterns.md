@@ -66,7 +66,7 @@ pub fn filterByGlob(
     items: []const []const u8,
     pattern: []const u8,
 ) !std.ArrayList([]const u8) {
-    var result = std.ArrayList([]const u8){};
+    var result = std.ArrayList([]const u8).empty;
     errdefer result.deinit(allocator);
 
     for (items) |item| {
@@ -168,7 +168,7 @@ The recursive implementation can handle complex patterns efficiently:
 
 ```zig
 // Multiple * wildcards don't cause exponential time
-glob("file.tar.gz", "*.*.*")  // Fast
+glob("file.tar.gz", "*.*.*") // Fast
 ```
 
 However, very complex patterns with many wildcards could be slow. For production use with untrusted patterns, consider adding depth limits or timeouts.
@@ -188,6 +188,7 @@ For filtering, only the result list allocates:
 var results = try filterByGlob(allocator, files, "*.zig");
 defer results.deinit(allocator);
 // Only the result list is allocated
+
 ```
 
 ### Case Sensitivity

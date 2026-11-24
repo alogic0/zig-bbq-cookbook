@@ -1,5 +1,5 @@
 // Recipe 5.1: Reading and writing text data
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates how to efficiently read and write text files using
 // buffered I/O operations, handle line-by-line processing, and manage file resources.
@@ -9,12 +9,12 @@ const testing = std.testing;
 
 // ANCHOR: write_read_text
 /// Write text content to a file using buffered I/O
-pub fn writeTextFile(path: []const u8, content: []const u8) !void {
-    const file = try std.fs.cwd().createFile(path, .{});
-    defer file.close();
+pub fn writeTextFile(io: std.Io, path: []const u8, content: []const u8) !void {
+    const file = try std.Io.Dir.cwd().createFile(io, path, .{});
+    defer file.close(io);
 
     var write_buf: [4096]u8 = undefined;
-    var file_writer = file.writer(&write_buf);
+    var file_writer = file.writer(io, &write_buf);
     const writer = &file_writer.interface;
 
     try writer.writeAll(content);
@@ -23,16 +23,20 @@ pub fn writeTextFile(path: []const u8, content: []const u8) !void {
 
 /// Read entire text file into memory
 pub fn readTextFile(
+    io: std.Io,
     allocator: std.mem.Allocator,
     path: []const u8,
 ) ![]u8 {
-    const file = try std.fs.cwd().openFile(path, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().openFile(io, path, .{});
+    defer file.close(io);
 
-    const file_size = (try file.stat()).size;
+    const file_size = (try file.stat(io)).size;
     const buffer = try allocator.alloc(u8, file_size);
 
-    const bytes_read = try file.readAll(buffer);
+    const bytes_read = try (read_bytes: {
+        var raw_reader = file.readerStreaming(io, &.{});
+        break :read_bytes raw_reader.interface.readSliceShort(buffer);
+    });
     return buffer[0..bytes_read];
 }
 // ANCHOR_END: write_read_text
@@ -40,14 +44,15 @@ pub fn readTextFile(
 // ANCHOR: line_processing
 /// Process a file line by line and collect lines into an array
 pub fn readLinesIntoList(
+    io: std.Io,
     allocator: std.mem.Allocator,
     path: []const u8,
 ) !std.array_list.Managed([]u8) {
-    const file = try std.fs.cwd().openFile(path, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().openFile(io, path, .{});
+    defer file.close(io);
 
     var read_buf: [4096]u8 = undefined;
-    var file_reader = file.reader(&read_buf);
+    var file_reader = file.reader(io, &read_buf);
     const reader = &file_reader.interface;
 
     var lines = std.array_list.Managed([]u8).init(allocator);
@@ -85,14 +90,15 @@ pub fn readLinesIntoList(
 // ANCHOR: stream_transform
 /// Write formatted lines to a file
 pub fn writeFormattedLines(
+    io: std.Io,
     path: []const u8,
     data: []const i32,
 ) !void {
-    const file = try std.fs.cwd().createFile(path, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().createFile(io, path, .{});
+    defer file.close(io);
 
     var write_buf: [4096]u8 = undefined;
-    var file_writer = file.writer(&write_buf);
+    var file_writer = file.writer(io, &write_buf);
     const writer = &file_writer.interface;
 
     for (data, 0..) |value, i| {
@@ -104,21 +110,22 @@ pub fn writeFormattedLines(
 
 /// Read from one file and write to another, transforming content
 pub fn processLargeFile(
+    io: std.Io,
     allocator: std.mem.Allocator,
     input_path: []const u8,
     output_path: []const u8,
 ) !usize {
-    const input = try std.fs.cwd().openFile(input_path, .{});
-    defer input.close();
+    const input = try std.Io.Dir.cwd().openFile(io, input_path, .{});
+    defer input.close(io);
 
-    const output = try std.fs.cwd().createFile(output_path, .{});
-    defer output.close();
+    const output = try std.Io.Dir.cwd().createFile(io, output_path, .{});
+    defer output.close(io);
 
     var read_buf: [4096]u8 = undefined;
     var write_buf: [4096]u8 = undefined;
 
-    var input_reader = input.reader(&read_buf);
-    var output_writer = output.writer(&write_buf);
+    var input_reader = input.reader(io, &read_buf);
+    var output_writer = output.writer(io, &write_buf);
 
     const reader = &input_reader.interface;
     const writer = &output_writer.interface;
@@ -162,26 +169,23 @@ pub fn processLargeFile(
 // ANCHOR_END: stream_transform
 
 /// Append text to an existing file
-pub fn appendToFile(path: []const u8, content: []const u8) !void {
-    const file = try std.fs.cwd().openFile(path, .{
+pub fn appendToFile(io: std.Io, path: []const u8, content: []const u8) !void {
+    const file = try std.Io.Dir.cwd().openFile(io, path, .{
         .mode = .read_write,
     });
-    defer file.close();
+    defer file.close(io);
 
-    const end_pos = try file.getEndPos();
-    try file.seekTo(end_pos);
-
-    // Use unbuffered write for append to avoid issues with file positioning
-    _ = try file.write(content);
+    const end_pos = (try file.stat(io)).size;
+    try file.writePositionalAll(io, content, end_pos);
 }
 
 /// Count lines in a file without loading entire file into memory
-pub fn countLines(allocator: std.mem.Allocator, path: []const u8) !usize {
-    const file = try std.fs.cwd().openFile(path, .{});
-    defer file.close();
+pub fn countLines(io: std.Io, allocator: std.mem.Allocator, path: []const u8) !usize {
+    const file = try std.Io.Dir.cwd().openFile(io, path, .{});
+    defer file.close(io);
 
     var read_buf: [4096]u8 = undefined;
-    var file_reader = file.reader(&read_buf);
+    var file_reader = file.reader(io, &read_buf);
     const reader = &file_reader.interface;
 
     var count: usize = 0;
@@ -208,31 +212,33 @@ pub fn countLines(allocator: std.mem.Allocator, path: []const u8) !usize {
 // Tests
 
 test "write and read text file" {
+    const io = std.testing.io;
     const allocator = testing.allocator;
     const test_path = "test_write_read.txt";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
     const content = "Hello, Zig!\nThis is a test file.\nWith multiple lines.";
 
     // Write file
-    try writeTextFile(test_path, content);
+    try writeTextFile(io, test_path, content);
 
     // Read file
-    const read_content = try readTextFile(allocator, test_path);
+    const read_content = try readTextFile(io, allocator, test_path);
     defer allocator.free(read_content);
 
     try testing.expectEqualStrings(content, read_content);
 }
 
 test "read lines into list" {
+    const io = std.testing.io;
     const allocator = testing.allocator;
     const test_path = "test_lines.txt";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
     const content = "Line 1\nLine 2\nLine 3";
-    try writeTextFile(test_path, content);
+    try writeTextFile(io, test_path, content);
 
-    var lines = try readLinesIntoList(allocator, test_path);
+    var lines = try readLinesIntoList(io, allocator, test_path);
     defer {
         for (lines.items) |line| {
             allocator.free(line);
@@ -247,14 +253,15 @@ test "read lines into list" {
 }
 
 test "write formatted lines" {
+    const io = std.testing.io;
     const allocator = testing.allocator;
     const test_path = "test_formatted.txt";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
     const data = [_]i32{ 10, 20, 30, 40, 50 };
-    try writeFormattedLines(test_path, &data);
+    try writeFormattedLines(io, test_path, &data);
 
-    const content = try readTextFile(allocator, test_path);
+    const content = try readTextFile(io, allocator, test_path);
     defer allocator.free(content);
 
     try testing.expect(std.mem.indexOf(u8, content, "Item 0: 10") != null);
@@ -262,19 +269,20 @@ test "write formatted lines" {
 }
 
 test "process large file with transformation" {
+    const io = std.testing.io;
     const allocator = testing.allocator;
     const input_path = "test_input.txt";
     const output_path = "test_output.txt";
-    defer std.fs.cwd().deleteFile(input_path) catch {};
-    defer std.fs.cwd().deleteFile(output_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, input_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, output_path) catch {};
 
     const content = "hello world\nzig is awesome\nfile io test";
-    try writeTextFile(input_path, content);
+    try writeTextFile(io, input_path, content);
 
-    const line_count = try processLargeFile(allocator, input_path, output_path);
+    const line_count = try processLargeFile(io, allocator, input_path, output_path);
     try testing.expectEqual(@as(usize, 3), line_count);
 
-    const output_content = try readTextFile(allocator, output_path);
+    const output_content = try readTextFile(io, allocator, output_path);
     defer allocator.free(output_content);
 
     try testing.expect(std.mem.indexOf(u8, output_content, "HELLO WORLD") != null);
@@ -282,18 +290,19 @@ test "process large file with transformation" {
 }
 
 test "append to file" {
+    const io = std.testing.io;
     const allocator = testing.allocator;
     const test_path = "test_append.txt";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
     // Write initial content
-    try writeTextFile(test_path, "First line\n");
+    try writeTextFile(io, test_path, "First line\n");
 
     // Append more content
-    try appendToFile(test_path, "Second line\n");
-    try appendToFile(test_path, "Third line\n");
+    try appendToFile(io, test_path, "Second line\n");
+    try appendToFile(io, test_path, "Third line\n");
 
-    const content = try readTextFile(allocator, test_path);
+    const content = try readTextFile(io, allocator, test_path);
     defer allocator.free(content);
 
     try testing.expect(std.mem.indexOf(u8, content, "First line") != null);
@@ -302,58 +311,62 @@ test "append to file" {
 }
 
 test "count lines" {
+    const io = std.testing.io;
     const allocator = testing.allocator;
     const test_path = "test_count.txt";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
     const content = "Line 1\nLine 2\nLine 3\nLine 4\nLine 5";
-    try writeTextFile(test_path, content);
+    try writeTextFile(io, test_path, content);
 
-    const count = try countLines(allocator, test_path);
+    const count = try countLines(io, allocator, test_path);
     try testing.expectEqual(@as(usize, 5), count);
 }
 
 test "handle empty file" {
+    const io = std.testing.io;
     const allocator = testing.allocator;
     const test_path = "test_empty.txt";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
-    try writeTextFile(test_path, "");
+    try writeTextFile(io, test_path, "");
 
-    const content = try readTextFile(allocator, test_path);
+    const content = try readTextFile(io, allocator, test_path);
     defer allocator.free(content);
 
     try testing.expectEqual(@as(usize, 0), content.len);
 
-    const count = try countLines(allocator, test_path);
+    const count = try countLines(io, allocator, test_path);
     try testing.expectEqual(@as(usize, 0), count);
 }
 
 test "handle file with single line no newline" {
+    const io = std.testing.io;
     const allocator = testing.allocator;
     const test_path = "test_single.txt";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
-    try writeTextFile(test_path, "Single line");
+    try writeTextFile(io, test_path, "Single line");
 
-    const content = try readTextFile(allocator, test_path);
+    const content = try readTextFile(io, allocator, test_path);
     defer allocator.free(content);
 
     try testing.expectEqualStrings("Single line", content);
 
-    const count = try countLines(allocator, test_path);
+    const count = try countLines(io, allocator, test_path);
     try testing.expectEqual(@as(usize, 1), count);
 }
 
 test "handle windows line endings" {
+    const io = std.testing.io;
     const allocator = testing.allocator;
     const test_path = "test_crlf.txt";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
     const content = "Line 1\r\nLine 2\r\nLine 3\r\n";
-    try writeTextFile(test_path, content);
+    try writeTextFile(io, test_path, content);
 
-    var lines = try readLinesIntoList(allocator, test_path);
+    var lines = try readLinesIntoList(io, allocator, test_path);
     defer {
         for (lines.items) |line| {
             allocator.free(line);
@@ -364,24 +377,25 @@ test "handle windows line endings" {
     try testing.expectEqual(@as(usize, 3), lines.items.len);
 
     // Note: lines will have \r at the end, need to trim
-    const line1 = std.mem.trimRight(u8, lines.items[0], "\r");
+    const line1 = std.mem.trimEnd(u8, lines.items[0], "\r");
     try testing.expectEqualStrings("Line 1", line1);
 }
 
 test "memory safety with arena allocator" {
+    const io = std.testing.io;
     const test_path = "test_arena.txt";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
     const content = "Line 1\nLine 2\nLine 3\nLine 4\nLine 5\n";
-    try writeTextFile(test_path, content);
+    try writeTextFile(io, test_path, content);
 
     var arena = std.heap.ArenaAllocator.init(testing.allocator);
     defer arena.deinit();
     const arena_alloc = arena.allocator();
 
     // Read file multiple times - all allocations cleaned up together
-    const read1 = try readTextFile(arena_alloc, test_path);
-    const read2 = try readTextFile(arena_alloc, test_path);
+    const read1 = try readTextFile(io, arena_alloc, test_path);
+    const read2 = try readTextFile(io, arena_alloc, test_path);
 
     try testing.expectEqualStrings(content, read1);
     try testing.expectEqualStrings(content, read2);

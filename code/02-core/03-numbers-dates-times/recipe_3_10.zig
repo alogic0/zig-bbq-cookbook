@@ -1,5 +1,5 @@
 // Recipe 3.10: Performing matrix and linear algebra calculations
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates basic matrix operations and linear algebra
 // calculations using Zig's type system and memory safety features.
@@ -19,7 +19,7 @@ pub fn Matrix(comptime T: type, comptime rows: usize, comptime cols: usize) type
 
         /// Create matrix filled with zeros
         pub fn zero() Self {
-            return Self{ .data = [_][cols]T{[_]T{0} ** cols} ** rows };
+            return Self{ .data = repeat([cols]T, &.{@as([cols]T, @splat(0))}, rows) };
         }
 
         /// Create identity matrix (only for square matrices)
@@ -474,4 +474,11 @@ test "security - bounds checking" {
     const m = Matrix(i32, 2, 2).zero();
     try testing.expectEqual(@as(i32, 0), m.get(0, 0));
     try testing.expectEqual(@as(i32, 0), m.get(1, 1));
+}
+
+// Construct a repeated array at compile time.
+fn repeat(comptime T: type, comptime pattern: []const T, comptime count: usize) [pattern.len * count]T {
+    var result: [pattern.len * count]T = undefined;
+    for (0..count) |i| @memcpy(result[i * pattern.len ..][0..pattern.len], pattern);
+    return result;
 }

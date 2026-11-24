@@ -8,16 +8,16 @@ const Person = struct {
 };
 
 /// Serialize struct to file
-pub fn serializeToDisk(file: std.fs.File, person: Person) !void {
+pub fn serializeToDisk(io: std.Io, file: std.Io.File, person: Person) !void {
     const bytes = std.mem.asBytes(&person);
-    try file.writeAll(bytes);
+    try file.writeStreamingAll(io, bytes);
 }
 
 /// Deserialize struct from file
-pub fn deserializeFromDisk(file: std.fs.File) !Person {
+pub fn deserializeFromDisk(io: std.Io, file: std.Io.File) !Person {
     var person: Person = undefined;
     const bytes = std.mem.asBytes(&person);
-    const n = try file.readAll(bytes);
+    const n = try file.readPositionalAll(io, bytes, 0);
 
     if (n != bytes.len) {
         return error.UnexpectedEof;
@@ -82,7 +82,7 @@ const User = struct {
     active: bool,
 };
 
-/// Serialize to JSON (manual implementation for Zig 0.15.2)
+/// Serialize to JSON with a small, explicit encoder.
 pub fn serializeToJson(allocator: std.mem.Allocator, user: User) ![]u8 {
     return std.fmt.allocPrint(allocator,
         \\{{"id":{d},"name":"{s}","active":{s}}}
@@ -102,25 +102,26 @@ pub fn deserializeFromJson(allocator: std.mem.Allocator, json: []const u8) !User
 }
 
 /// Write array of structs to file
-pub fn writeStructArray(comptime T: type, file: std.fs.File, items: []const T) !void {
+pub fn writeStructArray(io: std.Io, comptime T: type, file: std.Io.File, items: []const T) !void {
     // Write count first
     const count: u32 = @intCast(items.len);
     var count_bytes: [4]u8 = undefined;
     std.mem.writeInt(u32, &count_bytes, count, .little);
-    try file.writeAll(&count_bytes);
+    try file.writeStreamingAll(io, &count_bytes);
 
     // Write each struct
     for (items) |item| {
         const bytes = std.mem.asBytes(&item);
-        try file.writeAll(bytes);
+        try file.writeStreamingAll(io, bytes);
     }
 }
 
 /// Read array of structs from file
-pub fn readStructArray(comptime T: type, allocator: std.mem.Allocator, file: std.fs.File) ![]T {
+pub fn readStructArray(io: std.Io, comptime T: type, allocator: std.mem.Allocator, file: std.Io.File) ![]T {
+    var file_reader = file.reader(io, &.{});
     // Read count
     var count_bytes: [4]u8 = undefined;
-    const n = try file.readAll(&count_bytes);
+    const n = try file_reader.interface.readSliceShort(&count_bytes);
     if (n != 4) {
         return error.UnexpectedEof;
     }
@@ -133,7 +134,7 @@ pub fn readStructArray(comptime T: type, allocator: std.mem.Allocator, file: std
     // Read each struct
     for (items) |*item| {
         const bytes = std.mem.asBytes(item);
-        const bytes_read = try file.readAll(bytes);
+        const bytes_read = try file_reader.interface.readSliceShort(bytes);
         if (bytes_read != bytes.len) {
             return error.UnexpectedEof;
         }
@@ -148,7 +149,7 @@ const CustomData = struct {
     data: []const u8,
 
     pub fn serialize(self: CustomData, allocator: std.mem.Allocator) ![]u8 {
-        var list = std.ArrayList(u8){};
+        var list = std.ArrayList(u8).empty;
         errdefer list.deinit(allocator);
 
         // Write version
@@ -196,7 +197,7 @@ const VersionedData = struct {
     extra: ?[]const u8, // Added in version 2
 
     pub fn serialize(self: VersionedData, allocator: std.mem.Allocator) ![]u8 {
-        var list = std.ArrayList(u8){};
+        var list = std.ArrayList(u8).empty;
         errdefer list.deinit(allocator);
 
         // Write version
@@ -270,21 +271,21 @@ const VersionedData = struct {
 
 // ANCHOR: basic_serialization
 test "serialize to disk" {
+    const io = std.testing.io;
     var person = Person{
         .age = 30,
         .height = 1.75,
         .name = undefined,
     };
-    @memcpy(&person.name, "Alice" ++ ([_]u8{0} ** 15));
+    @memcpy(&person.name, "Alice" ++ (@as([15]u8, @splat(0))));
 
-    const file = try std.fs.cwd().createFile("/tmp/person.bin", .{ .read = true });
-    defer file.close();
-    defer std.fs.cwd().deleteFile("/tmp/person.bin") catch {};
+    const file = try std.Io.Dir.cwd().createFile(io, "/tmp/person.bin", .{ .read = true });
+    defer file.close(io);
+    defer std.Io.Dir.cwd().deleteFile(io, "/tmp/person.bin") catch {};
 
-    try serializeToDisk(file, person);
+    try serializeToDisk(io, file, person);
 
-    try file.seekTo(0);
-    const loaded = try deserializeFromDisk(file);
+    const loaded = try deserializeFromDisk(io, file);
 
     try std.testing.expectEqual(person.age, loaded.age);
     try std.testing.expectEqual(person.height, loaded.height);
@@ -312,7 +313,7 @@ test "bytes to struct size validation" {
         y: i32,
     };
 
-    const bad_bytes = [_]u8{1} ** 4; // Too small
+    const bad_bytes = @as([4]u8, @splat(1)); // Too small
     const result = bytesToStruct(Point, &bad_bytes);
 
     try std.testing.expectError(error.InvalidSize, result);
@@ -408,6 +409,7 @@ test "JSON contains expected fields" {
 
 // ANCHOR: array_serialization
 test "struct array serialization" {
+    const io = std.testing.io;
     const allocator = std.testing.allocator;
 
     const Point = struct {
@@ -421,14 +423,13 @@ test "struct array serialization" {
         .{ .x = 5, .y = 6 },
     };
 
-    const file = try std.fs.cwd().createFile("/tmp/points.bin", .{ .read = true });
-    defer file.close();
-    defer std.fs.cwd().deleteFile("/tmp/points.bin") catch {};
+    const file = try std.Io.Dir.cwd().createFile(io, "/tmp/points.bin", .{ .read = true });
+    defer file.close(io);
+    defer std.Io.Dir.cwd().deleteFile(io, "/tmp/points.bin") catch {};
 
-    try writeStructArray(Point, file, &points);
+    try writeStructArray(io, Point, file, &points);
 
-    try file.seekTo(0);
-    const loaded = try readStructArray(Point, allocator, file);
+    const loaded = try readStructArray(io, Point, allocator, file);
     defer allocator.free(loaded);
 
     try std.testing.expectEqual(points.len, loaded.len);
@@ -439,6 +440,7 @@ test "struct array serialization" {
 }
 
 test "empty struct array" {
+    const io = std.testing.io;
     const allocator = std.testing.allocator;
 
     const Point = struct {
@@ -448,14 +450,13 @@ test "empty struct array" {
 
     const points: []const Point = &.{};
 
-    const file = try std.fs.cwd().createFile("/tmp/empty_points.bin", .{ .read = true });
-    defer file.close();
-    defer std.fs.cwd().deleteFile("/tmp/empty_points.bin") catch {};
+    const file = try std.Io.Dir.cwd().createFile(io, "/tmp/empty_points.bin", .{ .read = true });
+    defer file.close(io);
+    defer std.Io.Dir.cwd().deleteFile(io, "/tmp/empty_points.bin") catch {};
 
-    try writeStructArray(Point, file, points);
+    try writeStructArray(io, Point, file, points);
 
-    try file.seekTo(0);
-    const loaded = try readStructArray(Point, allocator, file);
+    const loaded = try readStructArray(io, Point, allocator, file);
     defer allocator.free(loaded);
 
     try std.testing.expectEqual(@as(usize, 0), loaded.len);
@@ -502,7 +503,7 @@ test "custom serialization empty data" {
 test "custom deserialization invalid data" {
     const allocator = std.testing.allocator;
 
-    const bad_bytes = [_]u8{1} ** 3; // Too small
+    const bad_bytes = @as([3]u8, @splat(1)); // Too small
     const result = CustomData.deserialize(allocator, &bad_bytes);
 
     try std.testing.expectError(error.InvalidData, result);

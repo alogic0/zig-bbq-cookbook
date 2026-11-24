@@ -1,5 +1,5 @@
 // Recipe 1.10: Removing Duplicates While Maintaining Order
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // Demonstrates deduplication techniques while preserving insertion order.
 // Run: zig test code/02-core/01-data-structures/recipe_1_10.zig
@@ -20,7 +20,7 @@ fn removeDuplicates(
     var seen = std.AutoHashMap(T, void).init(allocator);
     defer seen.deinit();
 
-    var result = std.ArrayList(T){};
+    var result = std.ArrayList(T).empty;
     errdefer result.deinit(allocator);
 
     for (items) |item| {
@@ -109,7 +109,7 @@ fn removeDuplicateStrings(
     var seen = std.StringHashMap(void).init(allocator);
     defer seen.deinit();
 
-    var result = std.ArrayList([]const u8){};
+    var result = std.ArrayList([]const u8).empty;
     errdefer result.deinit(allocator);
 
     for (strings) |str| {
@@ -221,7 +221,7 @@ fn removeDuplicateIds(
     var seen = std.AutoHashMap(u32, void).init(allocator);
     defer seen.deinit();
 
-    var result = std.ArrayList(Person){};
+    var result = std.ArrayList(Person).empty;
     errdefer result.deinit(allocator);
 
     for (people) |person| {
@@ -275,7 +275,7 @@ fn keepLastOccurrence(
     }
 
     // Build result keeping only last occurrences in order
-    var result = std.ArrayList(T){};
+    var result = std.ArrayList(T).empty;
     errdefer result.deinit(allocator);
 
     for (items, 0..) |item, i| {
@@ -349,7 +349,7 @@ fn removeDuplicatePoints(
     var seen = std.HashMap(Point, void, Context, std.hash_map.default_max_load_percentage).init(allocator);
     defer seen.deinit();
 
-    var result = std.ArrayList(Point){};
+    var result = std.ArrayList(Point).empty;
     errdefer result.deinit(allocator);
 
     for (points) |point| {
@@ -449,7 +449,7 @@ fn cleanTagList(
     var seen = std.StringHashMap(void).init(allocator);
     defer seen.deinit();
 
-    var result = std.ArrayList([]const u8){};
+    var result = std.ArrayList([]const u8).empty;
     errdefer {
         for (result.items) |tag| {
             allocator.free(tag);

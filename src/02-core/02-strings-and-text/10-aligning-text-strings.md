@@ -25,7 +25,9 @@ pub fn formatRow(
     widths: []const usize,
     separator: []const u8,
 ) ![]u8 {
-    var result = std.ArrayList(u8){};
+    if (columns.len != widths.len) return error.ColumnWidthMismatch;
+
+    var result = std.ArrayList(u8).empty;
     errdefer result.deinit(allocator);
 
     for (columns, widths, 0..) |col, width, i| {
@@ -92,6 +94,7 @@ defer allocator.free(data_row);
 // ID    | Name            | Status
 // --------------------------------
 // 1     | Alice           | Active
+
 ```
 
 ### Text Boxes
@@ -106,7 +109,7 @@ pub fn textBox(
 ) ![]u8 {
     const inner_width = text.len + (padding * 2);
 
-    var result = std.ArrayList(u8){};
+    var result = std.ArrayList(u8).empty;
     errdefer result.deinit(allocator);
 
     // Top border
@@ -118,7 +121,7 @@ pub fn textBox(
     try result.append(allocator, '+');
     try result.append(allocator, '\n');
 
-    // Content with padding
+    // Content line with padding
     try result.append(allocator, '|');
     i = 0;
     while (i < padding) : (i += 1) {
@@ -165,10 +168,13 @@ pub fn truncate(
     if (text.len <= width) return allocator.dupe(u8, text);
 
     if (width < 3) {
+        // Too narrow for ellipsis
         return allocator.dupe(u8, text[0..width]);
     }
 
     var result = try allocator.alloc(u8, width);
+    errdefer allocator.free(result);
+
     @memcpy(result[0 .. width - 3], text[0 .. width - 3]);
     result[width - 3] = '.';
     result[width - 2] = '.';
@@ -199,6 +205,7 @@ defer allocator.free(amount2);
 // "   $129.99"
 
 // Both align properly in a column
+
 ```
 
 **Create report headers:**
@@ -207,6 +214,7 @@ defer allocator.free(amount2);
 const title = try alignCenter(allocator, "MONTHLY REPORT", 60, '=');
 defer allocator.free(title);
 // "=======================MONTHLY REPORT======================="
+
 ```
 
 **Format log entries:**
@@ -217,6 +225,7 @@ const widths = [_]usize{ 8, 10, 40 };
 const log_line = try formatRow(allocator, &level_columns, &widths, " | ");
 defer allocator.free(log_line);
 // "INFO     | 12:34:56   | Server started                          "
+
 ```
 
 **Create ASCII tables:**
@@ -246,6 +255,7 @@ defer allocator.free(data2);
 // ----------------------------------------
 // Widget A             | $19.99     | 150
 // Widget B             | $29.99     | 75
+
 ```
 
 **Format code listings with line numbers:**
@@ -256,6 +266,7 @@ defer allocator.free(line_num);
 const code = "    const x = 10;";
 
 // Combine: "  42    const x = 10;"
+
 ```
 
 ### Performance
@@ -264,7 +275,8 @@ const code = "    const x = 10;";
 
 ```zig
 const result = try alignLeft(allocator, "text", 10, ' ');
-defer allocator.free(result);  // Must free
+defer allocator.free(result); // Must free
+
 ```
 
 **Pre-calculate sizes for efficiency:**
@@ -284,11 +296,12 @@ All alignment functions allocate:
 
 ```zig
 const aligned = try alignLeft(allocator, "text", width, ' ');
-defer allocator.free(aligned);  // Required
+defer allocator.free(aligned); // Required
 
 // formatRow also allocates
 const row = try formatRow(allocator, &cols, &widths, " | ");
-defer allocator.free(row);  // Required
+defer allocator.free(row); // Required
+
 ```
 
 ### UTF-8 Considerations
@@ -301,6 +314,7 @@ const result = try alignLeft(allocator, "Hello 世界", 20, ' ');
 defer allocator.free(result);
 // The Chinese characters take 6 bytes but appear as 2 characters
 // Visual alignment may look off
+
 ```
 
 For proper visual alignment with UTF-8, you need to:

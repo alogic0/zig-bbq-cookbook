@@ -1,5 +1,5 @@
 // Recipe 3.11: Picking things at random
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates using Zig's random number generation facilities
 // for various randomization tasks using std.rand.
@@ -443,10 +443,10 @@ test "memory safety - no allocation for basic operations" {
 
 test "security - cryptographic note" {
     // DefaultPrng is NOT cryptographically secure
-    // For security-critical applications, use std.crypto.random
+    // For security-critical applications, use io.randomSecure
     const prng = initPrng(42);
     _ = prng;
 
-    // For comparison, std.crypto.random is available but not tested here
+    // For comparison, io.randomSecure is available but not tested here
     // as it requires OS entropy and isn't deterministic
 }

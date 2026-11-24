@@ -1,5 +1,5 @@
 // Recipe 1.3: Ring Buffers and Keeping Last N Items
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // Demonstrates how to use circular buffers to track the most recent N elements.
 // Run: zig test code/02-core/01-data-structures/recipe_1_3.zig
@@ -115,7 +115,7 @@ const RecentItems = struct {
 
     pub fn init() RecentItems {
         return .{
-            .items = [_]i32{0} ** 10,
+            .items = @as([10]i32, @splat(0)),
             .write_index = 0,
             .count = 0,
         };
@@ -187,7 +187,7 @@ fn DynamicRingBuffer(comptime T: type) type {
             if (capacity == 0) return error.InvalidCapacity;
 
             return .{
-                .data = std.ArrayList(T){},
+                .data = std.ArrayList(T).empty,
                 .write_index = 0,
                 .capacity = capacity,
                 .allocator = allocator,
@@ -236,10 +236,10 @@ test "dynamic ring buffer - wraps around" {
     try buffer.push(1);
     try buffer.push(2);
     try buffer.push(3);
-    try buffer.push(4);  // Overwrites 1
+    try buffer.push(4); // Overwrites 1
 
     const buf_items = buffer.items();
-    try testing.expectEqual(@as(i32, 4), buf_items[0]);  // Position 0 now has 4
+    try testing.expectEqual(@as(i32, 4), buf_items[0]); // Position 0 now has 4
     try testing.expectEqual(@as(i32, 2), buf_items[1]);
     try testing.expectEqual(@as(i32, 3), buf_items[2]);
 }
@@ -263,7 +263,7 @@ const RollingAverage = struct {
 
     pub fn init() RollingAverage {
         return .{
-            .buffer = [_]f64{0.0} ** 10,
+            .buffer = @as([10]f64, @splat(0.0)),
             .index = 0,
             .count = 0,
         };
@@ -321,8 +321,8 @@ test "rolling average - wraps around" {
     }
 
     // Add more values - these overwrite the oldest
-    avg.add(100.0);  // Overwrites 1.0
-    avg.add(100.0);  // Overwrites 2.0
+    avg.add(100.0); // Overwrites 1.0
+    avg.add(100.0); // Overwrites 2.0
 
     // New average: (3+4+5+6+7+8+9+10+100+100) / 10 = 252/10 = 25.2
     const result = avg.average();
@@ -344,7 +344,7 @@ fn EventCounter(comptime size: usize) type {
 
         pub fn init() Self {
             return .{
-                .events = [_]i32{0} ** size,
+                .events = @as([size]i32, @splat(0)),
                 .write_index = 0,
                 .count = 0,
             };
@@ -381,8 +381,8 @@ test "event counter - respects capacity" {
     counter.record(1);
     counter.record(2);
     counter.record(3);
-    counter.record(4);  // Overwrites first
-    counter.record(5);  // Overwrites second
+    counter.record(4); // Overwrites first
+    counter.record(5); // Overwrites second
 
     try testing.expectEqual(@as(usize, 3), counter.len());
 }

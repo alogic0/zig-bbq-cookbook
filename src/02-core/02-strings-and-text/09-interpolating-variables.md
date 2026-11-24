@@ -69,7 +69,7 @@ fmt.allocPrint(allocator, "{d:.4}", .{3.14159})  // "3.1416"
 **Combining Width and Precision:**
 ```zig
 // Width 8, precision 2
-fmt.allocPrint(allocator, "{d:8.2}", .{3.14})  // "    3.14"
+fmt.allocPrint(allocator, "{d:8.2}", .{3.14}) // "    3.14"
 ```
 
 ### Practical Examples
@@ -79,13 +79,10 @@ fmt.allocPrint(allocator, "{d:8.2}", .{3.14})  // "    3.14"
 const protocol = "https";
 const domain = "example.com";
 const path = "api/users";
-const url = try fmt.allocPrint(
-    allocator,
-    "{s}://{s}/{s}",
-    .{ protocol, domain, path }
-);
+const url = try fmt.allocPrint(allocator, "{s}://{s}/{s}", .{ protocol, domain, path });
 defer allocator.free(url);
 // url is "https://example.com/api/users"
+
 ```
 
 **Format File Paths:**
@@ -95,6 +92,7 @@ const file = "document.txt";
 const path = try fmt.allocPrint(allocator, "{s}/{s}", .{ dir, file });
 defer allocator.free(path);
 // path is "/home/user/document.txt"
+
 ```
 
 **Format Log Messages:**
@@ -102,13 +100,10 @@ defer allocator.free(path);
 const level = "INFO";
 const message = "Server started";
 const port: u16 = 8080;
-const log = try fmt.allocPrint(
-    allocator,
-    "[{s}] {s} on port {d}",
-    .{ level, message, port }
-);
+const log = try fmt.allocPrint(allocator, "[{s}] {s} on port {d}", .{ level, message, port });
 defer allocator.free(log);
 // log is "[INFO] Server started on port 8080"
+
 ```
 
 **Format Currency:**
@@ -117,6 +112,7 @@ const amount: f64 = 1234.56;
 const price = try fmt.allocPrint(allocator, "Price: ${d:.2}", .{amount});
 defer allocator.free(price);
 // price is "Price: $1234.56"
+
 ```
 
 **Format Percentages:**
@@ -126,6 +122,7 @@ const percent = value * 100.0;
 const display = try fmt.allocPrint(allocator, "Progress: {d:.1}%", .{percent});
 defer allocator.free(display);
 // display is "Progress: 85.6%"
+
 ```
 
 **Format Dates:**
@@ -133,13 +130,10 @@ defer allocator.free(display);
 const year: u32 = 2024;
 const month: u32 = 3;
 const day: u32 = 15;
-const date = try fmt.allocPrint(
-    allocator,
-    "{d:0>4}-{d:0>2}-{d:0>2}",
-    .{ year, month, day }
-);
+const date = try fmt.allocPrint(allocator, "{d:0>4}-{d:0>2}-{d:0>2}", .{ year, month, day });
 defer allocator.free(date);
 // date is "2024-03-15"
+
 ```
 
 **Format Times:**
@@ -147,26 +141,20 @@ defer allocator.free(date);
 const hour: u32 = 9;
 const minute: u32 = 5;
 const second: u32 = 3;
-const time = try fmt.allocPrint(
-    allocator,
-    "{d:0>2}:{d:0>2}:{d:0>2}",
-    .{ hour, minute, second }
-);
+const time = try fmt.allocPrint(allocator, "{d:0>2}:{d:0>2}:{d:0>2}", .{ hour, minute, second });
 defer allocator.free(time);
 // time is "09:05:03"
+
 ```
 
 **Format SQL Queries:**
 ```zig
 const table = "users";
 const id: u32 = 123;
-const query = try fmt.allocPrint(
-    allocator,
-    "SELECT * FROM {s} WHERE id = {d}",
-    .{ table, id }
-);
+const query = try fmt.allocPrint(allocator, "SELECT * FROM {s} WHERE id = {d}", .{ table, id });
 defer allocator.free(query);
 // query is "SELECT * FROM users WHERE id = 123"
+
 ```
 
 **Format Error Messages:**
@@ -174,13 +162,10 @@ defer allocator.free(query);
 const filename = "data.txt";
 const line: u32 = 42;
 const column: u32 = 15;
-const error_msg = try fmt.allocPrint(
-    allocator,
-    "Error in {s} at line {d}, column {d}",
-    .{ filename, line, column }
-);
+const error_msg = try fmt.allocPrint(allocator, "Error in {s} at line {d}, column {d}", .{ filename, line, column });
 defer allocator.free(error_msg);
 // error_msg is "Error in data.txt at line 42, column 15"
+
 ```
 
 **Format Byte Sizes:**
@@ -190,6 +175,7 @@ const kb = @as(f64, @floatFromInt(bytes)) / 1024.0;
 const size = try fmt.allocPrint(allocator, "{d:.2} KB", .{kb});
 defer allocator.free(size);
 // size is "1.50 KB"
+
 ```
 
 ### Format Complex Types
@@ -200,6 +186,7 @@ const numbers = [_]u32{ 1, 2, 3, 4, 5 };
 const result = try fmt.allocPrint(allocator, "Numbers: {any}", .{numbers});
 defer allocator.free(result);
 // result is "Numbers: { 1, 2, 3, 4, 5 }"
+
 ```
 
 **Structs:**
@@ -213,6 +200,7 @@ const point = Point{ .x = 10, .y = 20 };
 const result = try fmt.allocPrint(allocator, "Point: {any}", .{point});
 defer allocator.free(result);
 // result is "Point: main.Point{ .x = 10, .y = 20 }"
+
 ```
 
 ### Escaping Braces
@@ -221,13 +209,10 @@ To include literal braces, double them:
 
 ```zig
 // Use {{ and }} for literal braces
-const json = try fmt.allocPrint(
-    allocator,
-    "{{\"name\": \"{s}\", \"age\": {d}}}",
-    .{ "Alice", 30 }
-);
+const json = try fmt.allocPrint(allocator, "{{\"name\": \"{s}\", \"age\": {d}}}", .{ "Alice", 30 });
 defer allocator.free(json);
 // json is "{\"name\": \"Alice\", \"age\": 30}"
+
 ```
 
 ### Type Safety
@@ -236,7 +221,7 @@ Zig's formatting is compile-time type-checked:
 
 ```zig
 // This compiles
-fmt.allocPrint(allocator, "{d}", .{42})  // OK
+fmt.allocPrint(allocator, "{d}", .{42}) // OK
 
 // This would be a compile error
 // fmt.allocPrint(allocator, "{d}", .{"string"})  // ERROR: wrong type
@@ -273,12 +258,13 @@ All `allocPrint` results must be freed:
 
 ```zig
 const result = try fmt.allocPrint(allocator, "...", .{args});
-defer allocator.free(result);  // Must free
+defer allocator.free(result); // Must free
 
 // bufPrint doesn't allocate
 var buf: [100]u8 = undefined;
 const result = try fmt.bufPrint(&buf, "...", .{args});
 // No free needed
+
 ```
 
 ### UTF-8 Support
@@ -296,6 +282,7 @@ const text = "世界";
 const msg = try fmt.allocPrint(allocator, "Hello {s}", .{text});
 defer allocator.free(msg);
 // msg is "Hello 世界"
+
 ```
 
 ### Debugging
@@ -307,6 +294,7 @@ const data = .{ .name = "test", .value = 42 };
 const debug = try fmt.allocPrint(allocator, "Data: {any}", .{data});
 defer allocator.free(debug);
 // Prints full structure
+
 ```
 
 ### Security

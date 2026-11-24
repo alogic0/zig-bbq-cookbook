@@ -124,8 +124,66 @@ The manual heap implementation shows how `std.PriorityQueue` works internally:
 const MaxNTracker = struct {
     heap: std.ArrayList(i32),
     capacity: usize,
+    allocator: std.mem.Allocator,
 
-    // Manually implement heapify operations...
+    pub fn init(allocator: std.mem.Allocator, n: usize) MaxNTracker {
+        return .{
+            .heap = std.ArrayList(i32).empty,
+            .capacity = n,
+            .allocator = allocator,
+        };
+    }
+
+    pub fn deinit(self: *MaxNTracker) void {
+        self.heap.deinit(self.allocator);
+    }
+
+    pub fn add(self: *MaxNTracker, value: i32) !void {
+        if (self.heap.items.len < self.capacity) {
+            try self.heap.append(self.allocator, value);
+            self.heapifyUp(self.heap.items.len - 1);
+        } else if (value > self.heap.items[0]) {
+            // Value larger than smallest in our top N
+            self.heap.items[0] = value;
+            self.heapifyDown(0);
+        }
+    }
+
+    pub fn getResults(self: MaxNTracker) []const i32 {
+        return self.heap.items;
+    }
+
+    fn heapifyUp(self: *MaxNTracker, index: usize) void {
+        if (index == 0) return;
+
+        const parent = (index - 1) / 2;
+        if (self.heap.items[index] < self.heap.items[parent]) {
+            std.mem.swap(i32, &self.heap.items[index], &self.heap.items[parent]);
+            self.heapifyUp(parent);
+        }
+    }
+
+    fn heapifyDown(self: *MaxNTracker, index: usize) void {
+        const left = 2 * index + 1;
+        const right = 2 * index + 2;
+        var smallest = index;
+
+        if (left < self.heap.items.len and
+            self.heap.items[left] < self.heap.items[smallest])
+        {
+            smallest = left;
+        }
+        if (right < self.heap.items.len and
+            self.heap.items[right] < self.heap.items[smallest])
+        {
+            smallest = right;
+        }
+
+        if (smallest != index) {
+            std.mem.swap(i32, &self.heap.items[index], &self.heap.items[smallest]);
+            self.heapifyDown(smallest);
+        }
+    }
 };
 ```
 

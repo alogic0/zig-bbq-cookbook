@@ -47,6 +47,7 @@ pub fn SkipWhile(comptime T: type) type {
         }
 
         pub fn next(self: *Self) ?T {
+            // If we haven't finished skipping, skip items
             if (!self.skipping_done) {
                 while (self.index < self.items.len) {
                     const item = self.items[self.index];
@@ -63,6 +64,12 @@ pub fn SkipWhile(comptime T: type) type {
             const item = self.items[self.index];
             self.index += 1;
             return item;
+        }
+
+        pub fn itemsSkipped(self: *const Self) usize {
+            if (!self.skipping_done) return 0;
+            // Before skipping_done is set, index points to first non-skipped item
+            return self.index - 1;
         }
     };
 }
@@ -262,13 +269,17 @@ const items = [_]i32{ 1, 2, 3, 4, 5 };
 
 // Skip while < 3: yields [3, 4, 5]
 const lessThan3 = struct {
-    fn f(x: i32) bool { return x < 3; }
+    fn f(x: i32) bool {
+        return x < 3;
+    }
 }.f;
 var skip_while = SkipWhile(i32).init(&items, lessThan3);
 
 // Skip until > 2: yields [3, 4, 5]
 const greaterThan2 = struct {
-    fn f(x: i32) bool { return x > 2; }
+    fn f(x: i32) bool {
+        return x > 2;
+    }
 }.f;
 var skip_until = SkipUntil(i32).init(&items, greaterThan2);
 ```

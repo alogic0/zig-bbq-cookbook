@@ -1,5 +1,5 @@
 // Recipe 2.10: Aligning text strings
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates text alignment and formatting for tables,
 // columns, and structured output.
@@ -97,7 +97,7 @@ pub fn formatRow(
 ) ![]u8 {
     if (columns.len != widths.len) return error.ColumnWidthMismatch;
 
-    var result = std.ArrayList(u8){};
+    var result = std.ArrayList(u8).empty;
     errdefer result.deinit(allocator);
 
     for (columns, widths, 0..) |col, width, i| {
@@ -135,7 +135,7 @@ pub fn textBox(
 ) ![]u8 {
     const inner_width = text.len + (padding * 2);
 
-    var result = std.ArrayList(u8){};
+    var result = std.ArrayList(u8).empty;
     errdefer result.deinit(allocator);
 
     // Top border

@@ -37,6 +37,7 @@ for (numbers) |n| {
     }
 }
 // Result: 12 ((2*2) + (4*2))
+
 ```
 
 This is clearer than chained operations and makes performance characteristics obvious.

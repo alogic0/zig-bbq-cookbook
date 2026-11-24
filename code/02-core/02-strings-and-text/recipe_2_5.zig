@@ -1,5 +1,5 @@
 // Recipe 2.5: Searching and replacing text
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates various approaches to replacing text in strings,
 // including single replacement, global replacement, and replace all.
@@ -116,7 +116,7 @@ pub fn replaceWith(
         return allocator.dupe(u8, text);
     }
 
-    var result = std.ArrayList(u8){};
+    var result = std.ArrayList(u8).empty;
     errdefer result.deinit(allocator);
 
     var pos: usize = 0;
@@ -205,7 +205,7 @@ pub fn replaceManyOptimized(
         return allocator.dupe(u8, text);
     }
 
-    var result = std.ArrayList(u8){};
+    var result = std.ArrayList(u8).empty;
     errdefer result.deinit(allocator);
 
     var pos: usize = 0;
@@ -411,7 +411,7 @@ test "censor profanity" {
 
 /// Collapse runs of spaces into single spaces (single-pass algorithm)
 fn collapseSpaces(allocator: mem.Allocator, text: []const u8) ![]u8 {
-    var result = std.ArrayList(u8){};
+    var result = std.ArrayList(u8).empty;
     errdefer result.deinit(allocator);
 
     var in_space = false;

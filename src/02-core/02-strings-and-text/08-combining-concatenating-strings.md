@@ -32,7 +32,7 @@ Zig provides several ways to combine strings, each with different trade-offs:
 
 **ArrayList approach** - Most flexible, efficient for multiple appends:
 ```zig
-var builder = std.ArrayList(u8){};
+var builder = std.ArrayList(u8).empty;
 defer builder.deinit(allocator);
 
 try builder.appendSlice(allocator, "part1");
@@ -48,6 +48,7 @@ const parts = [_][]const u8{ "a", "b", "c" };
 const joined = try mem.join(allocator, "-", &parts);
 defer allocator.free(joined);
 // joined is "a-b-c"
+
 ```
 
 **Manual allocation** - Most control, efficient when size known:
@@ -60,6 +61,7 @@ var result = try allocator.alloc(u8, size);
 @memcpy(result[0..a.len], a);
 @memcpy(result[a.len..][0..b.len], b);
 // result is "hello world"
+
 ```
 
 ### Joining Strings
@@ -82,11 +84,9 @@ pub fn join(
     }
     total_size += separator.len * (strings.len - 1);
 
-    // Allocate once
     var result = try allocator.alloc(u8, total_size);
     errdefer allocator.free(result);
 
-    // Copy all parts
     var pos: usize = 0;
     for (strings, 0..) |str, i| {
         @memcpy(result[pos..][0..str.len], str);
@@ -149,6 +149,8 @@ pub fn padRight(
     if (text.len >= width) return allocator.dupe(u8, text);
 
     var result = try allocator.alloc(u8, width);
+    errdefer allocator.free(result);
+
     @memcpy(result[0..text.len], text);
 
     var i: usize = text.len;
@@ -175,14 +177,16 @@ pub fn padLeft(
     if (text.len >= width) return allocator.dupe(u8, text);
 
     var result = try allocator.alloc(u8, width);
-    const pad_count = width - text.len;
+    errdefer allocator.free(result);
 
+    const pad_count = width - text.len;
     var i: usize = 0;
     while (i < pad_count) : (i += 1) {
         result[i] = pad_char;
     }
 
     @memcpy(result[pad_count..][0..text.len], text);
+
     return result;
 }
 
@@ -202,6 +206,8 @@ pub fn center(
     if (text.len >= width) return allocator.dupe(u8, text);
 
     var result = try allocator.alloc(u8, width);
+    errdefer allocator.free(result);
+
     const total_padding = width - text.len;
     const left_padding = total_padding / 2;
 
@@ -240,6 +246,7 @@ pub fn intersperse(
 
     const total_size = text.len + separator.len * (text.len - 1);
     var result = try allocator.alloc(u8, total_size);
+    errdefer allocator.free(result);
 
     var pos: usize = 0;
     for (text, 0..) |char, i| {
@@ -268,6 +275,7 @@ const fields = [_][]const u8{ "Name", "Age", "City" };
 const csv_line = try mem.join(allocator, ",", &fields);
 defer allocator.free(csv_line);
 // csv_line is "Name,Age,City"
+
 ```
 
 **Build File Path:**
@@ -276,6 +284,7 @@ const parts = [_][]const u8{ "home", "user", "documents", "file.txt" };
 const path = try mem.join(allocator, "/", &parts);
 defer allocator.free(path);
 // path is "home/user/documents/file.txt"
+
 ```
 
 **Format Table Row:**
@@ -284,11 +293,12 @@ const columns = [_][]const u8{ "10", "20", "30" };
 const row = try mem.join(allocator, " | ", &columns);
 defer allocator.free(row);
 // row is "10 | 20 | 30"
+
 ```
 
 **Build HTML Tag:**
 ```zig
-var builder = std.ArrayList(u8){};
+var builder = std.ArrayList(u8).empty;
 defer builder.deinit(allocator);
 
 try builder.appendSlice(allocator, "<");
@@ -300,6 +310,7 @@ try builder.appendSlice(allocator, "\">");
 const tag = try builder.toOwnedSlice(allocator);
 defer allocator.free(tag);
 // tag is "<div class=\"container\">"
+
 ```
 
 **Format Phone Number:**
@@ -308,6 +319,7 @@ const parts = [_][]const u8{ "(555)", " ", "123", "-", "4567" };
 const phone = try concatMultiple(allocator, &parts);
 defer allocator.free(phone);
 // phone is "(555) 123-4567"
+
 ```
 
 ### Performance
@@ -328,6 +340,7 @@ for (parts) |part| {
 // Single allocation
 var result = try allocator.alloc(u8, total);
 // ... copy parts
+
 ```
 
 **mem.join is optimized:**
@@ -341,22 +354,24 @@ All concatenation operations allocate new strings:
 
 ```zig
 const result = try concat(allocator, "a", "b");
-defer allocator.free(result);  // Must free
+defer allocator.free(result); // Must free
 
 // ArrayList also needs cleanup
-var builder = std.ArrayList(u8){};
-defer builder.deinit(allocator);  // Even if toOwnedSlice called
+var builder = std.ArrayList(u8).empty;
+defer builder.deinit(allocator); // Even if toOwnedSlice called
+
 ```
 
 When using `toOwnedSlice`, the ArrayList no longer owns the memory, but you must still call `deinit`:
 
 ```zig
-var builder = std.ArrayList(u8){};
-defer builder.deinit(allocator);  // Clean up ArrayList metadata
+var builder = std.ArrayList(u8).empty;
+defer builder.deinit(allocator); // Clean up ArrayList metadata
 
 try builder.appendSlice(allocator, "data");
 const result = try builder.toOwnedSlice(allocator);
-defer allocator.free(result);  // Also free the result
+defer allocator.free(result); // Also free the result
+
 ```
 
 ### UTF-8 Safety
@@ -367,6 +382,7 @@ Concatenation is safe with UTF-8:
 const result = try concat(allocator, "Hello ", "世界");
 defer allocator.free(result);
 // result is "Hello 世界" - correct UTF-8
+
 ```
 
 Byte-level operations preserve multi-byte sequences:
@@ -376,6 +392,7 @@ const parts = [_][]const u8{ "Hello", "世界", "Zig" };
 const joined = try mem.join(allocator, " ", &parts);
 defer allocator.free(joined);
 // joined is "Hello 世界 Zig" - correct UTF-8
+
 ```
 
 ### Security
@@ -388,6 +405,7 @@ const empty = [_][]const u8{};
 const result = try mem.join(allocator, ",", &empty);
 defer allocator.free(result);
 // result is ""
+
 ```
 
 Zig's runtime checks prevent buffer overflows in debug builds.

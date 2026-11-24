@@ -1,9 +1,8 @@
 // Recipe 3.12: Basic time conversions
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
-// This recipe demonstrates working with time using std.time.
-// Zig keeps it simple: durations are u64 nanoseconds, and the standard library
-// provides constants for conversions. No wrapper types needed.
+// std.time supplies unit constants. std.Io supplies clocks, typed durations,
+// and sleeping through the caller's I/O implementation.
 
 // ANCHOR: time_constants
 const std = @import("std");
@@ -15,24 +14,29 @@ const time = std.time;
 // Stopwatch timer for measuring elapsed time using monotonic clock
 // (not affected by system clock changes like NTP adjustments)
 pub const Stopwatch = struct {
-    timer: time.Timer,
+    io: std.Io,
+    started: std.Io.Timestamp,
 
-    pub fn start() !Stopwatch {
+    pub fn start(io: std.Io) Stopwatch {
         return Stopwatch{
-            .timer = try time.Timer.start(),
+            .io = io,
+            .started = std.Io.Clock.awake.now(io),
         };
     }
 
     pub fn read(self: *Stopwatch) u64 {
-        return self.timer.read();
+        return @intCast(self.started.durationTo(std.Io.Clock.awake.now(self.io)).toNanoseconds());
     }
 
     pub fn lap(self: *Stopwatch) u64 {
-        return self.timer.lap();
+        const now = std.Io.Clock.awake.now(self.io);
+        const elapsed = self.started.durationTo(now);
+        self.started = now;
+        return @intCast(elapsed.toNanoseconds());
     }
 
     pub fn reset(self: *Stopwatch) void {
-        self.timer.reset();
+        self.started = std.Io.Clock.awake.now(self.io);
     }
 };
 // ANCHOR_END: stopwatch
@@ -143,16 +147,17 @@ test "duration comparisons" {
 }
 
 test "sleeping for a duration" {
+    const io = std.testing.io;
     // Sleep expects nanoseconds (in std.Thread, not std.time)
     const sleep_time = 1 * time.ns_per_ms; // 1 millisecond
-    std.Thread.sleep(sleep_time);
+    io.sleep(.fromNanoseconds(@intCast(sleep_time)), .awake) catch {};
     // No assertion needed, just demonstrating the API
 }
 
 test "getting wall clock timestamps" {
     // Wall clock time - can be affected by system clock changes
-    const ts_nanos = time.nanoTimestamp();
-    const ts_millis = time.milliTimestamp();
+    const ts_nanos = std.Io.Clock.real.now(testing.io).toNanoseconds();
+    const ts_millis = std.Io.Clock.real.now(testing.io).toMilliseconds();
 
     // Verify we're past Jan 1, 2020 (1577836800 seconds since epoch)
     const year_2020_ns: i128 = 1577836800 * time.ns_per_s;
@@ -164,7 +169,7 @@ test "getting wall clock timestamps" {
 
 test "monotonic timing with stopwatch" {
     // Timer uses monotonic clock, not affected by system time changes
-    var sw = try Stopwatch.start();
+    var sw = Stopwatch.start(testing.io);
 
     // Do some work
     var i: usize = 0;
@@ -181,7 +186,7 @@ test "monotonic timing with stopwatch" {
 }
 
 test "stopwatch lap timing" {
-    var sw = try Stopwatch.start();
+    var sw = Stopwatch.start(testing.io);
 
     // First lap
     var i: usize = 0;
@@ -202,7 +207,7 @@ test "stopwatch lap timing" {
 }
 
 test "stopwatch reset" {
-    var sw = try Stopwatch.start();
+    var sw = Stopwatch.start(testing.io);
 
     var i: usize = 0;
     while (i < 1000) : (i += 1) {
@@ -265,7 +270,7 @@ test "format duration hours" {
 }
 
 test "practical example: measuring code performance" {
-    var sw = try Stopwatch.start();
+    var sw = Stopwatch.start(testing.io);
 
     // Simulate some work
     var sum: u64 = 0;

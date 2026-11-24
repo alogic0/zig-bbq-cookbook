@@ -52,22 +52,23 @@ The simplest iterator reads one record at a time:
 ```zig
 pub fn RecordIterator(comptime T: type) type {
     return struct {
-        file: std.fs.File,
+        file: std.Io.File,
         buffer: [@sizeOf(T)]u8 = undefined,
 
         const Self = @This();
 
-        pub fn init(file: std.fs.File) Self {
+        pub fn init(file: std.Io.File) Self {
             return .{ .file = file };
         }
 
-        pub fn next(self: *Self) !?T {
-            const bytes_read = try self.file.read(&self.buffer);
+        pub fn next(self: *Self, io: std.Io) !?T {
+            var reader = self.file.readerStreaming(io, &.{});
+            const bytes_read = try reader.interface.readSliceShort(&self.buffer);
 
             if (bytes_read == 0) return null;
             if (bytes_read < @sizeOf(T)) return error.PartialRecord;
 
-            return @bitCast(self.buffer);
+            return std.mem.bytesToValue(T, &self.buffer);
         }
     };
 }
@@ -75,11 +76,11 @@ pub fn RecordIterator(comptime T: type) type {
 
 Usage:
 ```zig
-const file = try std.fs.cwd().openFile("data.bin", .{});
-defer file.close();
+const file = try std.Io.Dir.cwd().openFile(io, "data.bin", .{});
+defer file.close(io);
 
 var iter = RecordIterator(PlayerRecord).init(file);
-while (try iter.next()) |record| {
+while (try iter.next(io)) |record| {
     std.debug.print("Player {d}: score {d}\n", .{ record.player_id, record.score });
 }
 ```
@@ -91,7 +92,7 @@ For better performance, read multiple records at once:
 ```zig
 pub fn BufferedRecordIterator(comptime T: type, comptime buffer_count: usize) type {
     return struct {
-        file: std.fs.File,
+        file: std.Io.File,
         buffer: [buffer_count * @sizeOf(T)]u8 = undefined,
         position: usize = 0,
         count: usize = 0,
@@ -99,14 +100,15 @@ pub fn BufferedRecordIterator(comptime T: type, comptime buffer_count: usize) ty
         const Self = @This();
         const record_size = @sizeOf(T);
 
-        pub fn init(file: std.fs.File) Self {
+        pub fn init(file: std.Io.File) Self {
             return .{ .file = file };
         }
 
-        pub fn next(self: *Self) !?T {
+        pub fn next(self: *Self, io: std.Io) !?T {
             // Refill buffer if empty
             if (self.position >= self.count) {
-                const bytes_read = try self.file.read(&self.buffer);
+                var reader = self.file.readerStreaming(io, &.{});
+                const bytes_read = try reader.interface.readSliceShort(&self.buffer);
                 if (bytes_read == 0) return null;
 
                 self.count = bytes_read / record_size;
@@ -122,7 +124,7 @@ pub fn BufferedRecordIterator(comptime T: type, comptime buffer_count: usize) ty
             const record_bytes = self.buffer[offset..][0..record_size];
             self.position += 1;
 
-            return @bitCast(record_bytes.*);
+            return std.mem.bytesToValue(T, record_bytes);
         }
     };
 }
@@ -135,35 +137,38 @@ Jump directly to a record by index:
 ```zig
 pub fn RecordFile(comptime T: type) type {
     return struct {
-        file: std.fs.File,
+        file: std.Io.File,
+        position: u64 = 0,
 
         const Self = @This();
         const record_size = @sizeOf(T);
 
-        pub fn init(file: std.fs.File) Self {
+        pub fn init(file: std.Io.File) Self {
             return .{ .file = file };
         }
 
         pub fn seekToRecord(self: *Self, index: usize) !void {
-            try self.file.seekTo(index * record_size);
+            self.position = index * record_size;
         }
 
-        pub fn readRecord(self: *Self) !T {
+        pub fn readRecord(self: *Self, io: std.Io) !T {
             var buffer: [record_size]u8 = undefined;
-            const bytes_read = try self.file.read(&buffer);
+            const bytes_read = try self.file.readPositionalAll(io, &buffer, self.position);
+            self.position += bytes_read;
 
             if (bytes_read < record_size) return error.PartialRecord;
 
-            return @bitCast(buffer);
+            return std.mem.bytesToValue(T, &buffer);
         }
 
-        pub fn writeRecord(self: *Self, record: T) !void {
-            const bytes: [record_size]u8 = @bitCast(record);
-            try self.file.writeAll(&bytes);
+        pub fn writeRecord(self: *Self, io: std.Io, record: T) !void {
+            const bytes: [record_size]u8 = std.mem.toBytes(record);
+            try self.file.writePositionalAll(io, &bytes, self.position);
+            self.position += bytes.len;
         }
 
-        pub fn getRecordCount(self: *Self) !usize {
-            const size = (try self.file.stat()).size;
+        pub fn getRecordCount(self: *Self, io: std.Io) !usize {
+            const size = (try self.file.stat(io)).size;
             return size / record_size;
         }
     };
@@ -176,10 +181,10 @@ var record_file = RecordFile(PlayerRecord).init(file);
 
 // Jump to record 100
 try record_file.seekToRecord(100);
-const record = try record_file.readRecord();
+const record = try record_file.readRecord(io);
 
 // Get total number of records
-const total = try record_file.getRecordCount();
+const total = try record_file.getRecordCount(io);
 ```
 
 ### Reading Records in Reverse
@@ -187,32 +192,30 @@ const total = try record_file.getRecordCount();
 Iterate backwards through records:
 
 ```zig
-pub fn readRecordReverse(comptime T: type, file: std.fs.File, index: usize) !T {
+pub fn readRecordReverse(io: std.Io, comptime T: type, file: std.Io.File, index: usize) !T {
     const record_size = @sizeOf(T);
     const offset = index * record_size;
 
-    try file.seekTo(offset);
-
     var buffer: [record_size]u8 = undefined;
-    const bytes_read = try file.read(&buffer);
+    const bytes_read = try file.readPositionalAll(io, &buffer, offset);
 
     if (bytes_read < record_size) return error.PartialRecord;
 
-    return @bitCast(buffer);
+    return std.mem.bytesToValue(T, &buffer);
 }
 
-pub fn reverseIterator(comptime T: type, file: std.fs.File) !struct {
-    file: std.fs.File,
+pub fn reverseIterator(io: std.Io, comptime T: type, file: std.Io.File) !struct {
+    file: std.Io.File,
     count: usize,
     index: usize,
 
-    pub fn next(self: *@This()) !?T {
+    pub fn next(self: *@This(), io: std.Io) !?T {
         if (self.index == 0) return null;
         self.index -= 1;
-        return readRecordReverse(T, self.file, self.index);
+        return readRecordReverse(io, T, self.file, self.index);
     }
 } {
-    const size = (try file.stat()).size;
+    const size = (try file.stat(io)).size;
     const record_count = size / @sizeOf(T);
 
     return .{
@@ -258,18 +261,21 @@ Process records in batches for better performance:
 
 ```zig
 pub fn processBatch(
+    io: std.Io,
     comptime T: type,
-    file: std.fs.File,
+    file: std.Io.File,
     allocator: std.mem.Allocator,
     batch_size: usize,
-    processor: fn ([]const T) anyerror!void,
+    processor: *const fn ([]const T) anyerror!void,
 ) !void {
     const record_size = @sizeOf(T);
-    const buffer = try allocator.alloc(u8, batch_size * record_size);
+    if (batch_size == 0 or record_size == 0) return error.InvalidBatchSize;
+    const buffer = try allocator.alignedAlloc(u8, std.mem.Alignment.of(T), batch_size * record_size);
     defer allocator.free(buffer);
 
     while (true) {
-        const bytes_read = try file.read(buffer);
+        var reader = file.readerStreaming(io, &.{});
+        const bytes_read = try reader.interface.readSliceShort(buffer);
         if (bytes_read == 0) break;
 
         const record_count = bytes_read / record_size;
@@ -289,19 +295,20 @@ Add validation to ensure record integrity:
 ```zig
 pub fn ValidatedRecordIterator(comptime T: type) type {
     return struct {
-        file: std.fs.File,
+        file: std.Io.File,
         buffer: [@sizeOf(T)]u8 = undefined,
         validator: *const fn (T) bool,
 
         const Self = @This();
 
-        pub fn init(file: std.fs.File, validator: *const fn (T) bool) Self {
+        pub fn init(file: std.Io.File, validator: *const fn (T) bool) Self {
             return .{ .file = file, .validator = validator };
         }
 
-        pub fn next(self: *Self) !?T {
+        pub fn next(self: *Self, io: std.Io) !?T {
             while (true) {
-                const bytes_read = try self.file.read(&self.buffer);
+                var reader = self.file.readerStreaming(io, &.{});
+                const bytes_read = try reader.interface.readSliceShort(&self.buffer);
                 if (bytes_read == 0) return null;
                 if (bytes_read < @sizeOf(T)) return error.PartialRecord;
 
@@ -333,8 +340,8 @@ pub fn MappedRecordFile(comptime T: type) type {
         const Self = @This();
         const record_size = @sizeOf(T);
 
-        pub fn init(file: std.fs.File) !Self {
-            const size = (try file.stat()).size;
+        pub fn init(io: std.Io, file: std.Io.File) !Self {
+            const size = (try file.stat(io)).size;
             const data = try std.posix.mmap(
                 null,
                 size,
@@ -383,9 +390,10 @@ pub const RecordError = error{
     CorruptedData,
 };
 
-pub fn safeReadRecord(comptime T: type, file: std.fs.File) RecordError!T {
+pub fn safeReadRecord(comptime T: type, io: std.Io, file: std.Io.File) RecordError!T {
     var buffer: [@sizeOf(T)]u8 = undefined;
-    const bytes_read = file.read(&buffer) catch return error.CorruptedData;
+    var reader = file.readerStreaming(io, &.{});
+    const bytes_read = reader.interface.readSliceShort(&buffer) catch return error.CorruptedData;
 
     if (bytes_read == 0) return error.PartialRecord;
     if (bytes_read < @sizeOf(T)) return error.PartialRecord;
@@ -420,8 +428,8 @@ pub fn safeReadRecord(comptime T: type, file: std.fs.File) RecordError!T {
 
 ### Related Functions
 
-- `std.fs.File.read()` - Read bytes from file
-- `std.fs.File.seekTo()` - Seek to position
+- `std.Io.File.readStreaming()` - Read bytes from file
+- `std.Io.File.Reader.seekTo()` - Seek to position
 - `std.mem.bytesAsSlice()` - Reinterpret bytes as typed slice
 - `@bitCast()` - Convert between types of same size
 - `std.posix.mmap()` - Memory-map a file

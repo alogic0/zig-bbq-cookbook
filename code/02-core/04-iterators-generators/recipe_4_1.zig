@@ -1,5 +1,5 @@
 // Recipe 4.1: Manually consuming an iterator
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates the standard Zig iterator pattern using next()
 // returning ?T, and how to manually consume iterators.
@@ -138,7 +138,7 @@ pub fn MapIterator(comptime T: type, comptime R: type) type {
 // ANCHOR: consumer_functions
 /// Consume iterator and collect into ArrayList
 pub fn collect(comptime T: type, allocator: std.mem.Allocator, iter: anytype) !std.ArrayList(T) {
-    var list: std.ArrayList(T) = .{};
+    var list: std.ArrayList(T) = .empty;
     errdefer list.deinit(allocator);
 
     while (iter.next()) |item| {
@@ -348,7 +348,7 @@ test "chaining filter and map" {
     var filter_iter = FilterIterator(i32).init(&items, isEven);
 
     // Collect filtered items
-    var evens: std.ArrayList(i32) = .{};
+    var evens: std.ArrayList(i32) = .empty;
     defer evens.deinit(testing.allocator);
 
     while (filter_iter.next()) |item| {
@@ -358,9 +358,9 @@ test "chaining filter and map" {
     // Then square them
     var map_iter = MapIterator(i32, i32).init(evens.items, square);
 
-    try testing.expectEqual(@as(?i32, 4), map_iter.next());   // 2²
-    try testing.expectEqual(@as(?i32, 16), map_iter.next());  // 4²
-    try testing.expectEqual(@as(?i32, 36), map_iter.next());  // 6²
+    try testing.expectEqual(@as(?i32, 4), map_iter.next()); // 2²
+    try testing.expectEqual(@as(?i32, 16), map_iter.next()); // 4²
+    try testing.expectEqual(@as(?i32, 36), map_iter.next()); // 6²
     try testing.expectEqual(@as(?i32, null), map_iter.next());
 }
 

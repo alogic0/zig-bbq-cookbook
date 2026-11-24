@@ -10,13 +10,6 @@ Use adapter patterns, key extraction functions, or proxy objects to enable sorti
 
 ```zig
 {{#include ../../../code/02-core/01-data-structures/recipe_1_14.zig:key_extraction_sort}}
-
-    sortByPriority(&tasks);
-
-    for (tasks) |task| {
-        std.debug.print("Task {}: {s}\n", .{ task.id, task.priority });
-    }
-}
 ```
 
 ## Discussion
@@ -146,8 +139,8 @@ const Item = union(enum) {
     }
 
     fn compare(a: Item, b: Item) bool {
-        const tag_a = @intFromEnum(a);
-        const tag_b = @intFromEnum(b);
+        const tag_a = @backingInt(a);
+        const tag_b = @backingInt(b);
 
         if (tag_a != tag_b) return tag_a < tag_b;
 
@@ -225,20 +218,50 @@ const Config = struct {
 };
 
 fn sortConfigs(allocator: std.mem.Allocator, configs: []Config) !void {
-    const Context = struct {
-        allocator: std.mem.Allocator,
+    if (configs.len <= 1) return;
 
-        fn lessThan(self: @This(), a: Config, b: Config) bool {
-            const str_a = a.toSortString(self.allocator) catch return false;
-            defer self.allocator.free(str_a);
-            const str_b = b.toSortString(self.allocator) catch return false;
-            defer self.allocator.free(str_b);
-
-            return std.mem.order(u8, str_a, str_b) == .lt;
-        }
+    const Proxy = struct {
+        index: usize,
+        sort_string: []u8,
     };
 
-    std.mem.sort(Config, configs, Context{ .allocator = allocator }, Context.lessThan);
+    var proxies = try allocator.alloc(Proxy, configs.len);
+    var initialized: usize = 0;
+
+    defer {
+        for (proxies[0..initialized]) |proxy| {
+            allocator.free(proxy.sort_string);
+        }
+        allocator.free(proxies);
+    }
+
+    // Phase 1: Pre-compute all sort strings once (O(n) allocations)
+    for (configs, 0..) |config, i| {
+        const sort_str = try config.toSortString(allocator);
+        proxies[i] = .{ .index = i, .sort_string = sort_str };
+        initialized += 1;
+    }
+
+    // Phase 2: Sort proxies by pre-computed strings (no allocations)
+    std.mem.sort(Proxy, proxies, {}, struct {
+        fn lessThan(_: void, a: Proxy, b: Proxy) bool {
+            return switch (std.mem.order(u8, a.sort_string, b.sort_string)) {
+                .lt => true,
+                .gt => false,
+                .eq => a.index < b.index, // Stable sort
+            };
+        }
+    }.lessThan);
+
+    // Phase 3: Reorder configs array using scratch buffer
+    var scratch = try allocator.alloc(Config, configs.len);
+    defer allocator.free(scratch);
+
+    for (proxies, 0..) |proxy, i| {
+        scratch[i] = configs[proxy.index];
+    }
+
+    @memcpy(configs, scratch);
 }
 ```
 
@@ -249,18 +272,10 @@ Use hashing for deterministic ordering:
 ```zig
 const ComplexObject = struct {
     data: []const u8,
-    metadata: std.StringHashMap([]const u8),
 
     fn hash(self: ComplexObject) u64 {
         var hasher = std.hash.Wyhash.init(0);
         hasher.update(self.data);
-
-        var it = self.metadata.iterator();
-        while (it.next()) |entry| {
-            hasher.update(entry.key_ptr.*);
-            hasher.update(entry.value_ptr.*);
-        }
-
         return hasher.final();
     }
 };
@@ -282,10 +297,10 @@ Sort pointers using dereferenced comparison:
 fn sortPointers(
     comptime T: type,
     ptrs: []*T,
-    compareFn: fn (T, T) bool,
+    compareFn: *const fn (T, T) bool,
 ) void {
     const Context = struct {
-        compare: fn (T, T) bool,
+        compare: *const fn (T, T) bool,
 
         fn lessThan(self: @This(), a: *T, b: *T) bool {
             return self.compare(a.*, b.*);
@@ -354,12 +369,44 @@ const User = struct {
     }
 };
 
-fn sortByEngagement(users: []User) void {
-    std.mem.sort(User, users, {}, struct {
-        fn lessThan(_: void, a: User, b: User) bool {
-            return a.engagementScore() > b.engagementScore();
+fn sortByEngagement(allocator: std.mem.Allocator, users: []User) !void {
+    if (users.len <= 1) return;
+
+    const Proxy = struct {
+        index: usize,
+        score: f32,
+    };
+
+    var proxies = try allocator.alloc(Proxy, users.len);
+    defer allocator.free(proxies);
+
+    // Phase 1: Pre-compute all engagement scores once
+    for (users, 0..) |user, i| {
+        proxies[i] = .{
+            .index = i,
+            .score = user.engagementScore(),
+        };
+    }
+
+    // Phase 2: Sort proxies by pre-computed scores (cheap f32 comparison)
+    std.mem.sort(Proxy, proxies, {}, struct {
+        fn lessThan(_: void, a: Proxy, b: Proxy) bool {
+            if (a.score != b.score) {
+                return a.score > b.score; // Descending order
+            }
+            return a.index < b.index; // Stable sort
         }
     }.lessThan);
+
+    // Phase 3: Reorder users array using scratch buffer
+    var scratch = try allocator.alloc(User, users.len);
+    defer allocator.free(scratch);
+
+    for (proxies, 0..) |proxy, i| {
+        scratch[i] = users[proxy.index];
+    }
+
+    @memcpy(users, scratch);
 }
 ```
 
@@ -410,7 +457,7 @@ Handle types with hidden internals:
 const OpaqueHandle = opaque {};
 
 const Resource = struct {
-    handle: *OpaqueHandle,
+    handle: ?*OpaqueHandle,
     id: u64,
     name: []const u8,
 };

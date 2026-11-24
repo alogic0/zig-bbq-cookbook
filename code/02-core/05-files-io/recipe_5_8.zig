@@ -4,22 +4,23 @@ const std = @import("std");
 /// Basic record iterator
 pub fn RecordIterator(comptime T: type) type {
     return struct {
-        file: std.fs.File,
+        file: std.Io.File,
         buffer: [@sizeOf(T)]u8 = undefined,
 
         const Self = @This();
 
-        pub fn init(file: std.fs.File) Self {
+        pub fn init(file: std.Io.File) Self {
             return .{ .file = file };
         }
 
-        pub fn next(self: *Self) !?T {
-            const bytes_read = try self.file.read(&self.buffer);
+        pub fn next(self: *Self, io: std.Io) !?T {
+            var reader = self.file.readerStreaming(io, &.{});
+            const bytes_read = try reader.interface.readSliceShort(&self.buffer);
 
             if (bytes_read == 0) return null;
             if (bytes_read < @sizeOf(T)) return error.PartialRecord;
 
-            return @bitCast(self.buffer);
+            return std.mem.bytesToValue(T, &self.buffer);
         }
     };
 }
@@ -27,7 +28,7 @@ pub fn RecordIterator(comptime T: type) type {
 /// Buffered record iterator for better performance
 pub fn BufferedRecordIterator(comptime T: type, comptime buffer_count: usize) type {
     return struct {
-        file: std.fs.File,
+        file: std.Io.File,
         buffer: [buffer_count * @sizeOf(T)]u8 = undefined,
         position: usize = 0,
         count: usize = 0,
@@ -35,14 +36,15 @@ pub fn BufferedRecordIterator(comptime T: type, comptime buffer_count: usize) ty
         const Self = @This();
         const record_size = @sizeOf(T);
 
-        pub fn init(file: std.fs.File) Self {
+        pub fn init(file: std.Io.File) Self {
             return .{ .file = file };
         }
 
-        pub fn next(self: *Self) !?T {
+        pub fn next(self: *Self, io: std.Io) !?T {
             // Refill buffer if empty
             if (self.position >= self.count) {
-                const bytes_read = try self.file.read(&self.buffer);
+                var reader = self.file.readerStreaming(io, &.{});
+                const bytes_read = try reader.interface.readSliceShort(&self.buffer);
                 if (bytes_read == 0) return null;
 
                 self.count = bytes_read / record_size;
@@ -58,7 +60,7 @@ pub fn BufferedRecordIterator(comptime T: type, comptime buffer_count: usize) ty
             const record_bytes = self.buffer[offset..][0..record_size];
             self.position += 1;
 
-            return @bitCast(record_bytes.*);
+            return std.mem.bytesToValue(T, record_bytes);
         }
     };
 }
@@ -68,71 +70,75 @@ pub fn BufferedRecordIterator(comptime T: type, comptime buffer_count: usize) ty
 /// Random-access record file
 pub fn RecordFile(comptime T: type) type {
     return struct {
-        file: std.fs.File,
+        file: std.Io.File,
+        position: u64 = 0,
 
         const Self = @This();
         const record_size = @sizeOf(T);
 
-        pub fn init(file: std.fs.File) Self {
+        pub fn init(file: std.Io.File) Self {
             return .{ .file = file };
         }
 
         pub fn seekToRecord(self: *Self, index: usize) !void {
-            try self.file.seekTo(index * record_size);
+            self.position = index * record_size;
         }
 
-        pub fn readRecord(self: *Self) !T {
+        pub fn readRecord(self: *Self, io: std.Io) !T {
             var buffer: [record_size]u8 = undefined;
-            const bytes_read = try self.file.read(&buffer);
+            const bytes_read = try self.file.readPositionalAll(io, &buffer, self.position);
+            self.position += bytes_read;
 
             if (bytes_read < record_size) return error.PartialRecord;
 
-            return @bitCast(buffer);
+            return std.mem.bytesToValue(T, &buffer);
         }
 
-        pub fn writeRecord(self: *Self, record: T) !void {
-            const bytes: [record_size]u8 = @bitCast(record);
-            try self.file.writeAll(&bytes);
+        pub fn writeRecord(self: *Self, io: std.Io, record: T) !void {
+            const bytes: [record_size]u8 = std.mem.toBytes(record);
+            try self.file.writePositionalAll(io, &bytes, self.position);
+            self.position += bytes.len;
         }
 
-        pub fn getRecordCount(self: *Self) !usize {
-            const size = (try self.file.stat()).size;
+        pub fn getRecordCount(self: *Self, io: std.Io) !usize {
+            const size = (try self.file.stat(io)).size;
             return size / record_size;
         }
     };
 }
 
 /// Read a record in reverse order
-pub fn readRecordReverse(comptime T: type, file: std.fs.File, index: usize) !T {
+pub fn readRecordReverse(io: std.Io, comptime T: type, file: std.Io.File, index: usize) !T {
     const record_size = @sizeOf(T);
     const offset = index * record_size;
 
-    try file.seekTo(offset);
-
     var buffer: [record_size]u8 = undefined;
-    const bytes_read = try file.read(&buffer);
+    const bytes_read = try file.readPositionalAll(io, &buffer, offset);
 
     if (bytes_read < record_size) return error.PartialRecord;
 
-    return @bitCast(buffer);
+    return std.mem.bytesToValue(T, &buffer);
 }
 // ANCHOR_END: random_access
 
 // ANCHOR: batch_processing
 /// Process records in batches
 pub fn processBatch(
+    io: std.Io,
     comptime T: type,
-    file: std.fs.File,
+    file: std.Io.File,
     allocator: std.mem.Allocator,
     batch_size: usize,
     processor: *const fn ([]const T) anyerror!void,
 ) !void {
     const record_size = @sizeOf(T);
+    if (batch_size == 0 or record_size == 0) return error.InvalidBatchSize;
     const buffer = try allocator.alignedAlloc(u8, std.mem.Alignment.of(T), batch_size * record_size);
     defer allocator.free(buffer);
 
     while (true) {
-        const bytes_read = try file.read(buffer);
+        var reader = file.readerStreaming(io, &.{});
+        const bytes_read = try reader.interface.readSliceShort(buffer);
         if (bytes_read == 0) break;
 
         const record_count = bytes_read / record_size;
@@ -165,13 +171,14 @@ const PlayerRecord = extern struct {
 // Tests
 
 test "basic record iterator" {
+    const io = std.testing.io;
     const test_path = "/tmp/test_records.dat";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
     // Write test records
     {
-        const file = try std.fs.cwd().createFile(test_path, .{});
-        defer file.close();
+        const file = try std.Io.Dir.cwd().createFile(io, test_path, .{});
+        defer file.close(io);
 
         const records = [_]SimpleRecord{
             .{ .id = 1, .value = 1.5, .flags = 0 },
@@ -180,38 +187,39 @@ test "basic record iterator" {
         };
 
         for (records) |record| {
-            const bytes: [@sizeOf(SimpleRecord)]u8 = @bitCast(record);
-            try file.writeAll(&bytes);
+            const bytes: [@sizeOf(SimpleRecord)]u8 = std.mem.toBytes(record);
+            try file.writeStreamingAll(io, &bytes);
         }
     }
 
     // Read and verify
-    const file = try std.fs.cwd().openFile(test_path, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().openFile(io, test_path, .{});
+    defer file.close(io);
 
     var iter = RecordIterator(SimpleRecord).init(file);
 
-    const r1 = (try iter.next()).?;
+    const r1 = (try iter.next(io)).?;
     try std.testing.expectEqual(@as(u32, 1), r1.id);
     try std.testing.expectEqual(@as(f32, 1.5), r1.value);
 
-    const r2 = (try iter.next()).?;
+    const r2 = (try iter.next(io)).?;
     try std.testing.expectEqual(@as(u32, 2), r2.id);
 
-    const r3 = (try iter.next()).?;
+    const r3 = (try iter.next(io)).?;
     try std.testing.expectEqual(@as(u32, 3), r3.id);
 
-    try std.testing.expectEqual(@as(?SimpleRecord, null), try iter.next());
+    try std.testing.expectEqual(@as(?SimpleRecord, null), try iter.next(io));
 }
 
 test "buffered record iterator" {
+    const io = std.testing.io;
     const test_path = "/tmp/test_buffered_records.dat";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
     // Write many records
     {
-        const file = try std.fs.cwd().createFile(test_path, .{});
-        defer file.close();
+        const file = try std.Io.Dir.cwd().createFile(io, test_path, .{});
+        defer file.close(io);
 
         var i: u32 = 0;
         while (i < 100) : (i += 1) {
@@ -220,19 +228,19 @@ test "buffered record iterator" {
                 .value = @floatFromInt(i),
                 .flags = @intCast(i % 256),
             };
-            const bytes: [@sizeOf(SimpleRecord)]u8 = @bitCast(record);
-            try file.writeAll(&bytes);
+            const bytes: [@sizeOf(SimpleRecord)]u8 = std.mem.toBytes(record);
+            try file.writeStreamingAll(io, &bytes);
         }
     }
 
     // Read with buffered iterator
-    const file = try std.fs.cwd().openFile(test_path, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().openFile(io, test_path, .{});
+    defer file.close(io);
 
     var iter = BufferedRecordIterator(SimpleRecord, 10).init(file);
     var count: u32 = 0;
 
-    while (try iter.next()) |record| {
+    while (try iter.next(io)) |record| {
         try std.testing.expectEqual(count, record.id);
         count += 1;
     }
@@ -241,13 +249,14 @@ test "buffered record iterator" {
 }
 
 test "record file random access" {
+    const io = std.testing.io;
     const test_path = "/tmp/test_random_access.dat";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
     // Write records
     {
-        const file = try std.fs.cwd().createFile(test_path, .{});
-        defer file.close();
+        const file = try std.Io.Dir.cwd().createFile(io, test_path, .{});
+        defer file.close(io);
 
         var record_file = RecordFile(PlayerRecord).init(file);
 
@@ -259,40 +268,41 @@ test "record file random access" {
                 .level = @intCast(i + 1),
                 .lives = 3,
             };
-            try record_file.writeRecord(record);
+            try record_file.writeRecord(io, record);
         }
     }
 
     // Read random access
-    const file = try std.fs.cwd().openFile(test_path, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().openFile(io, test_path, .{});
+    defer file.close(io);
 
     var record_file = RecordFile(PlayerRecord).init(file);
 
     // Get count
-    const count = try record_file.getRecordCount();
+    const count = try record_file.getRecordCount(io);
     try std.testing.expectEqual(@as(usize, 10), count);
 
     // Seek to record 5
     try record_file.seekToRecord(5);
-    const r5 = try record_file.readRecord();
+    const r5 = try record_file.readRecord(io);
     try std.testing.expectEqual(@as(u32, 5), r5.player_id);
     try std.testing.expectEqual(@as(u32, 500), r5.score);
 
     // Seek to record 0
     try record_file.seekToRecord(0);
-    const r0 = try record_file.readRecord();
+    const r0 = try record_file.readRecord(io);
     try std.testing.expectEqual(@as(u32, 0), r0.player_id);
 }
 
 test "read record in reverse" {
+    const io = std.testing.io;
     const test_path = "/tmp/test_reverse.dat";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
     // Write records
     {
-        const file = try std.fs.cwd().createFile(test_path, .{});
-        defer file.close();
+        const file = try std.Io.Dir.cwd().createFile(io, test_path, .{});
+        defer file.close(io);
 
         var i: u32 = 0;
         while (i < 5) : (i += 1) {
@@ -301,31 +311,32 @@ test "read record in reverse" {
                 .value = @floatFromInt(i),
                 .flags = @intCast(i),
             };
-            const bytes: [@sizeOf(SimpleRecord)]u8 = @bitCast(record);
-            try file.writeAll(&bytes);
+            const bytes: [@sizeOf(SimpleRecord)]u8 = std.mem.toBytes(record);
+            try file.writeStreamingAll(io, &bytes);
         }
     }
 
     // Read in reverse
-    const file = try std.fs.cwd().openFile(test_path, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().openFile(io, test_path, .{});
+    defer file.close(io);
 
     var index: usize = 5;
     while (index > 0) {
         index -= 1;
-        const record = try readRecordReverse(SimpleRecord, file, index);
+        const record = try readRecordReverse(io, SimpleRecord, file, index);
         try std.testing.expectEqual(@as(u32, @intCast(index)), record.id);
     }
 }
 
 test "batch processing" {
+    const io = std.testing.io;
     const test_path = "/tmp/test_batch.dat";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
     // Write records
     {
-        const file = try std.fs.cwd().createFile(test_path, .{});
-        defer file.close();
+        const file = try std.Io.Dir.cwd().createFile(io, test_path, .{});
+        defer file.close(io);
 
         var i: u32 = 0;
         while (i < 20) : (i += 1) {
@@ -334,14 +345,14 @@ test "batch processing" {
                 .value = @floatFromInt(i),
                 .flags = 0,
             };
-            const bytes: [@sizeOf(SimpleRecord)]u8 = @bitCast(record);
-            try file.writeAll(&bytes);
+            const bytes: [@sizeOf(SimpleRecord)]u8 = std.mem.toBytes(record);
+            try file.writeStreamingAll(io, &bytes);
         }
     }
 
     // Process in batches
-    const file = try std.fs.cwd().openFile(test_path, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().openFile(io, test_path, .{});
+    defer file.close(io);
 
     const TestContext = struct {
         var total: u32 = 0;
@@ -354,60 +365,63 @@ test "batch processing" {
     };
 
     TestContext.total = 0;
-    try processBatch(SimpleRecord, file, std.testing.allocator, 5, TestContext.processor);
+    try processBatch(io, SimpleRecord, file, std.testing.allocator, 5, TestContext.processor);
 
     try std.testing.expectEqual(@as(u32, 20), TestContext.total);
 }
 
 test "empty file iteration" {
+    const io = std.testing.io;
     const test_path = "/tmp/test_empty.dat";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
     // Create empty file
     {
-        const file = try std.fs.cwd().createFile(test_path, .{});
-        defer file.close();
+        const file = try std.Io.Dir.cwd().createFile(io, test_path, .{});
+        defer file.close(io);
     }
 
     // Iterate
-    const file = try std.fs.cwd().openFile(test_path, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().openFile(io, test_path, .{});
+    defer file.close(io);
 
     var iter = RecordIterator(SimpleRecord).init(file);
-    try std.testing.expectEqual(@as(?SimpleRecord, null), try iter.next());
+    try std.testing.expectEqual(@as(?SimpleRecord, null), try iter.next(io));
 }
 
 test "partial record detection" {
+    const io = std.testing.io;
     const test_path = "/tmp/test_partial.dat";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
     // Write incomplete record
     {
-        const file = try std.fs.cwd().createFile(test_path, .{});
-        defer file.close();
+        const file = try std.Io.Dir.cwd().createFile(io, test_path, .{});
+        defer file.close(io);
 
         const partial_data = [_]u8{ 1, 2, 3, 4, 5 }; // Less than record size
-        try file.writeAll(&partial_data);
+        try file.writeStreamingAll(io, &partial_data);
     }
 
     // Try to read
-    const file = try std.fs.cwd().openFile(test_path, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().openFile(io, test_path, .{});
+    defer file.close(io);
 
     var iter = RecordIterator(SimpleRecord).init(file);
-    const result = iter.next();
+    const result = iter.next(io);
 
     try std.testing.expectError(error.PartialRecord, result);
 }
 
 test "record file update" {
+    const io = std.testing.io;
     const test_path = "/tmp/test_update.dat";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
     // Write initial records
     {
-        const file = try std.fs.cwd().createFile(test_path, .{});
-        defer file.close();
+        const file = try std.Io.Dir.cwd().createFile(io, test_path, .{});
+        defer file.close(io);
 
         var record_file = RecordFile(PlayerRecord).init(file);
 
@@ -419,14 +433,14 @@ test "record file update" {
                 .level = 1,
                 .lives = 3,
             };
-            try record_file.writeRecord(record);
+            try record_file.writeRecord(io, record);
         }
     }
 
     // Update record 2
     {
-        const file = try std.fs.cwd().openFile(test_path, .{ .mode = .read_write });
-        defer file.close();
+        const file = try std.Io.Dir.cwd().openFile(io, test_path, .{ .mode = .read_write });
+        defer file.close(io);
 
         var record_file = RecordFile(PlayerRecord).init(file);
 
@@ -437,18 +451,18 @@ test "record file update" {
             .level = 10,
             .lives = 1,
         };
-        try record_file.writeRecord(updated);
+        try record_file.writeRecord(io, updated);
     }
 
     // Verify update
     {
-        const file = try std.fs.cwd().openFile(test_path, .{});
-        defer file.close();
+        const file = try std.Io.Dir.cwd().openFile(io, test_path, .{});
+        defer file.close(io);
 
         var record_file = RecordFile(PlayerRecord).init(file);
 
         try record_file.seekToRecord(2);
-        const record = try record_file.readRecord();
+        const record = try record_file.readRecord(io);
 
         try std.testing.expectEqual(@as(u32, 9999), record.score);
         try std.testing.expectEqual(@as(u16, 10), record.level);
@@ -456,15 +470,16 @@ test "record file update" {
 }
 
 test "large file iteration" {
+    const io = std.testing.io;
     const test_path = "/tmp/test_large.dat";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
     const record_count = 10000;
 
     // Write large file
     {
-        const file = try std.fs.cwd().createFile(test_path, .{});
-        defer file.close();
+        const file = try std.Io.Dir.cwd().createFile(io, test_path, .{});
+        defer file.close(io);
 
         var i: u32 = 0;
         while (i < record_count) : (i += 1) {
@@ -473,19 +488,19 @@ test "large file iteration" {
                 .value = @floatFromInt(i),
                 .flags = @intCast(i % 256),
             };
-            const bytes: [@sizeOf(SimpleRecord)]u8 = @bitCast(record);
-            try file.writeAll(&bytes);
+            const bytes: [@sizeOf(SimpleRecord)]u8 = std.mem.toBytes(record);
+            try file.writeStreamingAll(io, &bytes);
         }
     }
 
     // Read and verify
-    const file = try std.fs.cwd().openFile(test_path, .{});
-    defer file.close();
+    const file = try std.Io.Dir.cwd().openFile(io, test_path, .{});
+    defer file.close(io);
 
     var iter = BufferedRecordIterator(SimpleRecord, 100).init(file);
     var count: u32 = 0;
 
-    while (try iter.next()) |record| {
+    while (try iter.next(io)) |record| {
         try std.testing.expectEqual(count, record.id);
         count += 1;
     }
@@ -494,28 +509,29 @@ test "large file iteration" {
 }
 
 test "mixed read and write" {
+    const io = std.testing.io;
     const test_path = "/tmp/test_mixed.dat";
-    defer std.fs.cwd().deleteFile(test_path) catch {};
+    defer std.Io.Dir.cwd().deleteFile(io, test_path) catch {};
 
-    const file = try std.fs.cwd().createFile(test_path, .{ .read = true });
-    defer file.close();
+    const file = try std.Io.Dir.cwd().createFile(io, test_path, .{ .read = true });
+    defer file.close(io);
 
     var record_file = RecordFile(SimpleRecord).init(file);
 
     // Write
-    try record_file.writeRecord(.{ .id = 1, .value = 1.0, .flags = 0 });
-    try record_file.writeRecord(.{ .id = 2, .value = 2.0, .flags = 0 });
+    try record_file.writeRecord(io, .{ .id = 1, .value = 1.0, .flags = 0 });
+    try record_file.writeRecord(io, .{ .id = 2, .value = 2.0, .flags = 0 });
 
     // Seek and read
     try record_file.seekToRecord(0);
-    const r1 = try record_file.readRecord();
+    const r1 = try record_file.readRecord(io);
     try std.testing.expectEqual(@as(u32, 1), r1.id);
 
     // Write another
     try record_file.seekToRecord(2);
-    try record_file.writeRecord(.{ .id = 3, .value = 3.0, .flags = 0 });
+    try record_file.writeRecord(io, .{ .id = 3, .value = 3.0, .flags = 0 });
 
     // Verify count
-    const count = try record_file.getRecordCount();
+    const count = try record_file.getRecordCount(io);
     try std.testing.expectEqual(@as(usize, 3), count);
 }

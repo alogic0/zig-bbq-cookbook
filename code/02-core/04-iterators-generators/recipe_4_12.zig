@@ -1,5 +1,5 @@
 // Recipe 4.12: Iterating on items in separate containers (Chain iterators)
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates how to chain multiple sequences together to iterate
 // over them as a single continuous sequence.

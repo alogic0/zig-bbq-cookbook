@@ -3,26 +3,25 @@ const std = @import("std");
 // ANCHOR: string_buffer_io
 /// Parse a number from a string buffer
 pub fn parseFromString(data: []const u8) !u32 {
-    var fbs = std.io.fixedBufferStream(data);
-    const reader = fbs.reader();
+    var fbs = std.Io.Reader.fixed(data);
+    const reader = &fbs;
 
     // Read line by line
-    var line_buf: [64]u8 = undefined;
-    const line = try reader.readUntilDelimiter(&line_buf, '\n');
+    const line = (try reader.takeDelimiter('\n')) orelse return error.EndOfStream;
 
     return try std.fmt.parseInt(u32, line, 10);
 }
 
 /// Format a log message using a buffer stream
-pub fn formatMessage(allocator: std.mem.Allocator, level: []const u8, text: []const u8) ![]u8 {
+pub fn formatMessage(io: std.Io, allocator: std.mem.Allocator, level: []const u8, text: []const u8) ![]u8 {
     var buffer: [512]u8 = undefined;
-    var fbs = std.io.fixedBufferStream(&buffer);
-    const writer = fbs.writer();
+    var fbs = std.Io.Writer.fixed(&buffer);
+    const writer = &fbs;
 
-    const timestamp = std.time.timestamp();
+    const timestamp = std.Io.Clock.real.now(io).toSeconds();
     try writer.print("[{d}] {s}: {s}", .{ timestamp, level, text });
 
-    return try allocator.dupe(u8, fbs.getWritten());
+    return try allocator.dupe(u8, fbs.buffered());
 }
 
 /// Item for report building
@@ -34,8 +33,8 @@ pub const Item = struct {
 /// Build a formatted report
 pub fn buildReport(allocator: std.mem.Allocator, items: []const Item) ![]u8 {
     var buffer: [4096]u8 = undefined;
-    var fbs = std.io.fixedBufferStream(&buffer);
-    const writer = fbs.writer();
+    var fbs = std.Io.Writer.fixed(&buffer);
+    const writer = &fbs;
 
     try writer.writeAll("REPORT\n");
     try writer.writeAll("======\n\n");
@@ -46,7 +45,7 @@ pub fn buildReport(allocator: std.mem.Allocator, items: []const Item) ![]u8 {
 
     try writer.writeAll("\n");
 
-    return try allocator.dupe(u8, fbs.getWritten());
+    return try allocator.dupe(u8, fbs.buffered());
 }
 // ANCHOR_END: string_buffer_io
 
@@ -58,15 +57,15 @@ fn writeData(writer: anytype, value: u32) !void {
 
 /// Parse binary header from memory
 pub fn parseHeader(data: []const u8) !struct { magic: u32, version: u16 } {
-    var fbs = std.io.fixedBufferStream(data);
-    const reader = fbs.reader();
+    var fbs = std.Io.Reader.fixed(data);
+    const reader = &fbs;
 
     var buf: [4]u8 = undefined;
-    _ = try reader.read(&buf);
+    _ = try reader.readSliceShort(&buf);
     const magic = std.mem.readInt(u32, &buf, .little);
 
     var buf2: [2]u8 = undefined;
-    _ = try reader.read(&buf2);
+    _ = try reader.readSliceShort(&buf2);
     const version = std.mem.readInt(u16, &buf2, .little);
 
     return .{ .magic = magic, .version = version };
@@ -75,8 +74,8 @@ pub fn parseHeader(data: []const u8) !struct { magic: u32, version: u16 } {
 /// Build a binary packet
 pub fn buildPacket(allocator: std.mem.Allocator, msg_type: u8, payload: []const u8) ![]u8 {
     var buffer: [1024]u8 = undefined;
-    var fbs = std.io.fixedBufferStream(&buffer);
-    const writer = fbs.writer();
+    var fbs = std.Io.Writer.fixed(&buffer);
+    const writer = &fbs;
 
     // Write header
     try writer.writeByte(msg_type);
@@ -88,7 +87,7 @@ pub fn buildPacket(allocator: std.mem.Allocator, msg_type: u8, payload: []const 
     // Write payload
     try writer.writeAll(payload);
 
-    return try allocator.dupe(u8, fbs.getWritten());
+    return try allocator.dupe(u8, fbs.buffered());
 }
 // ANCHOR_END: binary_buffers
 
@@ -96,15 +95,15 @@ pub fn buildPacket(allocator: std.mem.Allocator, msg_type: u8, payload: []const 
 
 test "basic string I/O" {
     var buffer: [100]u8 = undefined;
-    var fbs = std.io.fixedBufferStream(&buffer);
+    var fbs = std.Io.Writer.fixed(&buffer);
 
     // Write to buffer
-    const writer = fbs.writer();
+    const writer = &fbs;
     try writer.writeAll("Hello, ");
     try writer.print("{s}!", .{"World"});
 
     // Get written data
-    const written = fbs.getWritten();
+    const written = fbs.buffered();
     try std.testing.expectEqualStrings("Hello, World!", written);
 }
 
@@ -115,8 +114,9 @@ test "parse from string" {
 }
 
 test "format message" {
+    const io = std.testing.io;
     const allocator = std.testing.allocator;
-    const result = try formatMessage(allocator, "INFO", "test message");
+    const result = try formatMessage(io, allocator, "INFO", "test message");
     defer allocator.free(result);
 
     // Check that it contains the expected parts
@@ -126,38 +126,38 @@ test "format message" {
 
 test "seeking in buffer" {
     var buffer: [100]u8 = undefined;
-    var fbs = std.io.fixedBufferStream(&buffer);
-    const writer = fbs.writer();
+    var fbs = std.Io.Writer.fixed(&buffer);
+    const writer = &fbs;
 
     // Write data
     try writer.writeAll("0123456789");
 
     // Seek to position 5
-    fbs.pos = 5;
+    fbs.end = 5;
 
     // Overwrite from position 5
     try writer.writeAll("ABCDE");
 
-    const written = fbs.getWritten();
+    const written = fbs.buffered();
     try std.testing.expectEqualStrings("01234ABCDE", written);
 }
 
 test "write then read" {
     var buffer: [100]u8 = undefined;
-    var fbs = std.io.fixedBufferStream(&buffer);
+    var fbs = std.Io.Writer.fixed(&buffer);
 
     // Write data
-    const writer = fbs.writer();
+    const writer = &fbs;
     try writer.writeAll("test data");
 
     // Get what was written
-    const written = fbs.getWritten();
+    const written = fbs.buffered();
 
     // Create new stream over written data for reading
-    var read_fbs = std.io.fixedBufferStream(written);
-    const reader = read_fbs.reader();
+    var read_fbs = std.Io.Reader.fixed(written);
+    const reader = &read_fbs;
     var read_buf: [10]u8 = undefined;
-    const bytes_read = try reader.read(&read_buf);
+    const bytes_read = try reader.readSliceShort(&read_buf);
 
     try std.testing.expectEqualStrings("test data", read_buf[0..bytes_read]);
 }
@@ -181,17 +181,17 @@ test "build report" {
 
 test "writeData output" {
     var buffer: [100]u8 = undefined;
-    var fbs = std.io.fixedBufferStream(&buffer);
+    var fbs = std.Io.Writer.fixed(&buffer);
 
-    try writeData(fbs.writer(), 42);
+    try writeData(&fbs, 42);
 
-    try std.testing.expectEqualStrings("Value: 42\n", fbs.getWritten());
+    try std.testing.expectEqualStrings("Value: 42\n", fbs.buffered());
 }
 
 test "parse binary header" {
     var buffer: [6]u8 = undefined;
-    var fbs = std.io.fixedBufferStream(&buffer);
-    const writer = fbs.writer();
+    var fbs = std.Io.Writer.fixed(&buffer);
+    const writer = &fbs;
 
     // Write header
     var magic_buf: [4]u8 = undefined;
@@ -224,14 +224,12 @@ test "build packet" {
 
 test "dynamic string building" {
     const allocator = std.testing.allocator;
-    var list: std.ArrayList(u8) = .{};
+    var list: std.ArrayList(u8) = .empty;
     defer list.deinit(allocator);
-
-    const writer = list.writer(allocator);
 
     var i: u32 = 0;
     while (i < 10) : (i += 1) {
-        try writer.print("{d} ", .{i});
+        try list.print(allocator, "{d} ", .{i});
     }
 
     const result = try list.toOwnedSlice(allocator);
@@ -242,136 +240,133 @@ test "dynamic string building" {
 
 test "buffer overflow" {
     var buffer: [10]u8 = undefined;
-    var fbs = std.io.fixedBufferStream(&buffer);
-    const writer = fbs.writer();
+    var fbs = std.Io.Writer.fixed(&buffer);
+    const writer = &fbs;
 
     const result = writer.writeAll("This is too long");
-    try std.testing.expectError(error.NoSpaceLeft, result);
+    try std.testing.expectError(error.WriteFailed, result);
 }
 
 test "multiple writes and reads" {
     var buffer: [100]u8 = undefined;
-    var fbs = std.io.fixedBufferStream(&buffer);
+    var fbs = std.Io.Writer.fixed(&buffer);
 
     // Write multiple items
-    const writer = fbs.writer();
+    const writer = &fbs;
     try writer.writeAll("line 1\n");
     try writer.writeAll("line 2\n");
     try writer.writeAll("line 3\n");
 
     // Reset and read
-    fbs.pos = 0;
-    const reader = fbs.reader();
+    var read_stream = std.Io.Reader.fixed(fbs.buffered());
+    const reader = &read_stream;
 
-    var line_buf: [20]u8 = undefined;
-
-    const line1 = try reader.readUntilDelimiter(&line_buf, '\n');
+    const line1 = (try reader.takeDelimiter('\n')) orelse return error.EndOfStream;
     try std.testing.expectEqualStrings("line 1", line1);
 
-    const line2 = try reader.readUntilDelimiter(&line_buf, '\n');
+    const line2 = (try reader.takeDelimiter('\n')) orelse return error.EndOfStream;
     try std.testing.expectEqualStrings("line 2", line2);
 
-    const line3 = try reader.readUntilDelimiter(&line_buf, '\n');
+    const line3 = (try reader.takeDelimiter('\n')) orelse return error.EndOfStream;
     try std.testing.expectEqualStrings("line 3", line3);
 }
 
-test "getWritten vs getPos" {
+test "buffered bytes and writer end" {
     var buffer: [100]u8 = undefined;
-    var fbs = std.io.fixedBufferStream(&buffer);
-    const writer = fbs.writer();
+    var fbs = std.Io.Writer.fixed(&buffer);
+    const writer = &fbs;
 
     try writer.writeAll("test");
 
-    // pos tracks current position
-    try std.testing.expectEqual(@as(usize, 4), fbs.pos);
+    // end tracks the number of buffered bytes
+    try std.testing.expectEqual(@as(usize, 4), fbs.end);
 
-    // getWritten returns slice up to current position
-    try std.testing.expectEqualStrings("test", fbs.getWritten());
+    // buffered returns the initialized prefix
+    try std.testing.expectEqualStrings("test", fbs.buffered());
 }
 
 test "reset and reuse buffer" {
     var buffer: [100]u8 = undefined;
-    var fbs = std.io.fixedBufferStream(&buffer);
-    const writer = fbs.writer();
+    var fbs = std.Io.Writer.fixed(&buffer);
+    const writer = &fbs;
 
     // First use
     try writer.writeAll("first");
-    try std.testing.expectEqualStrings("first", fbs.getWritten());
+    try std.testing.expectEqualStrings("first", fbs.buffered());
 
     // Reset
-    fbs.reset();
-    try std.testing.expectEqual(@as(usize, 0), fbs.pos);
+    fbs.end = 0;
+    try std.testing.expectEqual(@as(usize, 0), fbs.end);
 
     // Second use
     try writer.writeAll("second");
-    try std.testing.expectEqualStrings("second", fbs.getWritten());
+    try std.testing.expectEqualStrings("second", fbs.buffered());
 }
 
 test "reader read methods" {
     const data = "Hello\nWorld\n123";
-    var fbs = std.io.fixedBufferStream(data);
-    const reader = fbs.reader();
+    var fbs = std.Io.Reader.fixed(data);
+    const reader = &fbs;
 
     // Read until delimiter
-    var buf: [20]u8 = undefined;
-    const line1 = try reader.readUntilDelimiter(&buf, '\n');
+    const line1 = (try reader.takeDelimiter('\n')) orelse return error.EndOfStream;
     try std.testing.expectEqualStrings("Hello", line1);
 
     // Read exact number of bytes
     var exact: [5]u8 = undefined;
-    try reader.readNoEof(&exact);
+    try reader.readSliceAll(&exact);
     try std.testing.expectEqualStrings("World", &exact);
 }
 
 test "counting bytes written" {
     var buffer: [100]u8 = undefined;
-    var fbs = std.io.fixedBufferStream(&buffer);
-    const writer = fbs.writer();
+    var fbs = std.Io.Writer.fixed(&buffer);
+    const writer = &fbs;
 
-    const start_pos = fbs.pos;
+    const start_pos = fbs.end;
     try writer.writeAll("test data");
-    const bytes_written = fbs.pos - start_pos;
+    const bytes_written = fbs.end - start_pos;
 
     try std.testing.expectEqual(@as(usize, 9), bytes_written);
 }
 
 test "partial reads" {
     const data = "0123456789";
-    var fbs = std.io.fixedBufferStream(data);
-    const reader = fbs.reader();
+    var fbs = std.Io.Reader.fixed(data);
+    const reader = &fbs;
 
     var buf: [5]u8 = undefined;
 
     // First read
-    const read1 = try reader.read(&buf);
+    const read1 = try reader.readSliceShort(&buf);
     try std.testing.expectEqual(@as(usize, 5), read1);
     try std.testing.expectEqualStrings("01234", buf[0..read1]);
 
     // Second read
-    const read2 = try reader.read(&buf);
+    const read2 = try reader.readSliceShort(&buf);
     try std.testing.expectEqual(@as(usize, 5), read2);
     try std.testing.expectEqualStrings("56789", buf[0..read2]);
 
     // Third read (EOF)
-    const read3 = try reader.read(&buf);
+    const read3 = try reader.readSliceShort(&buf);
     try std.testing.expectEqual(@as(usize, 0), read3);
 }
 
 test "mixing read and write operations" {
     var buffer: [100]u8 = undefined;
-    var fbs = std.io.fixedBufferStream(&buffer);
+    var fbs = std.Io.Writer.fixed(&buffer);
 
     // Write initial data
-    try fbs.writer().writeAll("initial");
+    try fbs.writeAll("initial");
 
     // Read from beginning
-    fbs.pos = 0;
+    var reader = std.Io.Reader.fixed(fbs.buffered());
     var read_buf: [7]u8 = undefined;
-    try fbs.reader().readNoEof(&read_buf);
+    try reader.readSliceAll(&read_buf);
     try std.testing.expectEqualStrings("initial", &read_buf);
 
     // Continue writing
-    try fbs.writer().writeAll(" more");
+    try fbs.writeAll(" more");
 
-    try std.testing.expectEqualStrings("initial more", fbs.getWritten());
+    try std.testing.expectEqualStrings("initial more", fbs.buffered());
 }

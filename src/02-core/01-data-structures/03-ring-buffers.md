@@ -53,31 +53,27 @@ For basic use cases, a simple array with modulo arithmetic works well:
 ```zig
 const RecentItems = struct {
     items: [10]i32,
-    next_index: usize,
-    filled: bool,
+    write_index: usize,
+    count: usize,
 
     pub fn init() RecentItems {
         return .{
-            .items = undefined,
-            .next_index = 0,
-            .filled = false,
+            .items = @as([10]i32, @splat(0)),
+            .write_index = 0,
+            .count = 0,
         };
     }
 
     pub fn add(self: *RecentItems, item: i32) void {
-        self.items[self.next_index] = item;
-        self.next_index += 1;
-        if (self.next_index >= self.items.len) {
-            self.next_index = 0;
-            self.filled = true;
+        self.items[self.write_index] = item;
+        self.write_index = (self.write_index + 1) % self.items.len;
+        if (self.count < self.items.len) {
+            self.count += 1;
         }
     }
 
-    pub fn getRecent(self: RecentItems) []const i32 {
-        if (!self.filled) {
-            return self.items[0..self.next_index];
-        }
-        return &self.items;
+    pub fn len(self: RecentItems) usize {
+        return self.count;
     }
 };
 ```
@@ -92,29 +88,37 @@ fn DynamicRingBuffer(comptime T: type) type {
         data: std.ArrayList(T),
         write_index: usize,
         capacity: usize,
+        allocator: std.mem.Allocator,
 
         const Self = @This();
 
         pub fn init(allocator: std.mem.Allocator, capacity: usize) !Self {
-            var data = try std.ArrayList(T).initCapacity(allocator, capacity);
+            // Validate capacity to prevent division by zero
+            if (capacity == 0) return error.InvalidCapacity;
+
             return .{
-                .data = data,
+                .data = std.ArrayList(T).empty,
                 .write_index = 0,
                 .capacity = capacity,
+                .allocator = allocator,
             };
         }
 
         pub fn deinit(self: *Self) void {
-            self.data.deinit();
+            self.data.deinit(self.allocator);
         }
 
         pub fn push(self: *Self, item: T) !void {
             if (self.data.items.len < self.capacity) {
-                try self.data.append(item);
+                try self.data.append(self.allocator, item);
             } else {
                 self.data.items[self.write_index] = item;
             }
             self.write_index = (self.write_index + 1) % self.capacity;
+        }
+
+        pub fn items(self: Self) []const T {
+            return self.data.items;
         }
     };
 }
@@ -132,7 +136,7 @@ const RollingAverage = struct {
 
     pub fn init() RollingAverage {
         return .{
-            .buffer = [_]f64{0.0} ** 10,
+            .buffer = @as([10]f64, @splat(0.0)),
             .index = 0,
             .count = 0,
         };

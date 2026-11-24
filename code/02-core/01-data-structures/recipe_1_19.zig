@@ -1,5 +1,5 @@
 // Recipe 1.19: Transforming and reducing data simultaneously
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates idiomatic approaches to transforming and reducing
 // data in Zig using explicit loops rather than functional-style chains.
@@ -36,7 +36,7 @@ pub fn mapThenReduce(
     mapFn: *const fn (T) R,
     reduceFn: *const fn (R, R) R,
 ) !R {
-    var mapped = std.ArrayList(R){};
+    var mapped = std.ArrayList(R).empty;
     defer mapped.deinit(allocator);
 
     // Transform phase

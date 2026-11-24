@@ -1,5 +1,5 @@
 // Recipe 3.5: Packing/unpacking large integers from bytes
-// Target Zig Version: 0.15.2
+// Target Zig Version: 0.17.0
 //
 // This recipe demonstrates converting integers to/from byte sequences with proper
 // endianness handling using std.mem functions for network protocols and binary formats.
