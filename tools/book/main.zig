@@ -295,19 +295,37 @@ fn writeSidebar(w: *Writer, config: Config, entries: []const core.Entry, current
 }
 
 fn writeToolbar(w: *Writer, config: Config, prefix: []const u8) !void {
-    try w.writeAll("<header class=\"menu-bar\"><button id=\"sidebar-toggle\" aria-label=\"Toggle table of contents\" aria-controls=\"zig-md-toc\" aria-expanded=\"true\"><svg viewBox=\"0 0 24 24\" width=\"18\" height=\"18\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg></button><label class=\"theme-label\">Theme <select id=\"theme-select\" aria-label=\"Theme\">");
+    try w.writeAll("<header class=\"menu-bar\"><button id=\"sidebar-toggle\" aria-label=\"Toggle table of contents\" aria-controls=\"zig-md-toc\" aria-expanded=\"true\"><svg viewBox=\"0 0 24 24\" width=\"18\" height=\"18\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" aria-hidden=\"true\"><path d=\"M4 6h16M4 12h16M4 18h16\"/></svg></button><label class=\"theme-label\"><span>Theme</span> <select id=\"theme-select\" aria-label=\"Theme\">");
     inline for (.{ .{ "auto", "System" }, .{ "light", "Light" }, .{ "dark", "Dark" } }) |theme| {
         try w.print("<option value=\"{s}\"{s}>{s}</option>", .{ theme[0], if (std.mem.eql(u8, theme[0], config.theme)) " selected" else "", theme[1] });
     }
     try w.writeAll("</select></label>");
-    if (config.search) try w.writeAll("<form id=\"search-form\" role=\"search\"><label class=\"sr-only\" for=\"search-input\">Search the book</label><input id=\"search-input\" type=\"search\" placeholder=\"Search the book…\" autocomplete=\"off\"><button type=\"submit\">Search</button></form>");
-    if (config.print) try w.print("<a href=\"{s}print.html\" aria-label=\"Print the book\">Print</a>", .{prefix});
-    if (config.repository.len > 0) {
-        try w.writeAll("<a href=\"");
-        try core.escape(w, config.repository);
-        try w.writeAll("\">GitHub</a>");
+    if (config.search) try w.writeAll("<form id=\"search-form\" role=\"search\" hidden><label class=\"sr-only\" for=\"search-input\">Search the book</label><input id=\"search-input\" type=\"search\" placeholder=\"Search the book…\" autocomplete=\"off\"></form>");
+    try w.writeAll("<div class=\"toolbar-actions\">");
+    if (config.search) {
+        try w.writeAll("<button id=\"search-toggle\" class=\"toolbar-icon\" type=\"button\" aria-label=\"Show search\" title=\"Show search\" aria-expanded=\"false\" aria-controls=\"search-form\">");
+        try writeToolbarIcon(w, "<circle cx=\"10.5\" cy=\"10.5\" r=\"6.5\"/><path d=\"m16 16 4 4\"/>");
+        try w.writeAll("<svg class=\"search-chevron\" viewBox=\"0 0 24 24\" width=\"12\" height=\"12\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"2\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\"><path d=\"m6 9 6 6 6-6\"/></svg></button>");
     }
-    try w.writeAll("</header>");
+    if (config.print) {
+        try w.print("<a class=\"toolbar-icon\" href=\"{s}print.html\" aria-label=\"Print the book\" title=\"Print the book\">", .{prefix});
+        try writeToolbarIcon(w, "<path d=\"M6 9V3h12v6M6 17H4a2 2 0 0 1-2-2v-4a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v4a2 2 0 0 1-2 2h-2\"/><path d=\"M6 14h12v7H6zM18 12h.01\"/>");
+        try w.writeAll("</a>");
+    }
+    if (config.repository.len > 0) {
+        try w.writeAll("<a class=\"toolbar-icon\" href=\"");
+        try core.escape(w, config.repository);
+        try w.writeAll("\" aria-label=\"GitHub repository\" title=\"GitHub repository\">");
+        try writeToolbarIcon(w, "<path d=\"M8 21v-3c-4-1-5-3-5-6 0-2 1-3 2-4-.4-1-.4-3 0-4 2 0 3 1 4 2a13 13 0 0 1 6 0c1-1 2-2 4-2 .4 1 .4 3 0 4 1 1 2 2 2 4 0 3-1 5-5 6v3M8 19c-3 1-5 0-6-3\"/>");
+        try w.writeAll("</a>");
+    }
+    try w.writeAll("</div></header>");
+}
+
+fn writeToolbarIcon(w: *Writer, paths: []const u8) !void {
+    try w.writeAll("<svg viewBox=\"0 0 24 24\" width=\"18\" height=\"18\" fill=\"none\" stroke=\"currentColor\" stroke-width=\"1.75\" stroke-linecap=\"round\" stroke-linejoin=\"round\" aria-hidden=\"true\" focusable=\"false\">");
+    try w.writeAll(paths);
+    try w.writeAll("</svg>");
 }
 
 fn writePageLink(w: *Writer, page: Page, prefix: []const u8, rel: []const u8, label: []const u8) !void {

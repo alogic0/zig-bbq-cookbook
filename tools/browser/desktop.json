@@ -1,7 +1,7 @@
 {
   "version": 1,
   "steps": [
-    {"command": "wait", "args": ["document.querySelector('#search-input') !== null"]},
+    {"command": "wait", "args": ["document.querySelector('#search-form').hidden && document.querySelector('#search-toggle').getAttribute('aria-expanded') === 'false' && document.querySelector('.menu-bar a[aria-label=\"Print the book\"] svg') !== null && document.querySelector('.menu-bar a[aria-label=\"GitHub repository\"] svg') !== null"]},
     {"command": "select", "args": ["#theme-select", "dark"]},
     {"command": "wait", "args": ["document.documentElement.dataset.zigMarkdownTheme === 'dark' && getComputedStyle(document.body).backgroundColor === 'rgb(18, 18, 18)'"]},
     {"command": "reload"},
@@ -10,18 +10,26 @@
     {"command": "wait", "args": ["document.documentElement.dataset.zigMarkdownTheme === 'auto' && getComputedStyle(document.body).backgroundColor === (matchMedia('(prefers-color-scheme: dark)').matches ? 'rgb(18, 18, 18)' : 'rgb(255, 255, 255)')"]},
     {"command": "select", "args": ["#theme-select", "light"]},
     {"command": "wait", "args": ["getComputedStyle(document.body).backgroundColor === 'rgb(255, 255, 255)' && getComputedStyle(document.querySelector('#content h1')).fontFamily.includes('system-ui')"]},
+    {"command": "click", "args": ["#search-toggle .search-chevron"]},
+    {"command": "wait", "args": ["!document.querySelector('#search-form').hidden && document.querySelector('#search-toggle').getAttribute('aria-expanded') === 'true' && document.activeElement.id === 'search-input'"]},
     {"command": "fill", "args": ["#search-input", "ArrayList"]},
     {"command": "wait", "args": ["document.querySelectorAll('#search-results li').length > 0 && document.querySelector('#content').hidden"]},
+    {"command": "click", "args": ["#search-toggle .search-chevron"]},
+    {"command": "wait", "args": ["document.querySelector('#search-form').hidden && document.querySelector('#search-toggle').getAttribute('aria-expanded') === 'false' && !document.querySelector('#content').hidden && document.querySelector('#search-results').hidden && document.querySelector('#search-input').value === ''"]},
+    {"command": "click", "args": ["#search-toggle .search-chevron"]},
+    {"command": "fill", "args": ["#search-input", "ArrayList"]},
+    {"command": "wait", "args": ["document.querySelectorAll('#search-results li').length > 0"]},
     {"command": "click", "args": ["#search-results li:first-child a"]},
     {"command": "wait", "args": ["document.querySelectorAll('pre code .syntax-keyword').length > 0 && document.querySelectorAll('.line-numbers').length > 0"]},
     {"command": "wait", "args": ["document.querySelector('.zig-md-language').textContent === 'zig' && getComputedStyle(document.querySelector('pre')).borderRadius === '9px'"]},
     {"command": "eval", "args": ["document.querySelector('.code-block:first-of-type .copy-code').focus(); true"]},
     {"command": "click", "args": [".code-block:first-of-type .copy-code"]},
     {"command": "wait", "args": ["[...document.querySelectorAll('.copy-code')].some(b=>b.textContent==='Copied')"]},
+    {"command": "click", "args": ["#search-toggle"]},
     {"command": "fill", "args": ["#search-input", "zznonexistentbooktermzz"]},
     {"command": "wait", "args": ["document.querySelector('#search-status').textContent === '0 matching pages'"]},
     {"command": "press", "args": ["Escape"]},
-    {"command": "wait", "args": ["!document.querySelector('#content').hidden && document.querySelector('#search-results').hidden"]},
+    {"command": "wait", "args": ["!document.querySelector('#content').hidden && document.querySelector('#search-results').hidden && document.querySelector('#search-form').hidden && document.activeElement.id === 'search-toggle'"]},
     {"command": "wait", "args": ["document.documentElement.scrollWidth <= window.innerWidth"]}
   ]
 }

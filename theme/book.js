@@ -22,6 +22,12 @@
   });
   const mobile = matchMedia("(max-width: 680px)");
   const shell = document.querySelector("#zig-md-shell");
+  const toolbar = document.querySelector(".menu-bar");
+  if (toolbar) {
+    const syncToolbarHeight = () => html.style.setProperty("--book-toolbar-height", toolbar.getBoundingClientRect().height + "px");
+    syncToolbarHeight();
+    new ResizeObserver(syncToolbarHeight).observe(toolbar);
+  }
   const toggle = document.querySelector("#sidebar-toggle");
   function sidebar(open) {
     body.classList.toggle("sidebar-open", mobile.matches && open);
@@ -105,6 +111,8 @@
     return indexPromise;
   }
   const input = document.querySelector("#search-input");
+  const searchForm = document.querySelector("#search-form");
+  const searchToggle = document.querySelector("#search-toggle");
   const results = document.querySelector("#search-results");
   const content = document.querySelector("#content");
   let searchSequence = 0;
@@ -150,20 +158,37 @@
     }
   }
   let debounce;
+  function setSearchOpen(open) {
+    searchForm.hidden = !open;
+    searchToggle.setAttribute("aria-expanded", String(open));
+    const label = open ? "Hide search" : "Show search";
+    searchToggle.setAttribute("aria-label", label);
+    searchToggle.title = label;
+    if (open) {
+      if (mobile.matches) sidebar(false);
+      input.focus();
+    } else {
+      clearTimeout(debounce);
+      input.value = "";
+      search();
+      searchToggle.focus();
+    }
+  }
+  searchToggle?.addEventListener("click", () => setSearchOpen(searchForm.hidden));
   input?.addEventListener("input", () => { clearTimeout(debounce); debounce = setTimeout(search, 150); });
-  document.querySelector("#search-form")?.addEventListener("submit", event => {
+  searchForm?.addEventListener("submit", event => {
     event.preventDefault();
     clearTimeout(debounce);
     search();
   });
   document.addEventListener("keydown", event => {
     if (event.key === "Escape") {
-      if (input?.value) { input.value = ""; search(); input.focus(); }
+      if (searchForm && !searchForm.hidden) setSearchOpen(false);
       if (mobile.matches) sidebar(false);
     }
     if (event.key === "/" && input && !/INPUT|TEXTAREA|SELECT/.test(event.target.tagName) && !event.target.isContentEditable) {
       event.preventDefault();
-      input.focus();
+      setSearchOpen(true);
     }
   });
 })();

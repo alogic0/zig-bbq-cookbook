@@ -1,15 +1,22 @@
 {
   "version": 1,
   "steps": [
-    {"command": "wait", "args": ["innerWidth === 390 && getComputedStyle(document.querySelector('#zig-md-toc')).display === 'none'"]},
+    {"command": "wait", "args": ["innerWidth === 390 && getComputedStyle(document.querySelector('#zig-md-toc')).display === 'none' && document.querySelector('#search-form').hidden && document.documentElement.scrollWidth <= innerWidth"]},
     {"command": "click", "args": ["#sidebar-toggle"]},
     {"command": "wait", "args": ["document.body.classList.contains('sidebar-open') && getComputedStyle(document.querySelector('#zig-md-toc')).display === 'block'"]},
+    {"command": "wait", "args": ["Math.abs(document.querySelector('#zig-md-toc').getBoundingClientRect().top - document.querySelector('.menu-bar').getBoundingClientRect().bottom) < 2"]},
     {"command": "click", "args": [".chapter > details:first-of-type > summary"]},
     {"command": "click", "args": [".chapter a[href$='00-bootcamp/03-hello-world.html']"]},
     {"command": "wait", "args": ["location.pathname.endsWith('/03-hello-world.html') && !document.body.classList.contains('sidebar-open')"]},
     {"command": "wait", "args": ["document.querySelectorAll('pre code .syntax-keyword').length > 0 && document.documentElement.scrollWidth <= innerWidth"]},
+    {"command": "click", "args": ["#search-toggle .search-chevron"]},
+    {"command": "wait", "args": ["!document.querySelector('#search-form').hidden && document.activeElement.id === 'search-input' && document.documentElement.scrollWidth <= innerWidth"]},
     {"command": "fill", "args": ["#search-input", "allocator"]},
     {"command": "wait", "args": ["document.querySelectorAll('#search-results li').length > 0"]},
-    {"command": "press", "args": ["Escape"]}
+    {"command": "click", "args": ["#search-toggle .search-chevron"]},
+    {"command": "wait", "args": ["document.querySelector('#search-form').hidden && document.querySelector('#search-toggle').getAttribute('aria-expanded') === 'false' && !document.querySelector('#content').hidden && document.querySelector('#search-results').hidden"]},
+    {"command": "click", "args": ["#search-toggle"]},
+    {"command": "press", "args": ["Escape"]},
+    {"command": "wait", "args": ["document.querySelector('#search-form').hidden && document.activeElement.id === 'search-toggle' && document.documentElement.scrollWidth <= innerWidth"]}
   ]
 }
