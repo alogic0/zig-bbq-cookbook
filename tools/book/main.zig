@@ -102,7 +102,10 @@ pub fn buildBook(gpa: Allocator, io: std.Io, root: std.Io.Dir) !void {
     var search: std.ArrayList(SearchPage) = .empty;
     var print: Writer.Allocating = .init(init.gpa);
     defer print.deinit();
-    if (config.print) try writeHeader(&print.writer, config, "Print the book", "", true);
+    if (config.print) {
+        try writeHeader(&print.writer, config, "Print the book", "", true);
+        try writePrintContents(&print.writer, summary, pages.items);
+    }
     for (pages.items, 0..) |page, i| {
         var arena: std.heap.ArenaAllocator = .init(init.gpa);
         defer arena.deinit();
@@ -269,6 +272,41 @@ fn writeHeader(w: *Writer, config: Config, title: []const u8, prefix: []const u8
     if (print) {
         try w.writeAll(" class=\"zig-md-page print-view\"><div id=\"zig-md-shell\" class=\"is-centered\"><div class=\"print-controls\"><a href=\"index.html\">← Back to book</a><button id=\"print-button\" type=\"button\">Print / Save PDF</button></div><div id=\"zig-md-main\"><div id=\"zig-md-document\" class=\"content\"><main id=\"content\">");
     } else try w.writeAll(" class=\"zig-md-page\"><a class=\"skip-link\" href=\"#content\">Skip to content</a><div id=\"zig-md-shell\" class=\"is-centered has-toc\">");
+}
+
+fn writePrintContents(w: *Writer, summary: []const core.Entry, pages: []const Page) !void {
+    try w.writeAll("<nav id=\"contents\" aria-labelledby=\"contents-title\"><h1 id=\"contents-title\">Table of Contents</h1>\n");
+    var page_index: usize = 0;
+    var group_start: usize = 0;
+    for (summary) |entry| {
+        if (entry.path != null) {
+            page_index += 1;
+            continue;
+        }
+        try writePrintEntries(w, pages[group_start..page_index], group_start);
+        group_start = page_index;
+        const level = @min(entry.level + 1, 6);
+        try w.print("<h{d}>", .{level});
+        try core.escape(w, entry.title);
+        try w.print("</h{d}>\n", .{level});
+    }
+    try writePrintEntries(w, pages[group_start..page_index], group_start);
+    if (page_index < pages.len) {
+        try w.writeAll("<h2>Additional pages</h2>\n");
+        try writePrintEntries(w, pages[page_index..], page_index);
+    }
+    try w.writeAll("</nav>\n");
+}
+
+fn writePrintEntries(w: *Writer, pages: []const Page, start: usize) !void {
+    if (pages.len == 0) return;
+    try w.writeAll("<ul>\n");
+    for (pages, start..) |page, i| {
+        try w.print("<li><a href=\"#p{d}\">", .{i});
+        try core.escape(w, page.title);
+        try w.writeAll("</a></li>\n");
+    }
+    try w.writeAll("</ul>\n");
 }
 
 fn writeSidebar(w: *Writer, config: Config, entries: []const core.Entry, current: []const u8, prefix: []const u8, a: Allocator) !void {

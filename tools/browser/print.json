@@ -2,6 +2,9 @@
   "version": 1,
   "steps": [
     {"command": "click", "args": [".menu-bar a[aria-label='Print the book']"]},
-    {"command": "wait", "args": ["location.pathname.endsWith('/print.html') && document.readyState === 'complete' && document.querySelectorAll('article.print-chapter').length > 200 && new Set([...document.querySelectorAll('[id]')].map(e=>e.id)).size === document.querySelectorAll('[id]').length"]}
+    {"command": "wait", "args": ["location.pathname.endsWith('/print.html') && document.readyState === 'complete' && document.querySelectorAll('article.print-chapter').length > 200 && new Set([...document.querySelectorAll('[id]')].map(e=>e.id)).size === document.querySelectorAll('[id]').length"]},
+    {"command": "wait", "args": ["(() => { const toc = document.querySelector('#content > nav:first-child'); if (toc?.querySelector('h1')?.textContent !== 'Table of Contents') return false; const links = [...toc.querySelectorAll('a')]; const articles = document.querySelectorAll('article.print-chapter'); return links.length === articles.length && links.every((link, i) => link.hash === '#' + articles[i].id) })()"]},
+    {"command": "click", "args": ["#contents a[href='#p4']"]},
+    {"command": "wait", "args": ["location.hash === '#p4' && Math.abs(document.querySelector(':target').getBoundingClientRect().top) < innerHeight"]}
   ]
 }

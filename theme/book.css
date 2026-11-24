@@ -137,6 +137,9 @@ footer { font-size: 12px; color: var(--zig-md-muted); }
 #search-results li a { font-size: 18px; font-weight: 600; }
 #search-results li p { margin-top: 6px; font-size: 14px; color: var(--zig-md-muted); }
 .print-controls { display: flex; align-items: center; justify-content: center; gap: 24px; padding: 20px; font-size: 14px; }
+.print-view #contents { margin-bottom: 3rem; }
+.print-view #contents h1 { margin-top: 0; }
+.print-view #contents ul { list-style: none; padding-left: 1em; }
 .print-chapter { padding-bottom: 48px; margin-bottom: 48px; border-bottom: 1px solid var(--zig-md-border); }
 
 @media (max-width: 680px) {
@@ -194,7 +197,10 @@ footer { font-size: 12px; color: var(--zig-md-muted); }
   #zig-md-document .code-block.has-lines pre,
   #zig-md-document .code-block pre[data-language] { padding: 18px; }
   #zig-md-document pre code { min-width: 0; white-space: pre-wrap; overflow-wrap: anywhere; }
+  .print-view #contents { font-size: 0.833333em; line-height: 1.35; margin: 0; }
+  .print-view #contents ul { margin: 0; }
+  .print-view #contents li { break-inside: avoid; margin: 0.2em 0; }
+  .print-view #contents a { color: inherit; text-decoration: none; }
   .print-chapter { break-before: page; border: 0; }
-  .print-chapter:first-child { break-before: auto; }
   h1, h2, h3, h4 { break-after: avoid; }
 }
