@@ -36,6 +36,13 @@ relative to the including file, support recursion up to 16 levels, and omit
 anchor marker lines. Missing files, missing anchors and cycles fail the build.
 Numeric line-range includes and mdBook plugins are outside this input format.
 
+For a Zig example, place its named include on the first line inside a
+`zig` or `zon` fence. Readers see the named excerpt. **Copy full source**
+copies the original file under `code/`, including its imports, helpers, tests,
+and final newline. The builder embeds each referenced file once per page,
+so copying also works offline. Shell commands and handwritten snippets use
+**Copy** to copy the displayed text.
+
 Generation happens in a separate output directory. Only a successful build
 replaces the previous generated book. An existing target must carry this
 builder's marker or recognizable mdBook output files. A concurrent build fails

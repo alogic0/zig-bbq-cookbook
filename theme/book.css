@@ -188,7 +188,7 @@ footer { font-size: 12px; color: var(--zig-md-muted); }
     --zig-md-syntax-function: #990000;
     --zig-md-syntax-type: #445588;
   }
-  .menu-bar, .page-navigation, footer, .print-controls, .line-numbers,
+  .menu-bar, .page-navigation, footer, .print-controls, .line-numbers, .copy-code,
   .zig-md-language, .skip-link, #sidebar-backdrop { display: none !important; }
   #zig-md-document .code-block pre,
   #zig-md-document .code-block.has-lines pre,

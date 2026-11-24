@@ -48,6 +48,9 @@
   document.querySelectorAll("pre:has(> code)").forEach(pre => {
     const code = pre.querySelector("code");
     const text = code.textContent;
+    const marker = pre.previousElementSibling;
+    const sourceId = marker?.dataset.copyFrom;
+    if (sourceId) marker.remove();
     const block = document.createElement("div");
     block.className = "code-block zig-md-code-block";
     pre.before(block);
@@ -71,18 +74,21 @@
       block.prepend(lines);
       block.classList.add("has-lines");
     }
-    if (body.dataset.copy === "true" && !body.classList.contains("print-view")) {
+    if (body.dataset.copy === "true") {
       const button = document.createElement("button");
       button.className = "copy-code zig-md-copy";
-      button.textContent = "Copy";
-      button.setAttribute("aria-label", "Copy code to clipboard");
+      button.type = "button";
+      const label = sourceId ? "Copy full source" : "Copy";
+      button.textContent = label;
+      button.setAttribute("aria-label", sourceId ? "Copy full source file to clipboard" : "Copy displayed code to clipboard");
       button.addEventListener("click", async () => {
         try {
+          const value = sourceId ? document.getElementById(sourceId).content.textContent : text;
           if (navigator.clipboard && window.isSecureContext) {
-            await navigator.clipboard.writeText(text);
+            await navigator.clipboard.writeText(value);
           } else {
             const input = document.createElement("textarea");
-            input.value = text;
+            input.value = value;
             input.style.position = "fixed";
             input.style.opacity = "0";
             body.append(input);
@@ -94,7 +100,7 @@
           }
           button.textContent = "Copied";
         } catch { button.textContent = "Copy failed"; }
-        setTimeout(() => { button.textContent = "Copy"; }, 1500);
+        setTimeout(() => { button.textContent = label; }, 1500);
       });
       block.append(button);
     }

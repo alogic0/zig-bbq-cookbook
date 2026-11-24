@@ -112,7 +112,8 @@ pub fn buildBook(gpa: Allocator, io: std.Io, root: std.Io.Dir) !void {
             core.reportError("{s}: {s}", .{ path, @errorName(err) });
             return err;
         };
-        const expanded = try core.expandIncludes(pa, init.io, root, path, source, 0);
+        var copies: core.CopySources = .{ .page = i };
+        const expanded = try core.expandIncludes(pa, init.io, root, path, source, 0, if (config.copy) &copies else null);
         const fragment = renderer.renderAllocOptions(pa, expanded, .{ .safe_urls = true }) catch |err| {
             core.reportError("{s}: render failed: {s}", .{ path, @errorName(err) });
             return err;
@@ -130,6 +131,7 @@ pub fn buildBook(gpa: Allocator, io: std.Io, root: std.Io.Dir) !void {
             try html.writer.writeAll("</h1>");
         }
         try html.writer.writeAll(content);
+        try copies.writeTemplates(&html.writer);
         try html.writer.writeAll("</main>");
         if (config.search) try html.writer.writeAll("<section id=\"search-results\" hidden aria-live=\"polite\"><h1>Search results</h1><p id=\"search-status\"></p><ol></ol></section>");
         try html.writer.writeAll("<nav class=\"page-navigation\" aria-label=\"Page navigation\">");
@@ -157,6 +159,7 @@ pub fn buildBook(gpa: Allocator, io: std.Io, root: std.Io.Dir) !void {
                 try print.writer.writeAll("</h1>");
             }
             try print.writer.writeAll(try core.rewriteHtml(pa, fragment, i, pages.items, true));
+            try copies.writeTemplates(&print.writer);
             try print.writer.writeAll("</article>\n");
         }
     }
@@ -226,6 +229,12 @@ fn copyTree(a: Allocator, io: std.Io, root: std.Io.Dir, path: []const u8, output
     var walker = try dir.walk(a);
     defer walker.deinit();
     while (try walker.next(io)) |entry| {
+        if (entry.kind == .directory and std.mem.eql(u8, path, "code") and
+            (std.mem.eql(u8, entry.basename, ".zig-cache") or std.mem.eql(u8, entry.basename, "zig-out")))
+        {
+            walker.leave(io);
+            continue;
+        }
         if (entry.kind != .file) continue;
         const target = try std.fmt.allocPrint(a, "{s}/{s}", .{ dest, entry.path });
         defer a.free(target);
@@ -345,6 +354,10 @@ test {
 
 test "failed includes preserve the previous book and allow recovery" {
     try @import("integration.zig").failureRecovery(buildBook);
+}
+
+test "source-backed excerpts copy whole files in chapter and print views" {
+    try @import("integration.zig").sourceCopies(buildBook);
 }
 
 test "successful publication removes stale unlisted pages" {

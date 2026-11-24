@@ -2,6 +2,34 @@ const std = @import("std");
 const testing = std.testing;
 const io = testing.io;
 
+pub fn sourceCopies(comptime build: anytype) !void {
+    var tmp = try fixture();
+    defer tmp.cleanup();
+    const a = testing.allocator;
+    const first = "```zig\n{{#include ../code/one.zig:public}}\n```\n\n";
+    const second = "```zig\n{{#include ../code/two.zig}}\n```\n\n";
+    try tmp.dir.writeFile(io, .{ .sub_path = "src/README.md", .data = "# Copy\n\n" ++ first ++ first ++ second ++ "```bash\nzig version\n```\n" });
+    try tmp.dir.writeFile(io, .{ .sub_path = "code/one.zig", .data = "// ANCHOR: public\r\nconst visible = 1;\r\n// ANCHOR_END: public\r\n// hidden </template> & details\r\n" });
+    try tmp.dir.writeFile(io, .{ .sub_path = "code/two.zig", .data = "const other = 2;\n" });
+    try build(a, io, tmp.dir);
+    for ([_][]const u8{ "book/index.html", "book/print.html" }) |page| {
+        const html = try tmp.dir.readFileAlloc(io, page, a, .limited(1024 * 1024));
+        defer a.free(html);
+        try testing.expectEqual(2, std.mem.count(u8, html, "data-copy-from=\"copy-source-0-0\""));
+        try testing.expectEqual(1, std.mem.count(u8, html, "data-copy-from=\"copy-source-0-1\""));
+        try testing.expectEqual(1, std.mem.count(u8, html, "<template id=\"copy-source-0-0\">"));
+        try testing.expectEqual(1, std.mem.count(u8, html, "hidden &lt;/template&gt; &amp; details&#13;\n</template>"));
+    }
+    const index = try tmp.dir.readFileAlloc(io, "book/search-index.json", a, .limited(1024 * 1024));
+    defer a.free(index);
+    try testing.expect(std.mem.indexOf(u8, index, "hidden") == null);
+    try tmp.dir.writeFile(io, .{ .sub_path = "book.toml", .data = "[output.html.playground]\ncopyable = false\n" });
+    try build(a, io, tmp.dir);
+    const html = try tmp.dir.readFileAlloc(io, "book/index.html", a, .limited(1024 * 1024));
+    defer a.free(html);
+    try testing.expect(std.mem.indexOf(u8, html, "copy-source-") == null);
+}
+
 fn fixture() !testing.TmpDir {
     var tmp = testing.tmpDir(.{});
     errdefer tmp.cleanup();

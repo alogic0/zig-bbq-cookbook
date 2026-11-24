@@ -213,13 +213,46 @@ pub fn extractAnchor(a: Allocator, source: []const u8, anchor: []const u8) ![]u8
     return result;
 }
 
-pub fn expandIncludes(a: Allocator, io: std.Io, root: std.Io.Dir, path: []const u8, source: []const u8, depth: usize) anyerror![]u8 {
+/// Page-local storage keeps repeated excerpts of one file from duplicating its source.
+pub const CopySources = struct {
+    page: usize,
+    files: std.array_hash_map.String([]const u8) = .empty,
+
+    pub fn writeTemplates(self: CopySources, w: *Writer) !void {
+        for (self.files.values(), 0..) |content, index| {
+            try w.print("<template id=\"copy-source-{d}-{d}\">", .{ self.page, index });
+            // Preserve CRLF through the browser's HTML newline normalization.
+            var parts = std.mem.splitScalar(u8, content, '\r');
+            try escape(w, parts.first());
+            while (parts.next()) |part| {
+                try w.writeAll("&#13;");
+                try escape(w, part);
+            }
+            try w.writeAll("</template>");
+        }
+    }
+};
+
+// A source include immediately under a Zig fence identifies the file to copy.
+// Leave inline includes, shell transcripts and ordinary Markdown alone.
+fn openingSourceFence(prefix: []const u8) ?usize {
+    if (prefix.len == 0 or prefix[prefix.len - 1] != '\n') return null;
+    const lines = prefix[0 .. prefix.len - 1];
+    const start = if (std.mem.lastIndexOfScalar(u8, lines, '\n')) |i| i + 1 else 0;
+    const fence = std.mem.trimEnd(u8, lines[start..], " \t\r");
+    for ([_][]const u8{ "```zig", "```zon", "~~~zig", "~~~zon" }) |opening| {
+        if (std.mem.eql(u8, fence, opening)) return start;
+    }
+    return null;
+}
+
+pub fn expandIncludes(a: Allocator, io: std.Io, root: std.Io.Dir, path: []const u8, source: []const u8, depth: usize, copies: ?*CopySources) anyerror![]u8 {
     if (depth >= 16) return error.IncludeCycle;
     var w: Writer.Allocating = .init(a);
     defer w.deinit();
     var cursor: usize = 0;
     while (std.mem.indexOfPos(u8, source, cursor, "{{#include")) |start| {
-        try w.writer.writeAll(source[cursor..start]);
+        const prefix = source[cursor..start];
         const end = std.mem.indexOfPos(u8, source, start, "}}") orelse return error.UnclosedInclude;
         const spec = trim(source[start + 10 .. end]);
         const colon = std.mem.lastIndexOfScalar(u8, spec, ':');
@@ -244,7 +277,25 @@ pub fn expandIncludes(a: Allocator, io: std.Io, root: std.Io.Dir, path: []const 
             return err;
         } else try a.dupe(u8, content);
         defer a.free(selected);
-        const expanded = try expandIncludes(a, io, root, resolved[1..], selected, depth + 1);
+        var prefix_start: usize = 0;
+        if (copies) |catalog| {
+            if (std.mem.startsWith(u8, resolved, "/code/") and
+                (std.mem.endsWith(u8, file, ".zig") or std.mem.endsWith(u8, file, ".zon")))
+            {
+                if (openingSourceFence(prefix)) |fence| {
+                    const entry = try catalog.files.getOrPut(a, resolved);
+                    if (!entry.found_existing) {
+                        entry.key_ptr.* = try a.dupe(u8, resolved);
+                        entry.value_ptr.* = try a.dupe(u8, content);
+                    }
+                    try w.writer.writeAll(prefix[0..fence]);
+                    try w.writer.print("<div hidden data-copy-from=\"copy-source-{d}-{d}\"></div>\n\n", .{ catalog.page, entry.index });
+                    prefix_start = fence;
+                }
+            }
+        }
+        try w.writer.writeAll(prefix[prefix_start..]);
+        const expanded = try expandIncludes(a, io, root, resolved[1..], selected, depth + 1, if (std.mem.endsWith(u8, file, ".md")) copies else null);
         defer a.free(expanded);
         try w.writer.writeAll(std.mem.trimEnd(u8, expanded, "\r\n"));
         cursor = end + 2;
@@ -465,11 +516,11 @@ test "code includes resolve from the chapter directory and reject cycles" {
     defer tmp.cleanup();
     try tmp.dir.createDirPath(io, "src");
     try tmp.dir.writeFile(io, .{ .sub_path = "recipe.zig", .data = "// ANCHOR: example\nconst x = 1;\n// ANCHOR_END: example\n" });
-    const expanded = try expandIncludes(a, io, tmp.dir, "src/chapter.md", "Example:\n{{#include ../recipe.zig:example}}\n", 0);
+    const expanded = try expandIncludes(a, io, tmp.dir, "src/chapter.md", "Example:\n{{#include ../recipe.zig:example}}\n", 0, null);
     defer a.free(expanded);
     try std.testing.expectEqualStrings("Example:\nconst x = 1;\n", expanded);
     try tmp.dir.writeFile(io, .{ .sub_path = "src/cycle.md", .data = "{{#include cycle.md}}" });
-    try std.testing.expectError(error.IncludeCycle, expandIncludes(a, io, tmp.dir, "src/chapter.md", "{{#include cycle.md}}", 0));
+    try std.testing.expectError(error.IncludeCycle, expandIncludes(a, io, tmp.dir, "src/chapter.md", "{{#include cycle.md}}", 0, null));
 }
 
 test "configuration rejects unsafe output paths and malformed strings" {
