@@ -154,6 +154,21 @@ footer { font-size: 12px; color: var(--zig-md-muted); }
 .print-view #contents ul { list-style: none; padding-left: 1em; }
 .print-chapter { padding-bottom: 48px; margin-bottom: 48px; border-bottom: 1px solid var(--zig-md-border); }
 
+@media screen {
+  #zig-md-document {
+    /* 60em gives the original 960px column at the default 16px font. */
+    --zig-md-width: 60em;
+    --page-gutter: clamp(24px, 6vw, 80px);
+    /* Once growth runs out of room, borrow equally from the two gutters. */
+    --width-shortfall: max(0px, var(--zig-md-width) - max(100%, 60rem));
+    padding-inline: max(12px, var(--page-gutter) - var(--width-shortfall) / 2);
+  }
+}
+
+@media screen and (max-width: 900px) {
+  #zig-md-document { --page-gutter: 30px; }
+}
+
 @media screen and (width < 80rem), screen and (height < 22rem) {
   :root { scroll-padding-bottom: var(--book-toolbar-height, 55px); }
   #zig-md-document { padding-bottom: calc(var(--book-toolbar-height, 55px) + 2rem); }
@@ -205,6 +220,7 @@ footer { font-size: 12px; color: var(--zig-md-muted); }
 }
 
 @media (max-width: 680px) {
+  #zig-md-document { --page-gutter: 20px; }
   .menu-bar { flex-wrap: wrap; gap: 8px; padding-inline: 12px; }
   #search-form { order: -1; flex-basis: 100%; max-width: none; }
   #search-form:not([hidden]) + .toolbar-actions { margin-left: auto; }
