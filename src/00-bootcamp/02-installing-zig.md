@@ -54,31 +54,39 @@ If you need a specific version (like 0.17.0 for this cookbook) or your package m
 
 #### Step 1: Download Zig
 
-Visit [https://ziglang.org/download/](https://ziglang.org/download/) and choose:
+Choose **0.17.0**, the version used by this cookbook, from the [official Zig downloads](https://ziglang.org/download/). Select the archive for your operating system and CPU.
 
-- **0.17.0**, the version used by this cookbook. Other releases and development builds may require API changes.
-
-Download the archive for your platform:
-- **macOS**: `zig-aarch64-macos-0.17.0.tar.xz` (Apple Silicon) or `zig-x86_64-macos-0.17.0.tar.xz` (Intel)
-- **Linux**: `zig-x86_64-linux-0.17.0.tar.xz` or your architecture
-- **Windows**: `zig-x86_64-windows-0.17.0.zip`
+- **Linux** — Run `uname -m`. For `x86_64`, download `zig-x86_64-linux-0.17.0.tar.xz`. For `aarch64`, download `zig-aarch64-linux-0.17.0.tar.xz`.
+- **macOS** — Choose `zig-aarch64-macos-0.17.0.tar.xz` for Apple Silicon or `zig-x86_64-macos-0.17.0.tar.xz` for Intel.
+- **Windows** — Choose the ZIP for your CPU, such as `zig-x86_64-windows-0.17.0.zip`.
 
 #### Step 2: Extract and Add to PATH
 
-**macOS/Linux:**
+**Linux**
+
+Open a terminal in the directory containing the download. Install Zig under your home directory so you can keep several versions side by side without `sudo`. The cookbook's `build.sh` looks for version 0.17.0 here. On x86_64 or aarch64, run
+
 ```bash
-# Extract
-tar xf zig-aarch64-macos-0.17.0.tar.xz
-
-# Move to a permanent location
-sudo mv zig-aarch64-macos-0.17.0 /usr/local/zig
-
-# Add to PATH (add this to your ~/.zshrc or ~/.bashrc)
-export PATH="/usr/local/zig:$PATH"
-
-# Reload your shell
-source ~/.zshrc  # or ~/.bashrc
+mkdir -p "$HOME/.zig/0.17.0/files"
+tar -xf "zig-$(uname -m)-linux-0.17.0.tar.xz" \
+    -C "$HOME/.zig/0.17.0/files" --strip-components=1
+export PATH="$HOME/.zig/0.17.0/files:$PATH"
 ```
+
+For another Linux architecture, use the filename you downloaded in the `tar` command. For a shared installation, an administrator can install the complete distribution in a root-owned directory such as `/opt/zig-0.17.0` and link `/usr/local/bin/zig` to `/opt/zig-0.17.0/zig`.
+
+**macOS**
+
+From the download directory, run the following on Apple Silicon. On an Intel Mac, use `zig-x86_64-macos-0.17.0.tar.xz` in the `tar` command.
+
+```bash
+mkdir -p "$HOME/.zig/0.17.0/files"
+tar -xf zig-aarch64-macos-0.17.0.tar.xz \
+    -C "$HOME/.zig/0.17.0/files" --strip-components=1
+export PATH="$HOME/.zig/0.17.0/files:$PATH"
+```
+
+On Linux and macOS, the `export` line makes `zig` available in the current terminal. Add that same line to `~/.bashrc` for Bash or `~/.zshrc` for Zsh to use it in future interactive shells.
 
 **Windows:**
 1. Extract the ZIP file to `C:\zig\`
@@ -129,22 +137,7 @@ This tells you exactly which version of Zig you're running. This matters because
 
 ### Understanding `zig env`
 
-The `zig env` command shows your environment configuration:
-
-```json
-{
-  "zig_exe": "/usr/local/zig/zig",
-  "lib_dir": "/usr/local/zig/lib",
-  "std_dir": "/usr/local/zig/lib/std",
-  "global_cache_dir": "/Users/you/.cache/zig",
-  "version": "0.17.0"
-}
-```
-
-This tells you:
-- Where Zig is installed
-- Where the standard library lives
-- Where cached build artifacts go
+Run `zig env` to see which installation your shell selected. For the per-user installation above, `.zig_exe` should end in `/.zig/0.17.0/files/zig` and `.version` should be `"0.17.0"`. The `.std_dir` field shows where the standard library lives, and `.global_cache_dir` shows where Zig caches build artifacts.
 
 You can check this information in code too:
 
