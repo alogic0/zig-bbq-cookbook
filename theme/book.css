@@ -169,12 +169,12 @@ footer { font-size: 12px; color: var(--zig-md-muted); }
   #zig-md-document { --page-gutter: 30px; }
 }
 
-@media screen and (width < 80rem), screen and (height < 22rem) {
+@media screen and (width < 60rem), screen and (height < 22rem) {
   :root { scroll-padding-bottom: var(--book-toolbar-height, 55px); }
   #zig-md-document { padding-bottom: calc(var(--book-toolbar-height, 55px) + 2rem); }
 }
 
-@media screen and (min-width: 80rem) and (min-height: 22rem) {
+@media screen and (min-width: 60rem) and (min-height: 22rem) {
   #zig-md-shell { --book-tools-space: 4.5rem; }
   #zig-md-shell:has(#search-form:not([hidden])) {
     --book-tools-space: clamp(12rem, calc(100vw - 76.25rem), 16rem);
