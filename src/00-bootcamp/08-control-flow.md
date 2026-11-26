@@ -2,7 +2,7 @@
 
 ## Problem
 
-You need to make decisions and repeat operations in your Zig programs. How do if statements work? What about loops? How do you break out of nested loops?
+You need to make decisions and repeat operations in your Zig programs. How do `if` statements work? What about loops? How do you break out of nested loops?
 
 ## Solution
 
