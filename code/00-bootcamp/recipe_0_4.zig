@@ -49,7 +49,9 @@ test "const by default" {
     try testing.expectEqual(@as(i32, 30), age);
     try testing.expectEqual(@as(i32, 15), score);
 }
+// ANCHOR_END: const_vs_var
 
+// ANCHOR: const_pointers
 test "const pointers vs const values" {
     var value: i32 = 42;
 
@@ -65,7 +67,7 @@ test "const pointers vs const values" {
 
     try testing.expectEqual(@as(i32, 99), const_ptr.*);
 }
-// ANCHOR_END: const_vs_var
+// ANCHOR_END: const_pointers
 
 // ANCHOR: type_inference
 // Type Inference
@@ -111,15 +113,11 @@ test "when type inference needs help" {
 }
 
 test "type inference with operations" {
-    // When you mix types, you might need to be explicit
+    // The wider type can represent both operands.
     const a: i32 = 10;
     const b: i64 = 20;
 
-    // This won't compile:
-    // const sum = a + b;  // error: mismatched types
-
-    // Be explicit about the conversion:
-    const sum: i64 = @as(i64, a) + b;
+    const sum: i64 = a + b;
     try testing.expectEqual(@as(i64, 30), sum);
 }
 // ANCHOR_END: type_inference
@@ -127,7 +125,7 @@ test "type inference with operations" {
 // ANCHOR: type_casting
 // Type Casting and Conversion
 //
-// Zig doesn't do implicit type conversions. You must be explicit.
+// Zig can widen compatible types implicitly. Narrowing needs an explicit cast.
 
 test "explicit type casting with @as" {
     // @as performs type casting

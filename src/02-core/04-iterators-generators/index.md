@@ -4,7 +4,7 @@ Learn Zig's iterator patterns and custom iteration.
 
 ## Topics
 
-- Manual iterator consumption (`while (iter.next()) |item|`)
+- [Manually consuming an iterator](01-consuming-an-iterator.md) with `while (iter.next()) |item|`
 - Delegating iteration
 - Creating custom iterator patterns
 - Implementing the iterator protocol (`.next()` interface)
@@ -16,5 +16,3 @@ Learn Zig's iterator patterns and custom iteration.
 - Iterating multiple sequences (zip iterators)
 - Iterating separate containers (chain iterators)
 - Data processing pipelines
-
-See TODO.md for complete recipe list (13 recipes planned).

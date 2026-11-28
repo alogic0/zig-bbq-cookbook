@@ -224,7 +224,7 @@ pub fn readCsvWithHeaders(
 
 ### Writing Structs as CSV
 
-Convert structs to CSV rows:
+One struct becomes one row, with a column for each field. `@typeInfo(T)` asks Zig for a description of the type at compile time. For a struct, `.@"struct"` selects the metadata containing its field names. `inline for` unrolls the loop so each field name is known when Zig compiles `@field(item, name)`. Each row still supplies its own values when the program runs.
 
 ```zig
 pub fn writeStructs(

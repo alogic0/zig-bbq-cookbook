@@ -469,7 +469,7 @@ pub fn retain(self: *RefCounted) void {
 }
 ```
 
-Make thread-safe with atomics:
+If several threads retain the same live object, `fetchAdd(1, .monotonic)` increments the counter atomically, so simultaneous increments are all counted. `.monotonic` orders updates to this counter only. Releasing the last reference and sharing the object’s other fields require their own synchronization. See [Memory ordering](../../04-specialized/12-concurrency/03-atomic-operations.md#memory-ordering).
 ```zig
 ref_count: std.atomic.Value(usize),
 

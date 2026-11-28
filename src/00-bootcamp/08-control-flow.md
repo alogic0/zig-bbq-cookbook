@@ -28,13 +28,13 @@ This might feel restrictive at first, but it prevents bugs. Your intent is clear
 
 ### Switch Statements
 
+A `switch` selects a branch and can produce a value. When a branch needs several statements, `blk: { ... }` names a block. `break :blk val` ends that block and supplies `val` as the branch result.
+
 ```zig
 {{#include ../../code/00-bootcamp/recipe_0_8.zig:switch_statement}}
 ```
 
 The `...` syntax creates an inclusive range (0 through 9, not 0 to 8).
-
-Use labeled blocks (`blk:`) when you need multiple statements in a case.
 
 ### While Loops
 
@@ -46,13 +46,13 @@ Note: Use `@rem` for remainder with signed integers (not `%`).
 
 ### For Loops
 
+In `for (numbers) |n|`, each pass binds the next element to `n`. A loop can also produce a value. In the search for `first_odd`, `break n` makes the matching number the result. If the loop visits every number without a match, `else 0` supplies the result.
+
 ```zig
 {{#include ../../code/00-bootcamp/recipe_0_8.zig:for_loops}}
 ```
 
 The `0..` creates an infinite range, but it only iterates as far as the array.
-
-The `else` branch runs if the loop completes without breaking.
 
 ### Labeled Blocks and Nested Loops
 

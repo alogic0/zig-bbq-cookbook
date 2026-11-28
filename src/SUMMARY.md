@@ -86,6 +86,7 @@
 ## Chapter 4: Iterators and Generators
 
 - [Overview](02-core/04-iterators-generators/index.md)
+- [4.1: Manually Consuming an Iterator](02-core/04-iterators-generators/01-consuming-an-iterator.md)
 - [4.6: Defining Generator Functions with State](02-core/04-iterators-generators/06-stateful-iterators.md)
 - [4.7: Taking a Slice of an Iterator](02-core/04-iterators-generators/07-slicing-iterators.md)
 - [4.8: Skipping the First Part of an Iterable](02-core/04-iterators-generators/08-skipping-iterators.md)

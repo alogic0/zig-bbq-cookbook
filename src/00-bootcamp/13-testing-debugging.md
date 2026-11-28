@@ -35,6 +35,8 @@ Test edge cases and multiple inputs to ensure correctness.
 
 ### Part 3: Debugging Techniques
 
+The logging helper takes `args: anytype`. Zig infers a concrete parameter type from each call. Here `.{}` supplies an empty tuple because the format string has no placeholders.
+
 ```zig
 {{#include ../../code/00-bootcamp/recipe_0_13.zig:debugging}}
 ```

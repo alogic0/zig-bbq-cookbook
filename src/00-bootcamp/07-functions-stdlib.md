@@ -51,11 +51,11 @@ These features combine to create safe, reusable code without hidden behavior.
 
 ### Part 4: Comptime Basics - Generic Functions
 
+A `comptime T: type` parameter accepts a type as an argument. For example, passing `i32` for `T` makes each parameter declared as `T` an `i32` for that call.
+
 ```zig
 {{#include ../../code/00-bootcamp/recipe_0_7.zig:comptime_basics}}
 ```
-
-The `comptime T: type` parameter tells Zig that `T` is a type known at compile time. This lets the function work with any type.
 
 ### Why Comptime is Needed
 

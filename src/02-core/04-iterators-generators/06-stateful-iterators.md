@@ -210,6 +210,6 @@ def fibonacci(max_val):
 ## See Also
 
 - `code/02-core/04-iterators-generators/recipe_4_6.zig` - Full implementations and tests
-- Recipe 4.1: Manually consuming an iterator
+- [Recipe 4.1: Manually consuming an iterator](01-consuming-an-iterator.md)
 - Recipe 4.3: Creating new iteration patterns
 - Recipe 4.7: Taking a slice of an iterator

@@ -22,10 +22,12 @@ An array can be a local variable, a global, or a field of an allocated object. I
 
 ## Grow a collection
 
+Start the list with `.empty`. The first `append` asks the supplied allocator for storage. Put `defer list.deinit(testing.allocator)` next to the declaration so the same allocator releases that storage when the test ends.
+
 ```zig
 {{#include ../../code/00-bootcamp/recipe_0_6.zig:list_example}}
 ```
 
-`append` can allocate a larger backing buffer and move existing elements. Take a fresh `list.items` slice after an operation that can grow the list. `deinit(allocator)` releases its storage. For read-only parameters use `[]const T` to express that the function will read the elements.
+`append` can allocate a larger backing buffer and move existing elements. Take a fresh `list.items` slice after an operation that can grow the list. For read-only parameters use `[]const T` to express that the function will read the elements.
 
 See [Pointers and references](09-pointers.md) and [Understanding allocators](12-allocators.md).

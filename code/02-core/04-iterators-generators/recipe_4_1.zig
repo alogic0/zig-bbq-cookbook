@@ -23,12 +23,14 @@ pub fn SliceIterator(comptime T: type) type {
             };
         }
 
+        // ANCHOR: slice_next
         pub fn next(self: *Self) ?T {
             if (self.index >= self.items.len) return null;
             const item = self.items[self.index];
             self.index += 1;
             return item;
         }
+        // ANCHOR_END: slice_next
 
         pub fn reset(self: *Self) void {
             self.index = 0;
@@ -177,6 +179,7 @@ test "slice iterator basic usage" {
     try testing.expectEqual(@as(?i32, null), iter.next());
 }
 
+// ANCHOR: consume_slice
 test "slice iterator with while loop" {
     const items = [_]i32{ 10, 20, 30 };
     var iter = SliceIterator(i32).init(&items);
@@ -188,6 +191,7 @@ test "slice iterator with while loop" {
 
     try testing.expectEqual(@as(i32, 60), sum);
 }
+// ANCHOR_END: consume_slice
 
 test "slice iterator reset" {
     const items = [_]i32{ 1, 2, 3 };

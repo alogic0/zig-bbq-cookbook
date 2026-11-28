@@ -133,7 +133,7 @@ pub fn readConfig(io: std.Io, allocator: std.mem.Allocator, path: []const u8) !C
 
 ### Init/Deinit Convention
 
-Always pair initialization with deinitialization:
+Each cached value owns memory. To release it, `deinit` asks the map for a *value iterator*, which remembers its position between calls. `it.next()` returns an optional pointer to the next value. In `while (it.next()) |value|`, Zig binds that pointer to `value` for one pass and stops when `next()` returns `null`. For a smaller example, see [Manually consuming an iterator](../02-core/04-iterators-generators/01-consuming-an-iterator.md).
 
 ```zig
 {{#include ../../code/01-foundation/idiomatic_examples.zig:cache_struct}}

@@ -6,7 +6,7 @@ You need a dictionary-like data structure where each key can have multiple value
 
 ## Solution
 
-Use a HashMap where the values are ArrayLists. Zig doesn't have a built-in multimap, but it's straightforward to build one:
+Use a hash map whose values are growable lists. To release their storage, `deinit` walks the values with an iterator. Each call to `it.next()` advances to another list. `while (it.next()) |list|` gives the loop body that list’s pointer and ends when the iterator returns `null`. See [Manually consuming an iterator](../04-iterators-generators/01-consuming-an-iterator.md).
 
 ```zig
 {{#include ../../../code/02-core/01-data-structures/recipe_1_6.zig:multimap_impl}}

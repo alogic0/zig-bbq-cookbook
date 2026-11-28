@@ -253,7 +253,7 @@ fn sortByDistance(points: []Point) void {
 
 ### Generic Comparator Builder
 
-Create reusable comparators:
+A comparator can take the field name as a compile-time argument. `@field(a, "age")` reads the same value as `a.age`. Writing `@field(a, field)` lets the caller choose the field by name. Zig checks that name against the struct type during compilation, and the comparator reads each person’s age when it runs.
 
 ```zig
 fn FieldComparator(

@@ -11,7 +11,9 @@ Zig has two keywords for declaring values:
 - `const` - For values that never change (immutable)
 - `var` - For values that can change (mutable)
 
-The Zig philosophy: **use `const` by default, `var` only when needed**.
+Use `const` by default and switch to `var` when you need to assign a new value. In these tests, `expectEqual` compares an expected value with the actual one. `@as(i32, 42)` gives the literal `42` the type `i32`.
+
+**This listing is an excerpt.** Choose **Copy full source** to include the imports and the rest of the tests. The line `const testing = std.testing;` in the copied file explains the short name `testing` used below.
 
 ```zig
 {{#include ../../code/00-bootcamp/recipe_0_4.zig:const_vs_var}}
@@ -27,43 +29,25 @@ Why prefer `const`?
 
 ### Const Pointers vs Const Values
 
-This can be confusing: `const` on a pointer declaration means the pointer itself can't change, not necessarily what it points to:
+A pointer holds the address of another value. Read `const ptr: *i32 = &value` from right to left. `&value` takes the address of `value`, `*i32` is a pointer through which you can change an `i32`, and `const ptr` keeps that address fixed. Writing `ptr.* = 43` changes the integer at that address. The second pointer has type `*const i32`, which gives read-only access to the integer through it.
 
 ```zig
-test "const pointers vs const values" {
-    var value: i32 = 42;
-
-    // Pointer to mutable value
-    const ptr: *i32 = &value;
-    ptr.* = 43; // Can modify through pointer
-    try testing.expectEqual(@as(i32, 43), value);
-
-    // Pointer to immutable value
-    const const_value: i32 = 99;
-    const const_ptr: *const i32 = &const_value;
-    // const_ptr.* = 100;  // error: cannot assign to const
-
-    try testing.expectEqual(@as(i32, 99), const_ptr.*);
-}
+{{#include ../../code/00-bootcamp/recipe_0_4.zig:const_pointers}}
 ```
-
-Key distinction:
-- `const ptr: *i32` - The pointer address can't change, but the value it points to can
-- `const ptr: *const i32` - The pointer AND the value are both immutable
 
 ### Type Inference
 
-Zig can often figure out types automatically:
+Zig can infer a type from an initializer. In `[0]i32`, the brackets give the array length and `i32` gives the element type. In `[_]i32{}`, the underscore asks Zig to count the elements. The growable counterpart, `std.ArrayList(i32).empty`, starts with zero elements. The tests use `@as(usize, 0)` to give the expected length the same type as `.len`.
 
 ```zig
 {{#include ../../code/00-bootcamp/recipe_0_4.zig:type_inference}}
 ```
 
-This is different from C or Python, where numeric types get automatically promoted. In Zig, you must be explicit.
+In the final test, Zig widens an `i32` to `i64` for the addition because every `i32` fits in an `i64`.
 
 ### Type Casting and Conversion
 
-Zig doesn't do implicit type conversions. Use these built-in functions:
+When converting to a narrower integer type, use `@intCast`. Zig takes the destination type from the declaration.
 
 ```zig
 {{#include ../../code/00-bootcamp/recipe_0_4.zig:type_casting}}
@@ -140,18 +124,14 @@ var x = 42; // Unnecessary var
 const y = 42; // Better - communicates intent
 ```
 
-**Forgetting type annotations when needed:**
-```zig
-const arr = [_]i32{}; // error: can't infer empty array type
-const arr: [0]i32 = [_]i32{}; // Fixed
-```
+**Expecting an empty array to grow:** The underscore in `[_]i32{}` lets Zig count the elements when it compiles the file. The resulting `[0]i32` always has length zero.
 
-**Trying to use implicit conversions:**
+**Narrowing an integer:** An `i64` can exceed the range of an `i32`. Use `@intCast` when you know the value fits.
+
 ```zig
-const x: i32 = 10;
-const y: i64 = 20;
-const sum = x + y; // error: mismatched types!
-const sum = @as(i64, x) + y; // Fixed
+fn narrow(x: i64) i32 {
+    return @intCast(x);
+}
 ```
 
 **Reading undefined values:**

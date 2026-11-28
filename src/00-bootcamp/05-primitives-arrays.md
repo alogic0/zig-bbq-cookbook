@@ -37,6 +37,8 @@ Zig has explicit types for everything. Unlike C where `int` size varies by platf
 
 ### Fixed-Size Arrays
 
+An array literal such as `[5]i32{ 1, 2, 3, 4, 5 }` specifies the length and element type. Later in the example, `for (values) |value|` visits the elements in order. The name between the bars holds the current element for one pass through the loop.
+
 ```zig
 {{#include ../../code/00-bootcamp/recipe_0_5.zig:fixed_arrays}}
 ```
