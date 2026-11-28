@@ -45,6 +45,6 @@ pub fn build(b: *std.Build) !void {
     run_tests.setCwd(repo);
     run_tests.setEnvironmentVariable("BOOK_TEST_ZIG", b.graph.zig_exe);
     run_tests.addFileInput(repo.path(b, "src/00-bootcamp/03-hello-world.md"));
-    run_tests.addFileInput(repo.path(b, "code/00-bootcamp/recipe_0_3.zig"));
+    run_tests.addFileInput(repo.path(b, "code/00-bootcamp/hello.zig"));
     b.step("test", "Test the book builder").dependOn(&run_tests.step);
 }

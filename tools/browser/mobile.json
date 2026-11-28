@@ -17,11 +17,11 @@
     {"command": "wait", "args": ["getComputedStyle(document.querySelector('#content p')).fontSize === '18px' && document.documentElement.scrollWidth <= innerWidth"]},
     {"command": "wait", "args": ["document.querySelector('pre').clientWidth > window.exampleWidth && document.querySelector('pre').getBoundingClientRect().right <= document.documentElement.clientWidth"]},
     {"command": "wait", "args": ["document.querySelectorAll('pre code .syntax-keyword').length > 0 && document.documentElement.scrollWidth <= innerWidth"]},
-    {"command": "wait", "args": ["document.querySelector('.code-block .copy-code').textContent === 'Copy full source' && !document.querySelector('pre code').textContent.includes('fn parseAndDouble')"]},
+    {"command": "wait", "args": ["document.querySelector('.code-block .copy-code').textContent === 'Copy full source'"]},
     {"command": "click", "args": ["#content .code-block:has(pre[data-language=zig]) .copy-code"]},
-    {"command": "eval", "args": ["const field = document.createElement('textarea'); field.id = 'paste-test'; document.body.append(field); field.focus(); fetch('../code/00-bootcamp/recipe_0_3.zig').then(r => r.text()).then(text => { field.expectedSource = text }); true"]},
+    {"command": "eval", "args": ["const field = document.createElement('textarea'); field.id = 'paste-test'; document.body.append(field); field.focus(); fetch('../code/00-bootcamp/hello.zig').then(r => r.text()).then(text => { field.expectedSource = text }); true"]},
     {"command": "press", "args": ["Control+v"]},
-    {"command": "wait", "args": ["(() => { const field = document.querySelector('#paste-test'); return field.value.includes('fn parseAndDouble') && field.value === field.expectedSource })()"]},
+    {"command": "wait", "args": ["(() => { const field = document.querySelector('#paste-test'); return field.value === document.querySelector('pre[data-language=zig] code').textContent && field.value === field.expectedSource })()"]},
     {"command": "eval", "args": ["document.querySelector('.code-block:has(pre[data-language=bash]) .copy-code').focus(); true"]},
     {"command": "press", "args": ["Enter"]},
     {"command": "eval", "args": ["document.querySelector('#paste-test').value = ''; document.querySelector('#paste-test').focus(); true"]},
@@ -36,6 +36,13 @@
     {"command": "wait", "args": ["document.querySelector('#search-form').hidden && document.querySelector('#search-toggle').getAttribute('aria-expanded') === 'false' && !document.querySelector('#content').hidden && document.querySelector('#search-results').hidden"]},
     {"command": "click", "args": ["#search-toggle"]},
     {"command": "press", "args": ["Escape"]},
-    {"command": "wait", "args": ["document.querySelector('#search-form').hidden && document.activeElement.id === 'search-toggle' && document.documentElement.scrollWidth <= innerWidth"]}
+    {"command": "wait", "args": ["document.querySelector('#search-form').hidden && document.activeElement.id === 'search-toggle' && document.documentElement.scrollWidth <= innerWidth"]},
+    {"command": "click", "args": [".page-navigation a[rel=next]"]},
+    {"command": "wait", "args": ["location.pathname.endsWith('/04-variables-constants.html') && document.querySelector('.code-block .copy-code')?.textContent === 'Copy full source'"]},
+    {"command": "click", "args": ["#content .code-block:nth-child(1 of .code-block) .copy-code"]},
+    {"command": "eval", "args": ["const field = document.createElement('textarea'); field.id = 'paste-excerpt'; document.body.append(field); field.focus(); fetch('../code/00-bootcamp/recipe_0_4.zig').then(r => r.text()).then(text => { field.expectedSource = text }); true"]},
+    {"command": "press", "args": ["Control+v"]},
+    {"command": "wait", "args": ["(() => { const field = document.querySelector('#paste-excerpt'); const shown = document.querySelector('pre[data-language=zig] code').textContent; return field.value === field.expectedSource && field.value.includes(shown) && field.value.includes('const testing = std.testing;') && !shown.includes('const testing = std.testing;') })()"]},
+    {"command": "eval", "args": ["document.querySelector('#paste-excerpt').remove(); true"]}
   ]
 }

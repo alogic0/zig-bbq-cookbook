@@ -1,9 +1,9 @@
 # Your First Zig Program
 
-Save this program as `hello.zig`. The entire program fits in the excerpt. The **Copy full source** button also includes the recipe's tests.
+Save this complete program as `hello.zig`. When you run it, Zig enters the public function declared with `pub fn main` and supplies its `init` argument. The function writes to standard output. The `\n` at the end of the string starts a new line. The return type `!void` means the function returns no value on success and can pass back an error if the write fails.
 
 ```zig
-{{#include ../../code/00-bootcamp/recipe_0_3.zig:basic_hello}}
+{{#include ../../code/00-bootcamp/hello.zig}}
 ```
 
 Run the program with Zig 0.17.0.
@@ -20,11 +20,9 @@ Hello, World!
 
 ## How it works
 
-`@import("std")` brings the standard library into scope. Zig calls the public `main` function and supplies a `std.process.Init` value. Its `io` field lets the program perform I/O.
+As in the earlier tests, `@import("std")` makes the standard library available as `std`. Here `init` has type `std.process.Init`. Its `io` field supplies the I/O implementation for this process.
 
-`std.Io.File.stdout()` returns the standard output handle. `writeStreamingAll` writes every byte in the supplied string, including the final newline. It accepts `init.io` and the bytes to write.
-
-The return type `!void` lets `main` return an error. If the write fails, `try` propagates that error. On success the program reaches the end of `main` and exits with status zero.
+`std.Io.File.stdout()` returns the standard output handle. `writeStreamingAll` takes `init.io` and the bytes to write. If the write fails, `try` propagates the error to the caller of `main`.
 
 ## Build an executable
 
@@ -34,9 +32,5 @@ The return type `!void` lets `main` return an error. If the write fails, `try` p
 zig build-exe hello.zig
 ./hello
 ```
-
-## Explore the full recipe
-
-The full source also demonstrates error handling, explicit exit codes, and formatting. Save it as `hello.zig` and use `zig test hello.zig` to run its test blocks. Use `zig run hello.zig` to invoke `main`.
 
 Continue with [Variables, constants, and type inference](04-variables-constants.md), or see [Optionals, errors, and resource cleanup](11-optionals-errors-cleanup.md) for more about `try`.

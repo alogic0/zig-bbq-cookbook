@@ -14,6 +14,12 @@ This cookbook is organized into 5 phases covering 20 chapters with ~200 recipes:
 
 The recipe sources and build examples target **Zig v0.17.0** and are checked by the repository's test suite.
 
+## Copying code examples
+
+The first three Bootcamp recipes show each Zig file in full. Choose **Copy full source**, save it under the name given, and run the command beside the example.
+
+Later recipes often show an excerpt. **Copy full source** copies the entire file, including imports, helpers, and tests outside the displayed lines. A button labeled **Copy** copies the displayed text, such as a shell command.
+
 ## Zig 0.17 Conventions
 
 A **struct** groups named fields into one value. Applications that perform I/O
@@ -30,8 +36,8 @@ EOF as `error.EndOfStream`; a reader's `readSliceShort` instead returns the
 number of collected bytes, possibly zero. Positional file operations take
 an explicit offset.
 
-Growable lists start with `.empty` and receive an allocator when they grow
-or deinitialize. C-backed examples import a module created by
+Growable lists start with `.empty`. An allocator supplies their storage when
+they grow and releases it when the list’s `deinit` method runs. C-backed examples import a module created by
 `b.addTranslateC`; run them through the root build so their translated
 headers and libraries are configured.
 

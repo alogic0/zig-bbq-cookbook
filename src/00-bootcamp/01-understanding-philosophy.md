@@ -13,81 +13,49 @@ Zig is built on four core principles that shape everything in the language:
 3. **Edge cases matter** - Out of memory, integer overflow, and null are explicit
 4. **Compilation is code execution** - The compile-time/runtime boundary is fluid
 
-Let's see what these mean in practice.
+Each example below is a complete Zig file. Save it under the name shown and run the command from that directory. If you still need Zig, follow [Installing Zig](02-installing-zig.md) and come back. Each command runs one test and ends with `All 1 tests passed.`
 
 ### Principle 1: No Hidden Memory Allocations
 
-In Python, JavaScript, or Go, memory appears like magic:
+Who owns the three bytes in this example? The test asks an *allocator* for memory and takes responsibility for releasing it. `alloc(u8, 3)` returns a slice, a view of three unsigned 8-bit integers. Its `.len` field gives the number of elements. `defer` schedules the matching `free` for the end of the block, including an early return on error.
 
-```python
-# Python - where does the memory come from?
-numbers = [1, 2, 3]
-numbers.append(4)  # What happens here?
-```
+The first line uses `@import("std")` to load the standard library and `const` to give it a name. A `test` block is an entry point for `zig test`. Here it uses the library’s test allocator and `std.testing.expect`, which reports an error if its condition is false. At either call that can fail, `try` passes the error back to the test runner.
 
-In Zig, you choose the allocator. In `std.heap.DebugAllocator(.{}){}`, the
-argument `.{}` creates a configuration struct with its default settings.
-The final `{}` initializes the allocator itself using its field defaults.
+Save as `allocation.zig` and run `zig test allocation.zig`.
 
 ```zig
-{{#include ../../code/00-bootcamp/recipe_0_1.zig:no_hidden_allocation}}
+{{#include ../../code/00-bootcamp/allocation.zig}}
 ```
-
-This looks like more work (and it is), but you gain:
-- **Predictability**: No surprise allocations during performance-critical code
-- **Control**: You choose the allocation strategy (arena, pool, stack, etc.)
-- **Visibility**: Memory bugs are easier to track down
 
 ### Principle 2: No Hidden Control Flow
 
-In Python, Java, or C++, exceptions can jump anywhere:
+What should happen when you ask for the byte before zero? The function declared with `fn` takes a parameter named `value` of type `u8`. Its return type, `!u8`, allows either a byte or an error. Follow the two calls in the test. The first uses `try` because it expects a value. The second passes the result directly to `expectError` so it can check which error came back.
 
-```python
-# Python - might throw! You can't tell by looking
-result = parse_number("abc")
-process_result(result)  # This might never run
-```
-
-In Zig, errors are values and control flow is visible:
+Save as `errors.zig` and run `zig test errors.zig`.
 
 ```zig
-{{#include ../../code/00-bootcamp/recipe_0_1.zig:no_hidden_control_flow}}
+{{#include ../../code/00-bootcamp/errors.zig}}
 ```
-
-The `!` in the return type (`!i32`) means "this returns an i32 or an error". When you see `try`, you know that line might fail and return early.
-
-When you read Zig code, you can trust what you see. There are no invisible function calls hiding behind operators.
 
 ### Principle 3: Edge Cases Matter
 
-Many languages treat edge cases as afterthoughts:
+An empty string has no first byte. The parameter type `[]const u8` lets the function read a slice of bytes of any length. The return type `?u8` is an *optional*. It holds a byte if one exists, or `null` if the slice is empty. The test uses `orelse 0` to supply a fallback when it needs a byte to compare with the character literal `'Z'`.
 
-```java
-// Java - what if size is negative? RuntimeException at 3am!
-int[] array = new int[size];
-
-// C - what if it overflows? Undefined behavior!
-int x = a + b;
-
-// Java - what if key doesn't exist? NullPointerException!
-Object obj = map.get(key);
-```
-
-Zig forces you to think about these cases upfront:
+Save as `optionals.zig` and run `zig test optionals.zig`.
 
 ```zig
-{{#include ../../code/00-bootcamp/recipe_0_1.zig:edge_cases_matter}}
+{{#include ../../code/00-bootcamp/optionals.zig}}
 ```
 
 ### Principle 4: Compilation is Code Execution
 
-Zig blurs the line between compile-time and runtime. Code that can run at compile time will run at compile time. This gives you metaprogramming without needing a separate macro language:
+The grid dimensions use `usize`, the unsigned integer type Zig uses for sizes and indices. An ordinary function multiplies them. Putting `comptime` before the call requires Zig to calculate the result during compilation. By the time the test runs, `cells` already holds six.
+
+Save as `comptime_area.zig` and run `zig test comptime_area.zig`.
 
 ```zig
-{{#include ../../code/00-bootcamp/recipe_0_1.zig:comptime_execution}}
+{{#include ../../code/00-bootcamp/comptime_area.zig}}
 ```
-
-The array size is calculated at compile time (1+2+3+...+10 = 55) and baked into the binary. Zero runtime cost.
 
 ## Discussion
 
@@ -148,4 +116,4 @@ But here's what you get:
 - Recipe 0.11: Optionals, Errors, and Resource Cleanup - More on error handling
 - Recipe 1.1: Idiomatic Zig - Putting these principles into practice
 
-Full compilable example: `code/00-bootcamp/recipe_0_1.zig`
+For longer examples of the four principles, see `code/00-bootcamp/recipe_0_1.zig` in the repository.

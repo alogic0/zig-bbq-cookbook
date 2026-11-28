@@ -36,8 +36,10 @@ relative to the including file, support recursion up to 16 levels, and omit
 anchor marker lines. Missing files, missing anchors and cycles fail the build.
 Numeric line-range includes and mdBook plugins are outside this input format.
 
-For a Zig example, place its named include on the first line inside a
-`zig` or `zon` fence. Readers see the named excerpt. **Copy full source**
+For a Zig example, place its include on the first line inside a `zig` or
+`zon` fence. Use a whole-file include to display a complete program, as in
+the first three Bootcamp recipes. Use a named anchor to display an excerpt.
+**Copy full source**
 copies the original file under `code/`, including its imports, helpers, tests,
 and final newline. The builder embeds each referenced file once per page,
 so copying also works offline. Shell commands and handwritten snippets use

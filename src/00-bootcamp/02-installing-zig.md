@@ -111,18 +111,19 @@ zig env
 
 ### Step 4: Test Your Installation
 
-Create a simple test file to make sure everything works:
+Save the complete file below as `verify.zig`. The `builtin` module describes the compiler running the test. The test passes its version string to `expectEqualStrings`, with the expected string first and the actual string second.
 
 ```zig
-{{#include ../../code/00-bootcamp/recipe_0_2.zig:verify_version}}
+{{#include ../../code/00-bootcamp/verify.zig}}
 ```
 
-Run it:
+From the directory where you saved the file, run
+
 ```bash
 zig test verify.zig
 ```
 
-If you see "All 1 tests passed", you're ready to go!
+With Zig 0.17.0, the last line reads `All 1 tests passed.`
 
 ## Discussion
 
@@ -138,14 +139,6 @@ This tells you exactly which version of Zig you're running. This matters because
 ### Understanding `zig env`
 
 Run `zig env` to see which installation your shell selected. For the per-user installation above, `.zig_exe` should end in `/.zig/0.17.0/files/zig` and `.version` should be `"0.17.0"`. The `.std_dir` field shows where the standard library lives, and `.global_cache_dir` shows where Zig caches build artifacts.
-
-You can check this information in code too:
-
-```zig
-{{#include ../../code/00-bootcamp/recipe_0_2.zig:environment_info}}
-```
-
-This is super useful for cross-compilation (we'll cover that later).
 
 ### Code Formatting with `zig fmt`
 
@@ -168,24 +161,19 @@ The formatter expects:
 - Trailing commas in multi-line lists
 - Consistent spacing
 
-The formatting example below declares `Point` as a struct type with two
-fields, `x` and `y`, both of type `i32`. Writing `Point{ .x = 10, .y = 20 }`
-creates a value with those coordinates. The test names that value `p`, so
-`p.x` reads back `10`.
+Save this example as `point.zig`. A `struct` groups named fields into a single value. The declaration gives the type the name `Point` and gives each coordinate the type `i32`, a signed 32-bit integer. Writing `Point{ .x = 10, .y = 20 }` sets both fields. The test reads them back with `p.x` and `p.y`.
 
 ```zig
-{{#include ../../code/00-bootcamp/recipe_0_2.zig:format_check}}
+{{#include ../../code/00-bootcamp/point.zig}}
 ```
+
+Try changing the indentation of a field, then run `zig fmt point.zig`. Open the file to see the restored indentation. Run `zig test point.zig` to check the coordinates. The last line reads `All 1 tests passed.`
 
 **Pro tip**: Set up your editor to run `zig fmt` on save. This keeps your code clean automatically.
 
 ### Build Modes
 
-Zig has four build modes that you can check at compile time:
-
-```zig
-{{#include ../../code/00-bootcamp/recipe_0_2.zig:build_modes}}
-```
+Zig has four build modes.
 
 - **Debug**: Default mode, all safety checks, easier debugging
 - **Safe**: Optimized but keeps safety checks
@@ -237,4 +225,4 @@ zig init             # Create a new library project
 - Recipe 0.3: Your First Zig Program - Now that Zig is installed, write your first program
 - Recipe 0.14: Projects, Modules, and Dependencies - Using `zig init` and `build.zig`
 
-Full compilable example: `code/00-bootcamp/recipe_0_2.zig`
+For more toolchain tests, including how to inspect the target and build mode in code, see `code/00-bootcamp/recipe_0_2.zig` in the repository.
