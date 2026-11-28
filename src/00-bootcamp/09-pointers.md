@@ -44,6 +44,11 @@ Functions that accept `[]const T` work with any array size - this is the idiomat
 
 ### Part 3: When to Use Pointers vs Values
 
+Inside a struct, `@This()` gives you the enclosing struct type. In
+`Point.distance`, that type is `Point`, so `p.distance()` passes `p` by value
+as the parameter `self`. In `Counter.increment`, `self: *@This()` takes a
+pointer to the counter so the method can change its `count` field.
+
 ```zig
 {{#include ../../code/00-bootcamp/recipe_0_9.zig:when_to_use_pointers}}
 ```

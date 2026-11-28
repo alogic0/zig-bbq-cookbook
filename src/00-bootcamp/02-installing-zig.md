@@ -168,7 +168,10 @@ The formatter expects:
 - Trailing commas in multi-line lists
 - Consistent spacing
 
-Example of properly formatted code:
+The formatting example below declares `Point` as a struct type with two
+fields, `x` and `y`, both of type `i32`. Writing `Point{ .x = 10, .y = 20 }`
+creates a value with those coordinates. The test names that value `p`, so
+`p.x` reads back `10`.
 
 ```zig
 {{#include ../../code/00-bootcamp/recipe_0_2.zig:format_check}}

@@ -114,7 +114,9 @@ test "understanding comptime errors" {
 
 ### Putting It All Together
 
-Here's a generic function that combines errors, comptime, and the standard library:
+A struct can also contain function declarations. In the test below,
+`struct { ... }` groups a single helper function named `call`. The trailing
+`.call` selects that function and binds it to the name `findMax`.
 
 ```zig
 test "putting it all together" {

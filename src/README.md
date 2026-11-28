@@ -16,9 +16,11 @@ The recipe sources and build examples target **Zig v0.17.0** and are checked by 
 
 ## Zig 0.17 Conventions
 
-Applications that perform I/O accept `init: std.process.Init` in `main`.
-Use `init.io` for I/O, `init.gpa` for general allocation, `init.minimal.args`
-for arguments, and `init.environ_map` for borrowed environment values.
+A **struct** groups named fields into one value. Applications that perform I/O
+accept a struct value named `init`, of type `std.process.Init`, in `main`.
+The dot in `init.io` reads its `io` field. Use that field for I/O, `init.gpa`
+for general allocation, `init.minimal.args` for arguments, and
+`init.environ_map` for borrowed environment values.
 Recipe fragments assume these values have been supplied by the surrounding
 application. Tests use `std.testing.io` and `std.testing.allocator`.
 

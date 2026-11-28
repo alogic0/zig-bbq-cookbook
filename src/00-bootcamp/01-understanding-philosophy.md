@@ -25,7 +25,9 @@ numbers = [1, 2, 3]
 numbers.append(4)  # What happens here?
 ```
 
-In Zig, you must be explicit:
+In Zig, you choose the allocator. In `std.heap.DebugAllocator(.{}){}`, the
+argument `.{}` creates a configuration struct with its default settings.
+The final `{}` initializes the allocator itself using its field defaults.
 
 ```zig
 {{#include ../../code/00-bootcamp/recipe_0_1.zig:no_hidden_allocation}}
