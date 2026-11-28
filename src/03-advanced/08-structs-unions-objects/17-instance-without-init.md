@@ -456,9 +456,9 @@ Use **comptime instances** when:
 
 ## See Also
 
-- Recipe 8.16: Defining More Than One Constructor in a Class
-- Recipe 8.11: Simplifying the Initialization of Data Structures
-- Recipe 8.14: Implementing Custom Containers
-- Recipe 9.11: Using comptime to Control Instance Creation
+- [Recipe 8.16: Defining More Than One Constructor in a Class](16-multiple-constructors.md)
+- [Recipe 8.11: Simplifying the Initialization of Data Structures](11-simplified-initialization.md)
+- [Recipe 8.14: Implementing Custom Containers](14-custom-containers.md)
+- [Recipe 9.11: Using comptime to Control Instance Creation](../09-metaprogramming/11-comptime-instance-creation.md)
 
-Full compilable example: `code/03-advanced/08-structs-unions-objects/recipe_8_17.zig`
+Full compilable example: [`code/03-advanced/08-structs-unions-objects/recipe_8_17.zig`](../../../code/03-advanced/08-structs-unions-objects/recipe_8_17.zig)

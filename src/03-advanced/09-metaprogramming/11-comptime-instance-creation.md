@@ -595,8 +595,8 @@ The key advantage is that all decisions happen during compilation, resulting in 
 
 ## See Also
 
-- Recipe 9.10: Using decorators to patch struct definitions
-- Recipe 9.13: Defining a generic that takes optional arguments
-- Recipe 9.15: Enforcing coding conventions in structs
+- [Recipe 9.10: Using decorators to patch struct definitions](10-patching-structs.md)
+- [Recipe 9.13: Defining a generic that takes optional arguments](13-optional-arguments.md)
+- [Recipe 9.15: Enforcing coding conventions in structs](15-coding-conventions.md)
 
-Full compilable example: `code/03-advanced/09-metaprogramming/recipe_9_11.zig`
+Full compilable example: [`code/03-advanced/09-metaprogramming/recipe_9_11.zig`](../../../code/03-advanced/09-metaprogramming/recipe_9_11.zig)

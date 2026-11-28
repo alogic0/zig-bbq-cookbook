@@ -200,8 +200,8 @@ const Config = struct {
 
 ## See Also
 
-- Recipe 1.6: Mapping Keys to Multiple Values
-- Recipe 1.8: Calculating with Dictionaries
-- Recipe 1.9: Finding Commonalities in Sets
+- [Recipe 1.6: Mapping Keys to Multiple Values](06-multimap.md)
+- [Recipe 1.8: Calculating with Dictionaries](08-hashmap-calculations.md)
+- [Recipe 1.9: Finding Commonalities in Sets](09-set-operations.md)
 
-Full compilable example: `code/02-core/01-data-structures/recipe_1_7.zig`
+Full compilable example: [`code/02-core/01-data-structures/recipe_1_7.zig`](../../../code/02-core/01-data-structures/recipe_1_7.zig)

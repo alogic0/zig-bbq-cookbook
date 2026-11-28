@@ -21,7 +21,7 @@ Who owns the three bytes in this example? The test asks an *allocator* for memor
 
 The first line uses `@import("std")` to load the standard library and `const` to give it a name. A `test` block is an entry point for `zig test`. Here it uses the library’s test allocator and `std.testing.expect`, which reports an error if its condition is false. At either call that can fail, `try` passes the error back to the test runner.
 
-Save as `allocation.zig` and run `zig test allocation.zig`.
+Save as [`allocation.zig`](../../code/00-bootcamp/allocation.zig) and run `zig test allocation.zig`.
 
 ```zig
 {{#include ../../code/00-bootcamp/allocation.zig}}
@@ -31,7 +31,7 @@ Save as `allocation.zig` and run `zig test allocation.zig`.
 
 What should happen when you ask for the byte before zero? The function declared with `fn` takes a parameter named `value` of type `u8`. Its return type, `!u8`, allows either a byte or an error. Follow the two calls in the test. The first uses `try` because it expects a value. The second passes the result directly to `expectError` so it can check which error came back.
 
-Save as `errors.zig` and run `zig test errors.zig`.
+Save as [`errors.zig`](../../code/00-bootcamp/errors.zig) and run `zig test errors.zig`.
 
 ```zig
 {{#include ../../code/00-bootcamp/errors.zig}}
@@ -41,7 +41,7 @@ Save as `errors.zig` and run `zig test errors.zig`.
 
 An empty string has no first byte. The parameter type `[]const u8` lets the function read a slice of bytes of any length. The return type `?u8` is an *optional*. It holds a byte if one exists, or `null` if the slice is empty. The test uses `orelse 0` to supply a fallback when it needs a byte to compare with the character literal `'Z'`.
 
-Save as `optionals.zig` and run `zig test optionals.zig`.
+Save as [`optionals.zig`](../../code/00-bootcamp/optionals.zig) and run `zig test optionals.zig`.
 
 ```zig
 {{#include ../../code/00-bootcamp/optionals.zig}}
@@ -51,7 +51,7 @@ Save as `optionals.zig` and run `zig test optionals.zig`.
 
 The grid dimensions use `usize`, the unsigned integer type Zig uses for sizes and indices. An ordinary function multiplies them. Putting `comptime` before the call requires Zig to calculate the result during compilation. By the time the test runs, `cells` already holds six.
 
-Save as `comptime_area.zig` and run `zig test comptime_area.zig`.
+Save as [`comptime_area.zig`](../../code/00-bootcamp/comptime_area.zig) and run `zig test comptime_area.zig`.
 
 ```zig
 {{#include ../../code/00-bootcamp/comptime_area.zig}}
@@ -112,8 +112,8 @@ But here's what you get:
 
 ## See Also
 
-- Recipe 0.12: Understanding Allocators - Deep dive into memory management
-- Recipe 0.11: Optionals, Errors, and Resource Cleanup - More on error handling
-- Recipe 1.1: Idiomatic Zig - Putting these principles into practice
+- [Recipe 0.12: Understanding Allocators](12-allocators.md) - Deep dive into memory management
+- [Recipe 0.11: Optionals, Errors, and Resource Cleanup](11-optionals-errors-cleanup.md) - More on error handling
+- [Recipe 1.1: Idiomatic Zig](../01-foundation/01-idiomatic-zig.md) - Putting these principles into practice
 
-For longer examples of the four principles, see `code/00-bootcamp/recipe_0_1.zig` in the repository.
+For longer examples of the four principles, see [`code/00-bootcamp/recipe_0_1.zig`](../../code/00-bootcamp/recipe_0_1.zig) in the repository.

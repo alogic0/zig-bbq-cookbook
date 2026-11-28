@@ -637,8 +637,8 @@ Our implementation follows these best practices while demonstrating the security
 
 ## See Also
 
-- Recipe 11.1: Making HTTP requests
-- Recipe 11.4: Building a simple HTTP server
-- Recipe 11.6: Working with REST APIs
+- [Recipe 11.1: Making HTTP requests](01-http-requests.md)
+- [Recipe 11.4: Building a simple HTTP server](04-http-server.md)
+- [Recipe 11.6: Working with REST APIs](06-rest-apis.md)
 
-Full compilable example: `code/04-specialized/11-network-web/recipe_11_9.zig`
+Full compilable example: [`code/04-specialized/11-network-web/recipe_11_9.zig`](../../../code/04-specialized/11-network-web/recipe_11_9.zig)

@@ -205,10 +205,10 @@ zig build --dry-run all
 
 ## See Also
 
-- Recipe 16.1: Basic build.zig setup
-- Recipe 16.2: Multiple executables and libraries
-- Recipe 16.3: Managing dependencies
-- Recipe 16.6: Build options and configurations
-- Recipe 16.7: Testing in build system
+- [Recipe 16.1: Basic build.zig setup](01-basic-build-setup.md)
+- [Recipe 16.2: Multiple executables and libraries](02-multiple-artifacts.md)
+- [Recipe 16.3: Managing dependencies](03-managing-dependencies.md)
+- [Recipe 16.6: Build options and configurations](06-build-options-configurations.md)
+- [Recipe 16.7: Testing in build system](07-testing-in-build-system.md)
 
-Full compilable example: `code/05-zig-paradigms/16-zig-build-system/recipe_16_4.zig`
+Full compilable example: [`code/05-zig-paradigms/16-zig-build-system/recipe_16_4.zig`](../../../code/05-zig-paradigms/16-zig-build-system/recipe_16_4.zig)

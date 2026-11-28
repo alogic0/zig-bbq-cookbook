@@ -297,10 +297,10 @@ Each layer can inspect errors without breaking the propagation chain.
 
 ## See Also
 
-- Recipe 14.9: Raising an exception in response to another exception
-- Recipe 14.8: Creating custom exception types
-- Recipe 14.6: Handling multiple exceptions at once
-- Recipe 1.2: Error Handling Patterns
-- Recipe 0.11: Optionals, Errors, and Resource Cleanup
+- [Recipe 14.9: Raising an exception in response to another exception](09-raising-exception-in-response.md)
+- [Recipe 14.8: Creating custom exception types](08-creating-custom-exception-types.md)
+- [Recipe 14.6: Handling multiple exceptions at once](06-handling-multiple-exceptions.md)
+- [Recipe 1.2: Error Handling Patterns](../../01-foundation/02-error-handling-patterns.md)
+- [Recipe 0.11: Optionals, Errors, and Resource Cleanup](../../00-bootcamp/11-optionals-errors-cleanup.md)
 
-Full compilable example: `code/04-specialized/14-testing-debugging/recipe_14_10.zig`
+Full compilable example: [`code/04-specialized/14-testing-debugging/recipe_14_10.zig`](../../../code/04-specialized/14-testing-debugging/recipe_14_10.zig)

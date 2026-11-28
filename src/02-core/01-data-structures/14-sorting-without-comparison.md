@@ -500,8 +500,8 @@ fn compare(a: Union, b: Union) bool {
 
 ## See Also
 
-- Recipe 1.13: Sorting a List of Structs by a Common Field
-- Recipe 1.4: Finding Largest/Smallest N Items
-- Recipe 8.12: Implementing Interfaces
+- [Recipe 1.13: Sorting a List of Structs by a Common Field](13-sorting-structs.md)
+- [Recipe 1.4: Finding Largest/Smallest N Items](04-largest-smallest-n.md)
+- [Recipe 8.12: Implementing Interfaces](../../03-advanced/08-structs-unions-objects/12-interface-patterns.md)
 
-Full compilable example: `code/02-core/01-data-structures/recipe_1_14.zig`
+Full compilable example: [`code/02-core/01-data-structures/recipe_1_14.zig`](../../../code/02-core/01-data-structures/recipe_1_14.zig)

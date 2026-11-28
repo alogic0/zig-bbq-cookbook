@@ -695,9 +695,9 @@ test "metadata survives unwrapping" {
 
 ## See Also
 
-- Recipe 9.1: Putting a Wrapper Around a Function
-- Recipe 9.2: Preserving Function Metadata When Writing Decorators
-- Recipe 9.4: Defining a Decorator That Takes Arguments
-- Recipe 9.11: Using comptime to Control Instance Creation
+- [Recipe 9.1: Putting a Wrapper Around a Function](01-function-wrapper.md)
+- [Recipe 9.2: Preserving Function Metadata When Writing Decorators](02-preserving-metadata.md)
+- [Recipe 9.4: Defining a Decorator That Takes Arguments](04-decorator-arguments.md)
+- [Recipe 9.11: Using comptime to Control Instance Creation](11-comptime-instance-creation.md)
 
-Full compilable example: `code/03-advanced/09-metaprogramming/recipe_9_3.zig`
+Full compilable example: [`code/03-advanced/09-metaprogramming/recipe_9_3.zig`](../../../code/03-advanced/09-metaprogramming/recipe_9_3.zig)

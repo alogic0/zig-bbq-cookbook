@@ -251,9 +251,9 @@ When compile-time computation fails:
 
 ## See Also
 
-- Recipe 17.2: Compile-Time String Processing and Code Generation
-- Recipe 17.4: Generic Data Structure Generation
-- Recipe 17.6: Build-Time Resource Embedding
-- Recipe 16.6: Build options and configurations
+- [Recipe 17.2: Compile-Time String Processing and Code Generation](02-compile-time-string-processing.md)
+- [Recipe 17.4: Generic Data Structure Generation](04-generic-data-structure-generation.md)
+- [Recipe 17.6: Build-Time Resource Embedding](06-build-time-resource-embedding.md)
+- [Recipe 16.6: Build options and configurations](../16-zig-build-system/06-build-options-configurations.md)
 
-Full compilable example: `code/05-zig-paradigms/17-advanced-comptime/recipe_17_7.zig`
+Full compilable example: [`code/05-zig-paradigms/17-advanced-comptime/recipe_17_7.zig`](../../../code/05-zig-paradigms/17-advanced-comptime/recipe_17_7.zig)

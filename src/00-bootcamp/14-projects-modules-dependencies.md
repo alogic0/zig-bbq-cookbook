@@ -244,8 +244,8 @@ zig build -Dtarget=aarch64-linux
 
 ## See Also
 
-- Recipe 0.7: Functions and the Standard Library - Basic @import usage
-- Recipe 0.10: Structs, Enums, and Simple Data Models - Creating types for modules
-- Recipe 0.12: Understanding Allocators - Passing allocators through module boundaries
+- [Recipe 0.7: Functions and the Standard Library](07-functions-stdlib.md) - Basic @import usage
+- [Recipe 0.10: Structs, Enums, and Simple Data Models](10-structs-enums.md) - Creating types for modules
+- [Recipe 0.12: Understanding Allocators](12-allocators.md) - Passing allocators through module boundaries
 
-Full compilable example: `code/00-bootcamp/recipe_0_14.zig`
+Full compilable example: [`code/00-bootcamp/recipe_0_14.zig`](../../code/00-bootcamp/recipe_0_14.zig)

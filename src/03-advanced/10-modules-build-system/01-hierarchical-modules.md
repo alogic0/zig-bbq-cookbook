@@ -419,8 +419,8 @@ Follow these guidelines for module organization:
 - Mirror module hierarchy in filesystem structure
 
 **Naming Conventions:**
-- Use lowercase for module files (`math.zig`, not `Math.zig`)
-- Descriptive module names (`basic.zig`, `advanced.zig`)
+- Use lowercase for module files ([`math.zig`](../../../code/03-advanced/10-modules-build-system/recipe_10_1/math.zig), not `Math.zig`)
+- Descriptive module names ([`basic.zig`](../../../code/03-advanced/10-modules-build-system/recipe_10_1/math/basic.zig), [`advanced.zig`](../../../code/03-advanced/10-modules-build-system/recipe_10_1/math/advanced.zig))
 - Match module name to its primary purpose
 
 **Public Interface:**
@@ -587,8 +587,8 @@ Solutions:
 
 ## See Also
 
-- Recipe 10.2: Controlling the export of symbols
-- Recipe 10.4: Splitting a module into multiple files
-- Recipe 10.5: Making separate directories of code import under a common namespace
+- [Recipe 10.2: Controlling the export of symbols](02-export-control.md)
+- [Recipe 10.4: Splitting a module into multiple files](04-splitting-modules.md)
+- [Recipe 10.5: Making separate directories of code import under a common namespace](05-common-namespace.md)
 
-Full compilable example: `code/03-advanced/10-modules-build-system/recipe_10_1.zig`
+Full compilable example: [`code/03-advanced/10-modules-build-system/recipe_10_1.zig`](../../../code/03-advanced/10-modules-build-system/recipe_10_1.zig)

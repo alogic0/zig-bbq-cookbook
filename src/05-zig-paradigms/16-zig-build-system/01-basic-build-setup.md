@@ -6,7 +6,7 @@ You need to create a build configuration for your Zig project that handles compi
 
 ## Solution
 
-Create a `build.zig` file that uses the modern Zig build system API:
+Create a [`build.zig`](../../../code/05-zig-paradigms/16-zig-build-system/recipe_16_1/build.zig) file that uses the modern Zig build system API:
 
 ```zig
 {{#include ../../../code/05-zig-paradigms/16-zig-build-system/recipe_16_1/build.zig:basic_build}}
@@ -25,7 +25,7 @@ zig build run -- arg1 arg2   # Pass arguments
 
 ### The Build Function
 
-Every `build.zig` file exports a `build` function that receives a `*std.Build` parameter. This is the entry point for the build system.
+Every [`build.zig`](../../../code/05-zig-paradigms/16-zig-build-system/recipe_16_1/build.zig) file exports a `build` function that receives a `*std.Build` parameter. This is the entry point for the build system.
 
 ### Optimization Options
 
@@ -204,8 +204,8 @@ zig build -Dlogging=true -Dthreads=8
 
 ## See Also
 
-- Recipe 16.2: Multiple Executables and Libraries
-- Recipe 16.5: Cross-compilation
-- Recipe 16.6: Build Options and Configurations
+- [Recipe 16.2: Multiple Executables and Libraries](02-multiple-artifacts.md)
+- [Recipe 16.5: Cross-compilation](05-cross-compilation.md)
+- [Recipe 16.6: Build Options and Configurations](06-build-options-configurations.md)
 
-Full example: `code/05-zig-paradigms/16-zig-build-system/recipe_16_1/`
+Full example: [`code/05-zig-paradigms/16-zig-build-system/recipe_16_1/build.zig`](../../../code/05-zig-paradigms/16-zig-build-system/recipe_16_1/build.zig)

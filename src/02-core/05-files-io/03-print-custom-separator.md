@@ -140,7 +140,7 @@ writer.writerow(row)
 
 ## See Also
 
-- `code/02-core/05-files-io/recipe_5_3.zig` - Full implementations and tests
-- Recipe 5.2: Printing to a file
-- Recipe 5.1: Reading and writing text data
-- Recipe 6.1: Reading and writing CSV data
+- [`code/02-core/05-files-io/recipe_5_3.zig`](../../../code/02-core/05-files-io/recipe_5_3.zig) - Full implementations and tests
+- [Recipe 5.2: Printing to a file](02-printing-to-file.md)
+- [Recipe 5.1: Reading and writing text data](01-reading-writing-text.md)
+- [Recipe 6.1: Reading and writing CSV data](../../03-advanced/06-data-encoding/01-csv-data.md)

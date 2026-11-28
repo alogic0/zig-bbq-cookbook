@@ -256,8 +256,8 @@ These guarantees make Zig suitable for systems programming without sacrificing s
 
 ## See Also
 
-- Recipe 0.11: Optionals, Errors, and Resource Cleanup
-- Recipe 1.1: Writing Idiomatic Zig Code
-- Recipe 14.2: Using different build modes
+- [Recipe 0.11: Optionals, Errors, and Resource Cleanup](../00-bootcamp/11-optionals-errors-cleanup.md)
+- [Recipe 1.1: Writing Idiomatic Zig Code](01-idiomatic-zig.md)
+- [Recipe 16.6: Build Options and Configurations](../05-zig-paradigms/16-zig-build-system/06-build-options-configurations.md)
 
-Full compilable example: `code/01-foundation/recipe_1_5.zig`
+Full compilable example: [`code/01-foundation/recipe_1_5.zig`](../../code/01-foundation/recipe_1_5.zig)

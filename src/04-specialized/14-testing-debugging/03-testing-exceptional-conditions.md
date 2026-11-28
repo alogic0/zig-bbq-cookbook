@@ -199,9 +199,9 @@ test "error provides context" {
 
 ## See Also
 
-- Recipe 14.1: Testing program output sent to stdout
-- Recipe 14.2: Patching objects in unit tests
-- Recipe 0.11: Optionals, Errors, and Resource Cleanup
-- Recipe 1.2: Error Handling Patterns
+- [Recipe 14.1: Testing program output sent to stdout](01-testing-output-to-stdout.md)
+- [Recipe 14.2: Patching objects in unit tests](02-patching-objects-in-unit-tests.md)
+- [Recipe 0.11: Optionals, Errors, and Resource Cleanup](../../00-bootcamp/11-optionals-errors-cleanup.md)
+- [Recipe 1.2: Error Handling Patterns](../../01-foundation/02-error-handling-patterns.md)
 
-Full compilable example: `code/04-specialized/14-testing-debugging/recipe_14_3.zig`
+Full compilable example: [`code/04-specialized/14-testing-debugging/recipe_14_3.zig`](../../../code/04-specialized/14-testing-debugging/recipe_14_3.zig)

@@ -62,8 +62,8 @@ The tests check byte-for-byte transfers, chunk progress, a loopback HTTP respons
 
 ## See Also
 
-- Recipe 20.1: Concurrent TCP Servers with `std.Io`
-- Recipe 5.10: Memory-Mapped Files
-- Recipe 20.4: Implementing a Basic HTTP/1.1 Parser
+- [Recipe 20.1: Concurrent TCP Servers with `std.Io`](01-nonblocking-tcp-servers.md)
+- [Recipe 5.10: Memory-Mapped Files](../../02-core/05-files-io/10-memory-mapped-files.md)
+- [Recipe 20.4: Implementing a Basic HTTP/1.1 Parser](04-http-parser.md)
 
-Full compilable example: `code/05-zig-paradigms/20-high-perf-networking/recipe_20_2.zig`
+Full compilable example: [`code/05-zig-paradigms/20-high-perf-networking/recipe_20_2.zig`](../../../code/05-zig-paradigms/20-high-perf-networking/recipe_20_2.zig)

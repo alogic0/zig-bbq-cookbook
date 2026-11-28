@@ -381,9 +381,9 @@ if (builtin.mode == .debug) {
 
 ## See Also
 
-- Recipe 18.1: Custom Allocator Implementation
-- Recipe 18.2: Arena Allocator Patterns
-- Recipe 12.4: Thread Pools for Parallel Work
-- Recipe 11.7: Handling Cookies and Sessions (connection pooling)
+- [Recipe 18.1: Custom Allocator Implementation](01-custom-allocator-implementation.md)
+- [Recipe 18.2: Arena Allocator Patterns](02-arena-allocator-patterns.md)
+- [Recipe 12.4: Thread Pools for Parallel Work](../../04-specialized/12-concurrency/04-thread-pools.md)
+- [Recipe 11.11: Connection pooling for GraphQL queries](../../04-specialized/11-network-web/11-graphql-client.md#performance-optimization)
 
-Full compilable example: `code/05-zig-paradigms/18-memory-management/recipe_18_4.zig`
+Full compilable example: [`code/05-zig-paradigms/18-memory-management/recipe_18_4.zig`](../../../code/05-zig-paradigms/18-memory-management/recipe_18_4.zig)

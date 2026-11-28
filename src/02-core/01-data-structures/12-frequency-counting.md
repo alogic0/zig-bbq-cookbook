@@ -456,8 +456,8 @@ while (it2.next()) |entry| {
 
 ## See Also
 
-- Recipe 1.7: Keeping Dictionaries in Order
-- Recipe 1.8: Calculating with Dictionaries
-- Recipe 1.13: Sorting a List of Structs by a Common Field
+- [Recipe 1.7: Keeping Dictionaries in Order](07-ordered-hashmap.md)
+- [Recipe 1.8: Calculating with Dictionaries](08-hashmap-calculations.md)
+- [Recipe 1.13: Sorting a List of Structs by a Common Field](13-sorting-structs.md)
 
-Full compilable example: `code/02-core/01-data-structures/recipe_1_12.zig`
+Full compilable example: [`code/02-core/01-data-structures/recipe_1_12.zig`](../../../code/02-core/01-data-structures/recipe_1_12.zig)

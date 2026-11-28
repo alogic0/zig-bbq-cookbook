@@ -159,9 +159,9 @@ All string processing happens at compile time, so:
 
 ## See Also
 
-- Recipe 17.1: Type-Level Pattern Matching
-- Recipe 17.4: Generic Data Structure Generation
-- Recipe 17.6: Build-Time Resource Embedding
-- Recipe 9.16: Defining structs programmatically
+- [Recipe 17.1: Type-Level Pattern Matching](01-type-level-pattern-matching.md)
+- [Recipe 17.4: Generic Data Structure Generation](04-generic-data-structure-generation.md)
+- [Recipe 17.6: Build-Time Resource Embedding](06-build-time-resource-embedding.md)
+- [Recipe 9.16: Defining structs programmatically](../../03-advanced/09-metaprogramming/16-programmatic-structs.md)
 
-Full compilable example: `code/05-zig-paradigms/17-advanced-comptime/recipe_17_2.zig`
+Full compilable example: [`code/05-zig-paradigms/17-advanced-comptime/recipe_17_2.zig`](../../../code/05-zig-paradigms/17-advanced-comptime/recipe_17_2.zig)

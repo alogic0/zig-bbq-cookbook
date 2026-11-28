@@ -664,9 +664,9 @@ if (threshold < 0 or threshold > 100) {
 
 ## See Also
 
-- Recipe 9.1: Putting a Wrapper Around a Function
-- Recipe 9.2: Preserving Function Metadata When Writing Decorators
-- Recipe 9.3: Unwrapping a Decorator
-- Recipe 9.5: Enforcing Type Checking on a Function Using a Decorator
+- [Recipe 9.1: Putting a Wrapper Around a Function](01-function-wrapper.md)
+- [Recipe 9.2: Preserving Function Metadata When Writing Decorators](02-preserving-metadata.md)
+- [Recipe 9.3: Unwrapping a Decorator](03-unwrapping-decorator.md)
+- [Recipe 9.5: Enforcing Type Checking on a Function Using a Decorator](05-type-checking-decorator.md)
 
-Full compilable example: `code/03-advanced/09-metaprogramming/recipe_9_4.zig`
+Full compilable example: [`code/03-advanced/09-metaprogramming/recipe_9_4.zig`](../../../code/03-advanced/09-metaprogramming/recipe_9_4.zig)

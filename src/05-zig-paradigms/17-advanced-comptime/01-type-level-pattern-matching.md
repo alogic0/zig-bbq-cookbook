@@ -130,9 +130,9 @@ Since all type matching happens at compile time:
 
 ## See Also
 
-- Recipe 9.16: Defining structs programmatically
-- Recipe 9.11: Using comptime to control instance creation
-- Recipe 17.2: Compile-Time String Processing and Code Generation
-- Recipe 17.4: Generic Data Structure Generation
+- [Recipe 9.16: Defining structs programmatically](../../03-advanced/09-metaprogramming/16-programmatic-structs.md)
+- [Recipe 9.11: Using comptime to control instance creation](../../03-advanced/09-metaprogramming/11-comptime-instance-creation.md)
+- [Recipe 17.2: Compile-Time String Processing and Code Generation](02-compile-time-string-processing.md)
+- [Recipe 17.4: Generic Data Structure Generation](04-generic-data-structure-generation.md)
 
-Full compilable example: `code/05-zig-paradigms/17-advanced-comptime/recipe_17_1.zig`
+Full compilable example: [`code/05-zig-paradigms/17-advanced-comptime/recipe_17_1.zig`](../../../code/05-zig-paradigms/17-advanced-comptime/recipe_17_1.zig)

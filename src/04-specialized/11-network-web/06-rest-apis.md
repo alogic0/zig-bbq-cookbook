@@ -625,9 +625,9 @@ if (response.status == .not_found) {
 
 ## See Also
 
-- Recipe 11.1: Making HTTP requests - Foundation for HTTP clients
-- Recipe 11.2: Working with JSON APIs - Serialize/deserialize REST data
-- Recipe 11.4: Building a simple HTTP server - Server-side REST handling
-- Recipe 11.7: Handling cookies and sessions - State management for REST APIs
+- [Recipe 11.1: Making HTTP requests](01-http-requests.md) - Foundation for HTTP clients
+- [Recipe 11.2: Working with JSON APIs](02-json-apis.md) - Serialize/deserialize REST data
+- [Recipe 11.4: Building a simple HTTP server](04-http-server.md) - Server-side REST handling
+- [Recipe 11.7: Handling cookies and sessions](07-cookies-sessions.md) - State management for REST APIs
 
-Full compilable example: `code/04-specialized/11-network-web/recipe_11_6.zig`
+Full compilable example: [`code/04-specialized/11-network-web/recipe_11_6.zig`](../../../code/04-specialized/11-network-web/recipe_11_6.zig)

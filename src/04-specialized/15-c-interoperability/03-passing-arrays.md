@@ -165,9 +165,9 @@ When accepting arrays from C:
 
 ## See Also
 
-- Recipe 15.1: Accessing C Code from Zig
-- Recipe 15.2: Writing a Zig Library Callable from C
-- Recipe 15.7: Managing Memory Across the C/Zig Boundary
-- Recipe 15.8: Passing NULL-terminated Strings to C Functions
+- [Recipe 15.1: Accessing C Code from Zig](01-accessing-c-code.md)
+- [Recipe 15.2: Writing a Zig Library Callable from C](02-writing-c-library.md)
+- [Recipe 15.4: Managing memory for opaque C handles](04-managing-opaque-types.md#memory-management)
+- [Recipe 15.6: Passing NULL-terminated Strings to C Functions](06-null-terminated-strings.md)
 
-Full compilable example: `code/04-specialized/15-c-interoperability/recipe_15_3.zig`
+Full compilable example: [`code/04-specialized/15-c-interoperability/recipe_15_3.zig`](../../../code/04-specialized/15-c-interoperability/recipe_15_3.zig)

@@ -590,9 +590,9 @@ The build system can dynamically discover and include plugins.
 
 ## See Also
 
-- Recipe 10.1: Making a Hierarchical Package of Modules - Basic module organization
-- Recipe 10.3: Importing Package Submodules - Using relative imports
-- Recipe 10.4: Splitting a Module into Multiple Files - Breaking up large modules
-- Recipe 10.11: Distributing Packages - Packaging for distribution
+- [Recipe 10.1: Making a Hierarchical Package of Modules](01-hierarchical-modules.md) - Basic module organization
+- [Recipe 10.3: Importing Package Submodules](03-relative-imports.md) - Using relative imports
+- [Recipe 10.4: Splitting a Module into Multiple Files](04-splitting-modules.md) - Breaking up large modules
+- [Recipe 10.11: Distributing Packages](11-distributing-packages.md) - Packaging for distribution
 
-Full compilable example: `code/03-advanced/10-modules-build-system/recipe_10_9.zig`
+Full compilable example: [`code/03-advanced/10-modules-build-system/recipe_10_9.zig`](../../../code/03-advanced/10-modules-build-system/recipe_10_9.zig)

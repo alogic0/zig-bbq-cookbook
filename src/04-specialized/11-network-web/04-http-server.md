@@ -773,9 +773,9 @@ For real HTTP servers, you need:
 
 ## See Also
 
-- Recipe 11.1: Making HTTP Requests - Client-side HTTP patterns
-- Recipe 11.2: Working with JSON APIs - JSON serialization for APIs
-- Recipe 11.3: WebSocket Communication - Upgrading HTTP to WebSocket
-- Recipe 12.1: Async I/O Patterns - Handling concurrent connections
+- [Recipe 11.1: Making HTTP Requests](01-http-requests.md) - Client-side HTTP patterns
+- [Recipe 11.2: Working with JSON APIs](02-json-apis.md) - JSON serialization for APIs
+- [Recipe 11.3: WebSocket Communication](03-websocket-communication.md) - Upgrading HTTP to WebSocket
+- [Recipe 20.1: Concurrent TCP Servers with `std.Io`](../../05-zig-paradigms/20-high-perf-networking/01-nonblocking-tcp-servers.md) - Handling concurrent connections
 
-Full compilable example: `code/04-specialized/11-network-web/recipe_11_4.zig`
+Full compilable example: [`code/04-specialized/11-network-web/recipe_11_4.zig`](../../../code/04-specialized/11-network-web/recipe_11_4.zig)

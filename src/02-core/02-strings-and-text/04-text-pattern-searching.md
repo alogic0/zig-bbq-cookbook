@@ -253,7 +253,7 @@ mem.indexOf(u8, "Hello", "hello")  // null
 mem.indexOf(u8, "Hello", "Hello")  // 0
 ```
 
-For case-insensitive search, convert both to lowercase first (covered in Recipe 2.6).
+For case-insensitive search, convert both to lowercase first (covered in [Recipe 2.6](06-case-insensitive-searching.md)).
 
 ### UTF-8 Compatibility
 

@@ -78,7 +78,7 @@ The `wasm32-freestanding` target runs without an operating system. This means:
 
 3. **No filesystem**: File operations are not available unless provided by the WASM runtime.
 
-4. **Explicit memory management**: No system allocator exists by default (covered in Recipe 19.5).
+4. **Explicit memory management**: No system allocator exists by default (covered in [Recipe 19.5](05-custom-allocators.md)).
 
 ### Build Flags Explained
 
@@ -104,7 +104,7 @@ Zig automatically maps compatible types:
 - Smaller integers promote to `i32`
 - Pointers become `i32` (memory addresses)
 
-For complex types like strings or structs, you'll need to pass them through linear memory (see Recipe 19.4).
+For complex types like strings or structs, you'll need to pass them through linear memory (see [Recipe 19.4](04-passing-strings-and-data.md)).
 
 ### Testing WASM Functions
 
@@ -124,7 +124,7 @@ These tests ensure the logic is correct before compiling to WASM, where debuggin
 
 ### Using the Module in a Browser
 
-See `code/05-zig-paradigms/19-webassembly-freestanding/recipe_19_1.html` for a complete working example. The key steps:
+See [`code/05-zig-paradigms/19-webassembly-freestanding/recipe_19_1.html`](../../../code/05-zig-paradigms/19-webassembly-freestanding/recipe_19_1.html) for a complete working example. The key steps:
 
 1. Fetch the WASM file
 2. Instantiate it with `WebAssembly.instantiate()`
@@ -146,9 +146,9 @@ wasm-objdump -x recipe_19_1.wasm
 
 ## See Also
 
-- Recipe 19.2: Exporting functions to JavaScript (advanced exports)
-- Recipe 19.3: Importing and calling JavaScript functions
-- Recipe 19.5: Custom allocators for freestanding targets
-- Recipe 19.6: Implementing a panic handler for WASM
+- [Recipe 19.2: Exporting functions to JavaScript (advanced exports)](02-exporting-functions.md)
+- [Recipe 19.3: Importing and calling JavaScript functions](03-importing-javascript-functions.md)
+- [Recipe 19.5: Custom allocators for freestanding targets](05-custom-allocators.md)
+- [Recipe 19.6: Implementing a panic handler for WASM](06-panic-handler.md)
 
-Full compilable example: `code/05-zig-paradigms/19-webassembly-freestanding/recipe_19_1.zig`
+Full compilable example: [`code/05-zig-paradigms/19-webassembly-freestanding/recipe_19_1.zig`](../../../code/05-zig-paradigms/19-webassembly-freestanding/recipe_19_1.zig)

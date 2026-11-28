@@ -123,7 +123,7 @@ defer allocator.free(c_str[0 .. c_str.len + 1]);
 
 ## See Also
 
-- Recipe 15.1: Accessing C Code from Zig
-- Recipe 15.3: Passing Arrays Between C and Zig
+- [Recipe 15.1: Accessing C Code from Zig](01-accessing-c-code.md)
+- [Recipe 15.3: Passing Arrays Between C and Zig](03-passing-arrays.md)
 
-Full compilable example: `code/04-specialized/15-c-interoperability/recipe_15_6.zig`
+Full compilable example: [`code/04-specialized/15-c-interoperability/recipe_15_6.zig`](../../../code/04-specialized/15-c-interoperability/recipe_15_6.zig)

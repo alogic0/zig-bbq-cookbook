@@ -110,8 +110,8 @@ ls -la | ./my-tool
 
 ## See Also
 
-- Recipe 13.2: Terminating a program with an error message
-- Recipe 13.5: Executing an external command and getting its output
-- Recipe 13.10: Adding logging to simple scripts
+- [Recipe 13.2: Terminating a program with an error message](02-terminating-with-error.md)
+- [Recipe 13.5: Executing an external command and getting its output](05-executing-commands.md)
+- [Recipe 13.10: Adding logging to simple scripts](10-adding-logging.md)
 
-Full compilable example: `code/04-specialized/13-utility-scripting/recipe_13_1.zig`
+Full compilable example: [`code/04-specialized/13-utility-scripting/recipe_13_1.zig`](../../../code/04-specialized/13-utility-scripting/recipe_13_1.zig)

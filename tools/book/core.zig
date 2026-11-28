@@ -308,9 +308,21 @@ pub fn external(url: []const u8) bool {
     return std.mem.startsWith(u8, url, "/") or std.mem.indexOfScalar(u8, url, ':') != null;
 }
 
-pub fn rewriteUrl(a: Allocator, url: []const u8) ![]const u8 {
+fn rewriteUrl(a: Allocator, url: []const u8, source_path: []const u8, page_url: []const u8) ![]const u8 {
     if (external(url) or url.len == 0 or url[0] == '#') return a.dupe(u8, url);
     const end = std.mem.indexOfAny(u8, url, "?#") orelse url.len;
+    // Chapters move out of the Markdown source directory. The code tree is
+    // published verbatim at the site root, including any Markdown inside it.
+    if (std.mem.indexOf(u8, url[0..end], "code/") != null) {
+        const dir = std.Io.Dir.path.dirname(source_path) orelse "";
+        const target = try std.Io.Dir.path.resolveAllocPosix(a, &.{ dir, url[0..end] });
+        defer a.free(target);
+        if (std.mem.startsWith(u8, target, "code/")) {
+            const prefix = try rootPrefix(a, page_url);
+            defer a.free(prefix);
+            return std.fmt.allocPrint(a, "{s}{s}{s}", .{ prefix, target, url[end..] });
+        }
+    }
     const path = try pageUrl(a, url[0..end]);
     defer a.free(path);
     return std.fmt.allocPrint(a, "{s}{s}", .{ path, url[end..] });
@@ -337,7 +349,7 @@ fn enterTextMode(tokenizer: *html_tokenizer.Tokenizer, tag: html_tokenizer.Token
 
 /// Rewrites only actual HTML attributes, leaving code and external URLs intact.
 /// Print mode namespaces anchors and maps book links into the combined document.
-pub fn rewriteHtml(a: Allocator, html: []const u8, current: usize, pages: []const Page, print: bool) ![]u8 {
+pub fn rewriteHtml(a: Allocator, html: []const u8, source_path: []const u8, current: usize, pages: []const Page, print: bool) ![]u8 {
     var w: Writer.Allocating = .init(a);
     defer w.deinit();
     var pos: usize = 0;
@@ -363,7 +375,7 @@ pub fn rewriteHtml(a: Allocator, html: []const u8, current: usize, pages: []cons
                 if (print) try w.writer.print("p{d}-", .{current});
                 try w.writer.writeAll(value);
             } else {
-                const url = try rewriteUrl(a, value);
+                const url = try rewriteUrl(a, value, source_path, pages[current].url);
                 defer a.free(url);
                 if (print and !external(url) and url.len != 0) {
                     const split = std.mem.indexOfAny(u8, url, "?#") orelse url.len;
@@ -477,7 +489,7 @@ test "summary preserves part order and refuses duplicate and escaping paths" {
 test "links retain fragments and queries, external links, and code literals" {
     const a = std.testing.allocator;
     const pages = [_]Page{.{ .title = "Intro", .path = "README.md", .url = "index.html" }};
-    const html = try rewriteHtml(a, "<a href=\"README.md?q=1#part\">home</a><img src=\"logo.png\"><a href=\"https://example.com/a.md\">web</a><code>href=&quot;a.md&quot;</code>", 0, &pages, false);
+    const html = try rewriteHtml(a, "<a href=\"README.md?q=1#part\">home</a><img src=\"logo.png\"><a href=\"https://example.com/a.md\">web</a><code>href=&quot;a.md&quot;</code>", "src/README.md", 0, &pages, false);
     defer a.free(html);
     try std.testing.expectEqualStrings("<a href=\"index.html?q=1#part\">home</a><img src=\"logo.png\"><a href=\"https://example.com/a.md\">web</a><code>href=&quot;a.md&quot;</code>", html);
 }
@@ -488,16 +500,29 @@ test "print links and duplicate heading IDs are scoped to their page" {
         .{ .title = "Intro", .path = "README.md", .url = "index.html" },
         .{ .title = "Recipe", .path = "chapter/recipe.md", .url = "chapter/recipe.html" },
     };
-    const html = try rewriteHtml(a, "<h2 id=\"solution\">Solution</h2><a href=\"#solution\">here</a><a href=\"../README.md#about\">intro</a><img src=\"pic.png\">", 1, &pages, true);
+    const html = try rewriteHtml(a, "<h2 id=\"solution\">Solution</h2><a href=\"#solution\">here</a><a href=\"../README.md#about\">intro</a><img src=\"pic.png\">", "src/chapter/recipe.md", 1, &pages, true);
     defer a.free(html);
     try std.testing.expectEqualStrings("<h2 id=\"p1-solution\">Solution</h2><a href=\"#p1-solution\">here</a><a href=\"#p0-about\">intro</a><img src=\"chapter/pic.png\">", html);
+}
+
+test "repository example links stay inside the published site from chapters and print" {
+    const a = std.testing.allocator;
+    const pages = [_]Page{.{ .title = "Recipe", .path = "part/chapter/recipe.md", .url = "part/chapter/recipe.html" }};
+    const source = "docs/src/part/chapter/recipe.md";
+    const links = "<a href=\"../../../../code/example.zig\">Zig</a><a href=\"../../../../code/project/README.md?q=1#usage\">source</a>";
+    const chapter = try rewriteHtml(a, links, source, 0, &pages, false);
+    defer a.free(chapter);
+    try std.testing.expectEqualStrings("<a href=\"../../code/example.zig\">Zig</a><a href=\"../../code/project/README.md?q=1#usage\">source</a>", chapter);
+    const print = try rewriteHtml(a, links, source, 0, &pages, true);
+    defer a.free(print);
+    try std.testing.expectEqualStrings("<a href=\"code/example.zig\">Zig</a><a href=\"code/project/README.md?q=1#usage\">source</a>", print);
 }
 
 test "HTML tokenizer handles quoted delimiters, comments and script text" {
     const a = std.testing.allocator;
     const pages = [_]Page{.{ .title = "Intro", .path = "README.md", .url = "index.html" }};
     const source = "<!-- <a href=\"fake.md\"> --><a title='1 > 0' HREF = 'README.md#about'>intro</a><script>const x = '<a href=\"fake.md\">';</script>";
-    const html = try rewriteHtml(a, source, 0, &pages, false);
+    const html = try rewriteHtml(a, source, "src/README.md", 0, &pages, false);
     defer a.free(html);
     try std.testing.expectEqualStrings("<!-- <a href=\"fake.md\"> --><a title='1 > 0' HREF = 'index.html#about'>intro</a><script>const x = '<a href=\"fake.md\">';</script>", html);
 }

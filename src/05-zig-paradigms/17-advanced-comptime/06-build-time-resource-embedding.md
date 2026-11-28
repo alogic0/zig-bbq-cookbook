@@ -235,9 +235,9 @@ Combine `@embedFile` with build.zig to:
 
 ## See Also
 
-- Recipe 17.2: Compile-Time String Processing and Code Generation
-- Recipe 17.3: Compile-Time Assertion and Contract Validation
-- Recipe 16.4: Custom build steps
-- Recipe 16.6: Build options and configurations
+- [Recipe 17.2: Compile-Time String Processing and Code Generation](02-compile-time-string-processing.md)
+- [Recipe 17.3: Compile-Time Assertion and Contract Validation](03-compile-time-assertions.md)
+- [Recipe 16.4: Custom build steps](../16-zig-build-system/04-custom-build-steps.md)
+- [Recipe 16.6: Build options and configurations](../16-zig-build-system/06-build-options-configurations.md)
 
-Full compilable example: `code/05-zig-paradigms/17-advanced-comptime/recipe_17_6.zig`
+Full compilable example: [`code/05-zig-paradigms/17-advanced-comptime/recipe_17_6.zig`](../../../code/05-zig-paradigms/17-advanced-comptime/recipe_17_6.zig)

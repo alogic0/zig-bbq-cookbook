@@ -65,7 +65,7 @@ Users don't need to know the implementation is split.
 
 ### Step 1: Define Types
 
-Create `user_types.zig` for data structures:
+Create [`user_types.zig`](../../../code/03-advanced/10-modules-build-system/recipe_10_4/user_types.zig) for data structures:
 
 ```zig
 // User data structures and types
@@ -89,7 +89,7 @@ Types have no dependencies except the standard library.
 
 ### Step 2: Implement Validation
 
-Create `user_validation.zig` for validation logic:
+Create [`user_validation.zig`](../../../code/03-advanced/10-modules-build-system/recipe_10_4/user_validation.zig) for validation logic:
 
 ```zig
 // User validation logic
@@ -161,7 +161,7 @@ Validation imports types but has no storage dependencies.
 
 ### Step 3: Implement Storage
 
-Create `user_storage.zig` for storage operations:
+Create [`user_storage.zig`](../../../code/03-advanced/10-modules-build-system/recipe_10_4/user_storage.zig) for storage operations:
 
 ```zig
 // User storage operations
@@ -232,7 +232,7 @@ Storage imports both types and validation.
 
 ### Step 4: Create the Aggregator
 
-Create `user_manager.zig` to unify the API:
+Create [`user_manager.zig`](../../../code/03-advanced/10-modules-build-system/recipe_10_4/user_manager.zig) to unify the API:
 
 ```zig
 // User Manager - Aggregator module
@@ -579,22 +579,22 @@ Dependencies flow in one direction, preventing circular imports.
 
 Each file has a focused purpose:
 
-**user_types.zig (Data Layer):**
+**[user_types.zig](../../../code/03-advanced/10-modules-build-system/recipe_10_4/user_types.zig) (Data Layer):**
 - Define data structures
 - Define error types
 - No logic, just definitions
 
-**user_validation.zig (Logic Layer):**
+**[user_validation.zig](../../../code/03-advanced/10-modules-build-system/recipe_10_4/user_validation.zig) (Logic Layer):**
 - Stateless validation functions
 - No storage dependencies
 - Pure functions
 
-**user_storage.zig (Storage Layer):**
+**[user_storage.zig](../../../code/03-advanced/10-modules-build-system/recipe_10_4/user_storage.zig) (Storage Layer):**
 - Stateful operations
 - Uses validation before mutations
 - Manages ArrayList lifecycle
 
-**user_manager.zig (API Layer):**
+**[user_manager.zig](../../../code/03-advanced/10-modules-build-system/recipe_10_4/user_manager.zig) (API Layer):**
 - Re-exports public types
 - Re-exports public functions
 - Single import point for users
@@ -832,9 +832,9 @@ Users' code doesn't change - they still import `user.zig`.
 
 ## See Also
 
-- Recipe 10.1: Making a hierarchical package of modules
-- Recipe 10.2: Controlling the export of symbols
-- Recipe 10.3: Importing package submodules using relative names
-- Recipe 10.5: Making separate directories of code import under a common namespace
+- [Recipe 10.1: Making a hierarchical package of modules](01-hierarchical-modules.md)
+- [Recipe 10.2: Controlling the export of symbols](02-export-control.md)
+- [Recipe 10.3: Importing package submodules using relative names](03-relative-imports.md)
+- [Recipe 10.5: Making separate directories of code import under a common namespace](05-common-namespace.md)
 
-Full compilable example: `code/03-advanced/10-modules-build-system/recipe_10_4.zig`
+Full compilable example: [`code/03-advanced/10-modules-build-system/recipe_10_4.zig`](../../../code/03-advanced/10-modules-build-system/recipe_10_4.zig)

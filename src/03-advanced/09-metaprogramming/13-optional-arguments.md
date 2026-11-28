@@ -627,8 +627,8 @@ The pattern trades a small amount of syntax for significant gains in maintainabi
 
 ## See Also
 
-- Recipe 9.11: Using comptime to control instance creation
-- Recipe 9.14: Enforcing an argument signature on tuple arguments
-- Recipe 9.15: Enforcing coding conventions in structs
+- [Recipe 9.11: Using comptime to control instance creation](11-comptime-instance-creation.md)
+- [Recipe 9.14: Enforcing an argument signature on tuple arguments](14-argument-signatures.md)
+- [Recipe 9.15: Enforcing coding conventions in structs](15-coding-conventions.md)
 
-Full compilable example: `code/03-advanced/09-metaprogramming/recipe_9_13.zig`
+Full compilable example: [`code/03-advanced/09-metaprogramming/recipe_9_13.zig`](../../../code/03-advanced/09-metaprogramming/recipe_9_13.zig)

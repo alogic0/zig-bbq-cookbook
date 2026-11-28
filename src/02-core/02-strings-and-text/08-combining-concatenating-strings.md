@@ -429,7 +429,7 @@ Zig's runtime checks prevent buffer overflows in debug builds.
 - Minimal memory overhead important
 
 **Use formatting when:**
-- Need type conversion (covered in Recipe 2.12)
+- Need type conversion (covered in [Recipe 2.12](12-byte-strings-vs-unicode.md))
 - Complex string interpolation
 - Debugging output
 

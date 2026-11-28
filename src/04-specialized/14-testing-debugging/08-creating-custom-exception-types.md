@@ -249,10 +249,10 @@ const MyFileError = std.Io.File.OpenError || error{ConfigInvalid};
 
 ## See Also
 
-- Recipe 14.6: Handling multiple exceptions at once
-- Recipe 14.7: Catching all exceptions
-- Recipe 14.9: Raising an exception in response to another exception
-- Recipe 1.2: Error Handling Patterns
-- Recipe 0.11: Optionals, Errors, and Resource Cleanup
+- [Recipe 14.6: Handling multiple exceptions at once](06-handling-multiple-exceptions.md)
+- [Recipe 14.7: Catching all exceptions](07-catching-all-exceptions.md)
+- [Recipe 14.9: Raising an exception in response to another exception](09-raising-exception-in-response.md)
+- [Recipe 1.2: Error Handling Patterns](../../01-foundation/02-error-handling-patterns.md)
+- [Recipe 0.11: Optionals, Errors, and Resource Cleanup](../../00-bootcamp/11-optionals-errors-cleanup.md)
 
-Full compilable example: `code/04-specialized/14-testing-debugging/recipe_14_8.zig`
+Full compilable example: [`code/04-specialized/14-testing-debugging/recipe_14_8.zig`](../../../code/04-specialized/14-testing-debugging/recipe_14_8.zig)

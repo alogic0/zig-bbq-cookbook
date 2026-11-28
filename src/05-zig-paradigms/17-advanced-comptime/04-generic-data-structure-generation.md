@@ -211,9 +211,9 @@ Test generic code with:
 
 ## See Also
 
-- Recipe 17.1: Type-Level Pattern Matching
-- Recipe 17.3: Compile-Time Assertion and Contract Validation
-- Recipe 9.11: Using comptime to control instance creation
-- Recipe 9.16: Defining structs programmatically
+- [Recipe 17.1: Type-Level Pattern Matching](01-type-level-pattern-matching.md)
+- [Recipe 17.3: Compile-Time Assertion and Contract Validation](03-compile-time-assertions.md)
+- [Recipe 9.11: Using comptime to control instance creation](../../03-advanced/09-metaprogramming/11-comptime-instance-creation.md)
+- [Recipe 9.16: Defining structs programmatically](../../03-advanced/09-metaprogramming/16-programmatic-structs.md)
 
-Full compilable example: `code/05-zig-paradigms/17-advanced-comptime/recipe_17_4.zig`
+Full compilable example: [`code/05-zig-paradigms/17-advanced-comptime/recipe_17_4.zig`](../../../code/05-zig-paradigms/17-advanced-comptime/recipe_17_4.zig)

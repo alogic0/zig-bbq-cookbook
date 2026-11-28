@@ -271,9 +271,9 @@ All attribute systems shown here have zero runtime overhead:
 
 ## See Also
 
-- Recipe 8.6: Creating Managed Attributes
-- Recipe 8.13: Implementing a Data Model or Type System
-- Recipe 9.11: Using comptime to Control Instance Creation
-- Recipe 9.16: Defining Structs Programmatically
+- [Recipe 8.6: Creating Managed Attributes](06-managed-attributes.md)
+- [Recipe 8.13: Implementing a Data Model or Type System](13-data-model-type-system.md)
+- [Recipe 9.11: Using comptime to Control Instance Creation](../09-metaprogramming/11-comptime-instance-creation.md)
+- [Recipe 9.16: Defining Structs Programmatically](../09-metaprogramming/16-programmatic-structs.md)
 
-Full compilable example: `code/03-advanced/08-structs-unions-objects/recipe_8_9.zig`
+Full compilable example: [`code/03-advanced/08-structs-unions-objects/recipe_8_9.zig`](../../../code/03-advanced/08-structs-unions-objects/recipe_8_9.zig)

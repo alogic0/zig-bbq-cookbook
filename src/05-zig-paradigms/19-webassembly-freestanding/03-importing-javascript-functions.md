@@ -278,9 +278,9 @@ extern "env" fn jsLocalStorageSet(key_ptr: [*]const u8, key_len: usize, value_pt
 
 ## See Also
 
-- Recipe 19.1: Building a basic WebAssembly module
-- Recipe 19.2: Exporting functions to JavaScript
-- Recipe 19.4: Passing strings and data between Zig and JavaScript
-- Recipe 19.5: Custom allocators for freestanding targets
+- [Recipe 19.1: Building a basic WebAssembly module](01-basic-wasm-module.md)
+- [Recipe 19.2: Exporting functions to JavaScript](02-exporting-functions.md)
+- [Recipe 19.4: Passing strings and data between Zig and JavaScript](04-passing-strings-and-data.md)
+- [Recipe 19.5: Custom allocators for freestanding targets](05-custom-allocators.md)
 
-Full compilable example: `code/05-zig-paradigms/19-webassembly-freestanding/recipe_19_3.zig`
+Full compilable example: [`code/05-zig-paradigms/19-webassembly-freestanding/recipe_19_3.zig`](../../../code/05-zig-paradigms/19-webassembly-freestanding/recipe_19_3.zig)

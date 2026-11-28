@@ -341,8 +341,8 @@ For production memory issues:
 
 ## See Also
 
-- Recipe 18.1: Custom Allocator Implementation
-- Recipe 18.2: Arena Allocator Patterns
-- Recipe 0.13: Testing and Debugging Fundamentals
+- [Recipe 18.1: Custom Allocator Implementation](01-custom-allocator-implementation.md)
+- [Recipe 18.2: Arena Allocator Patterns](02-arena-allocator-patterns.md)
+- [Recipe 0.13: Testing and Debugging Fundamentals](../../00-bootcamp/13-testing-debugging.md)
 
-Full compilable example: `code/05-zig-paradigms/18-memory-management/recipe_18_6.zig`
+Full compilable example: [`code/05-zig-paradigms/18-memory-management/recipe_18_6.zig`](../../../code/05-zig-paradigms/18-memory-management/recipe_18_6.zig)

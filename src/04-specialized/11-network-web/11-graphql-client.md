@@ -593,8 +593,8 @@ Enable gzip compression for large queries and responses.
 
 ## See Also
 
-- Recipe 11.1: Making HTTP requests
-- Recipe 11.2: Working with JSON APIs
-- Recipe 11.6: Working with REST APIs
+- [Recipe 11.1: Making HTTP requests](01-http-requests.md)
+- [Recipe 11.2: Working with JSON APIs](02-json-apis.md)
+- [Recipe 11.6: Working with REST APIs](06-rest-apis.md)
 
-Full compilable example: `code/04-specialized/11-network-web/recipe_11_11.zig`
+Full compilable example: [`code/04-specialized/11-network-web/recipe_11_11.zig`](../../../code/04-specialized/11-network-web/recipe_11_11.zig)

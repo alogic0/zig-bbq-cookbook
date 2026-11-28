@@ -820,8 +820,8 @@ Both approaches work, but Zig's compiled model offers better performance and sim
 
 ## See Also
 
-- Recipe 10.1: Making a hierarchical package of modules
-- Recipe 10.4: Splitting a module into multiple files
-- Recipe 10.6: Reloading modules
+- [Recipe 10.1: Making a hierarchical package of modules](01-hierarchical-modules.md)
+- [Recipe 10.4: Splitting a module into multiple files](04-splitting-modules.md)
+- [Recipe 10.6: Reloading modules](06-reloading-modules.md)
 
-Full compilable example: `code/03-advanced/10-modules-build-system/recipe_10_7.zig`
+Full compilable example: [`code/03-advanced/10-modules-build-system/recipe_10_7.zig`](../../../code/03-advanced/10-modules-build-system/recipe_10_7.zig)

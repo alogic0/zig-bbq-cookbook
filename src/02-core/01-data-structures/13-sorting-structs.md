@@ -447,8 +447,8 @@ return a.optional.? < b.optional.?;
 
 ## See Also
 
-- Recipe 1.4: Finding Largest/Smallest N Items
-- Recipe 1.12: Determining Most Frequently Occurring Items
-- Recipe 1.14: Sorting Objects Without Native Comparison Support
+- [Recipe 1.4: Finding Largest/Smallest N Items](04-largest-smallest-n.md)
+- [Recipe 1.12: Determining Most Frequently Occurring Items](12-frequency-counting.md)
+- [Recipe 1.14: Sorting Objects Without Native Comparison Support](14-sorting-without-comparison.md)
 
-Full compilable example: `code/02-core/01-data-structures/recipe_1_13.zig`
+Full compilable example: [`code/02-core/01-data-structures/recipe_1_13.zig`](../../../code/02-core/01-data-structures/recipe_1_13.zig)

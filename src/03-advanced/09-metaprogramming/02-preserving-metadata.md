@@ -610,9 +610,9 @@ test "error propagation" {
 
 ## See Also
 
-- Recipe 9.1: Putting a Wrapper Around a Function
-- Recipe 9.3: Unwrapping a Decorator
-- Recipe 9.5: Enforcing Type Checking on a Function Using a Decorator
-- Recipe 9.11: Using comptime to Control Instance Creation
+- [Recipe 9.1: Putting a Wrapper Around a Function](01-function-wrapper.md)
+- [Recipe 9.3: Unwrapping a Decorator](03-unwrapping-decorator.md)
+- [Recipe 9.5: Enforcing Type Checking on a Function Using a Decorator](05-type-checking-decorator.md)
+- [Recipe 9.11: Using comptime to Control Instance Creation](11-comptime-instance-creation.md)
 
-Full compilable example: `code/03-advanced/09-metaprogramming/recipe_9_2.zig`
+Full compilable example: [`code/03-advanced/09-metaprogramming/recipe_9_2.zig`](../../../code/03-advanced/09-metaprogramming/recipe_9_2.zig)

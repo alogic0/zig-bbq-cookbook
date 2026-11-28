@@ -597,9 +597,9 @@ test "hash consistency" {
 
 ## See Also
 
-- Recipe 8.19: Implementing Stateful Objects or State Machines
-- Recipe 8.20: Implementing the Visitor Pattern
-- Recipe 2.1: Keeping the Last N Items (using comparison for priority queues)
-- Recipe 7.6: Determining the Most Frequently Occurring Items in a Sequence
+- [Recipe 8.19: Implementing Stateful Objects or State Machines](19-state-machines.md)
+- [Recipe 8.20: Implementing the Visitor Pattern](20-visitor-pattern.md)
+- [Recipe 1.5: Implementing a Priority Queue](../../02-core/01-data-structures/05-priority-queue.md)
+- [Recipe 1.12: Determining the Most Frequently Occurring Items](../../02-core/01-data-structures/12-frequency-counting.md)
 
-Full compilable example: `code/03-advanced/08-structs-unions-objects/recipe_8_22.zig`
+Full compilable example: [`code/03-advanced/08-structs-unions-objects/recipe_8_22.zig`](../../../code/03-advanced/08-structs-unions-objects/recipe_8_22.zig)

@@ -64,7 +64,7 @@ Lookups don't block each other, only updates.
 
 ## See Also
 
-- Recipe 12.2: Mutexes and basic locking
-- Recipe 12.3: Atomic operations
+- [Recipe 12.2: Mutexes and basic locking](02-mutexes-locking.md)
+- [Recipe 12.3: Atomic operations](03-atomic-operations.md)
 
-Full compilable example: `code/04-specialized/12-concurrency/recipe_12_7.zig`
+Full compilable example: [`code/04-specialized/12-concurrency/recipe_12_7.zig`](../../../code/04-specialized/12-concurrency/recipe_12_7.zig)

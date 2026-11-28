@@ -161,9 +161,9 @@ For most applications, HTTP/1.1 is sufficient and simpler to implement.
 
 ## See Also
 
-- Recipe 11.4: Building a Simple HTTP Server - Complete server implementation
-- Recipe 20.1: Non-Blocking TCP Servers - Event loop for HTTP server
-- Recipe 6.2: Reading and Writing JSON Data - Parsing request bodies
-- Recipe 11.6: Working with REST APIs - HTTP client usage
+- [Recipe 11.4: Building a Simple HTTP Server](../../04-specialized/11-network-web/04-http-server.md) - Complete server implementation
+- [Recipe 20.1: Non-Blocking TCP Servers](01-nonblocking-tcp-servers.md) - Event loop for HTTP server
+- [Recipe 6.2: Reading and Writing JSON Data](../../03-advanced/06-data-encoding/02-json-data.md) - Parsing request bodies
+- [Recipe 11.6: Working with REST APIs](../../04-specialized/11-network-web/06-rest-apis.md) - HTTP client usage
 
-Full compilable example: `code/05-zig-paradigms/20-high-perf-networking/recipe_20_4.zig`
+Full compilable example: [`code/05-zig-paradigms/20-high-perf-networking/recipe_20_4.zig`](../../../code/05-zig-paradigms/20-high-perf-networking/recipe_20_4.zig)

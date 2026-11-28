@@ -66,7 +66,7 @@ Clear organization: `features.{feature}.{function}`.
 
 ### Creating the Namespace Aggregator
 
-The `features.zig` file imports and re-exports all feature modules:
+The [`features.zig`](../../../code/03-advanced/10-modules-build-system/recipe_10_5/features.zig) file imports and re-exports all feature modules:
 
 ```zig
 // Features namespace aggregator
@@ -804,8 +804,8 @@ Each step is independent and testable.
 
 ## See Also
 
-- Recipe 10.1: Making a hierarchical package of modules
-- Recipe 10.3: Importing package submodules using relative names
-- Recipe 10.4: Splitting a module into multiple files
+- [Recipe 10.1: Making a hierarchical package of modules](01-hierarchical-modules.md)
+- [Recipe 10.3: Importing package submodules using relative names](03-relative-imports.md)
+- [Recipe 10.4: Splitting a module into multiple files](04-splitting-modules.md)
 
-Full compilable example: `code/03-advanced/10-modules-build-system/recipe_10_5.zig`
+Full compilable example: [`code/03-advanced/10-modules-build-system/recipe_10_5.zig`](../../../code/03-advanced/10-modules-build-system/recipe_10_5.zig)

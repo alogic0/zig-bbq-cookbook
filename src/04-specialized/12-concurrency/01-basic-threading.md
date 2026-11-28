@@ -219,8 +219,8 @@ fn sumChunk(data: []const i32, result: *i64) void {
 
 ## See Also
 
-- Recipe 12.2: Mutexes and basic locking
-- Recipe 12.4: Thread pools for parallel work
-- Recipe 12.5: Thread-safe queues and channels
+- [Recipe 12.2: Mutexes and basic locking](02-mutexes-locking.md)
+- [Recipe 12.4: Thread pools for parallel work](04-thread-pools.md)
+- [Recipe 12.5: Thread-safe queues and channels](05-queues-channels.md)
 
-Full compilable example: `code/04-specialized/12-concurrency/recipe_12_1.zig`
+Full compilable example: [`code/04-specialized/12-concurrency/recipe_12_1.zig`](../../../code/04-specialized/12-concurrency/recipe_12_1.zig)

@@ -767,9 +767,9 @@ test "validation edge cases" {
 
 ## See Also
 
-- Recipe 9.1: Putting a Wrapper Around a Function
-- Recipe 9.6: Defining Decorators as Part of a Struct
-- Recipe 9.7: Defining Decorators as Structs
-- Recipe 8.1: Changing the String Representation of Instances
+- [Recipe 9.1: Putting a Wrapper Around a Function](01-function-wrapper.md)
+- [Recipe 9.6: Defining Decorators as Part of a Struct](06-struct-decorators.md)
+- [Recipe 9.7: Defining Decorators as Structs](07-decorators-as-structs.md)
+- [Recipe 8.1: Changing the String Representation of Instances](../08-structs-unions-objects/01-string-representation.md)
 
-Full compilable example: `code/03-advanced/09-metaprogramming/recipe_9_8.zig`
+Full compilable example: [`code/03-advanced/09-metaprogramming/recipe_9_8.zig`](../../../code/03-advanced/09-metaprogramming/recipe_9_8.zig)

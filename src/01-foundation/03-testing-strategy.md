@@ -432,4 +432,4 @@ test "sqrt approximation" {
 - Use `defer allocator.free()` to prevent leaks
 - Tests fail automatically on memory leaks
 
-See the full compilable example at `code/01-foundation/testing_examples.zig`
+See the full compilable example at [`code/01-foundation/testing_examples.zig`](../../code/01-foundation/testing_examples.zig)

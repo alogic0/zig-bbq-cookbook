@@ -162,8 +162,8 @@ Memory: O(n) where n is the number of elements.
 
 ## See Also
 
-- Recipe 1.4: Finding largest/smallest N items
-- Recipe 12.10: Defining an actor task (task queues)
+- [Recipe 1.4: Finding largest/smallest N items](04-largest-smallest-n.md)
+- [Recipe 12.5: Thread-Safe Queues and Channels](../../04-specialized/12-concurrency/05-queues-channels.md)
 - std.PriorityQueue documentation
 
-Full compilable example: `code/02-core/01-data-structures/recipe_1_5.zig`
+Full compilable example: [`code/02-core/01-data-structures/recipe_1_5.zig`](../../../code/02-core/01-data-structures/recipe_1_5.zig)

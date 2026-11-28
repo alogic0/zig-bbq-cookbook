@@ -6,7 +6,7 @@ You need another Zig package and want its modules, target, and build options to 
 
 ## Solution
 
-Declare the dependency in `build.zig.zon`, then obtain its module in `build.zig`. This recipe includes a small local dependency so the example builds without a placeholder download URL:
+Declare the dependency in [`build.zig.zon`](../../../code/05-zig-paradigms/16-zig-build-system/recipe_16_3/build.zig.zon), then obtain its module in [`build.zig`](../../../code/05-zig-paradigms/16-zig-build-system/recipe_16_3/build.zig). This recipe includes a small local dependency so the example builds without a placeholder download URL:
 
 ```zig
 {{#include ../../../code/05-zig-paradigms/16-zig-build-system/recipe_16_3/build.zig.zon:dependencies_manifest}}
@@ -49,19 +49,19 @@ Zig 0.17 manifests use an enum-literal package name, a package fingerprint, a pa
 
 `b.dependency(name, options)` configures the dependency. `dep.module(name)` retrieves a module it exported with `b.addModule`. Pass the target and optimization options the dependency supports, then add the module to the consuming module's import table.
 
-The import name used by application code can differ from the dependency key in the manifest. Both are explicit choices in `build.zig`.
+The import name used by application code can differ from the dependency key in the manifest. Both are explicit choices in [`build.zig`](../../../code/05-zig-paradigms/16-zig-build-system/recipe_16_3/build.zig).
 
 ### Dependency Graphs
 
 Packages list their direct dependencies. Zig resolves their dependencies recursively. Avoid circular relationships and keep manifests limited to packages actually used by the project.
 
-The companion `recipe_16_3.zig` contains small data-model exercises about metadata, options, and dependency graphs. Those structs are illustrative application types; the standalone `build.zig` and manifest above demonstrate the compiler's actual package API.
+The companion [`recipe_16_3.zig`](../../../code/05-zig-paradigms/16-zig-build-system/recipe_16_3.zig) contains small data-model exercises about metadata, options, and dependency graphs. Those structs are illustrative application types; the standalone [`build.zig`](../../../code/05-zig-paradigms/16-zig-build-system/recipe_16_3/build.zig) and manifest above demonstrate the compiler's actual package API.
 
 ## See Also
 
-- Recipe 16.1: Basic build.zig setup
-- Recipe 16.2: Multiple executables and libraries
-- Recipe 16.4: Custom build steps
-- Recipe 16.6: Build options and configurations
+- [Recipe 16.1: Basic build.zig setup](01-basic-build-setup.md)
+- [Recipe 16.2: Multiple executables and libraries](02-multiple-artifacts.md)
+- [Recipe 16.4: Custom build steps](04-custom-build-steps.md)
+- [Recipe 16.6: Build options and configurations](06-build-options-configurations.md)
 
-Full compilable examples: `code/05-zig-paradigms/16-zig-build-system/recipe_16_3.zig` and the adjacent `recipe_16_3/` project.
+Full compilable examples: [`code/05-zig-paradigms/16-zig-build-system/recipe_16_3.zig`](../../../code/05-zig-paradigms/16-zig-build-system/recipe_16_3.zig) and the adjacent project's [`build.zig`](../../../code/05-zig-paradigms/16-zig-build-system/recipe_16_3/build.zig).

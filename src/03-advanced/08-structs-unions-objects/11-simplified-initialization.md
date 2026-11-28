@@ -389,9 +389,9 @@ test "email validates format" {
 
 ## See Also
 
-- Recipe 8.6: Creating Managed Attributes
-- Recipe 8.16: Defining More Than One Constructor
-- Recipe 8.17: Creating an Instance Without Invoking Init
-- Recipe 9.11: Using comptime to Control Instance Creation
+- [Recipe 8.6: Creating Managed Attributes](06-managed-attributes.md)
+- [Recipe 8.16: Defining More Than One Constructor](16-multiple-constructors.md)
+- [Recipe 8.17: Creating an Instance Without Invoking Init](17-instance-without-init.md)
+- [Recipe 9.11: Using comptime to Control Instance Creation](../09-metaprogramming/11-comptime-instance-creation.md)
 
-Full compilable example: `code/03-advanced/08-structs-unions-objects/recipe_8_11.zig`
+Full compilable example: [`code/03-advanced/08-structs-unions-objects/recipe_8_11.zig`](../../../code/03-advanced/08-structs-unions-objects/recipe_8_11.zig)

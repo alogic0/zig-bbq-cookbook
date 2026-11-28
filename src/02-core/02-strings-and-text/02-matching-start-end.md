@@ -113,7 +113,7 @@ mem.startsWith(u8, "Hello", "hello") // false
 mem.startsWith(u8, "Hello", "Hello") // true
 ```
 
-For case-insensitive matching, you'd need to normalize case first (covered in a later recipe).
+For case-insensitive matching, first normalize the case as shown in [Recipe 2.6](06-case-insensitive-searching.md).
 
 ### Edge Cases
 

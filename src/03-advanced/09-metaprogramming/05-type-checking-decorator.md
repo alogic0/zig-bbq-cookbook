@@ -674,9 +674,9 @@ fn isNumeric(comptime T: type) bool {
 
 ## See Also
 
-- Recipe 9.1: Putting a Wrapper Around a Function
-- Recipe 9.2: Preserving Function Metadata When Writing Decorators
-- Recipe 9.4: Defining a Decorator That Takes Arguments
-- Recipe 9.6: Defining Decorators as Part of a Struct
+- [Recipe 9.1: Putting a Wrapper Around a Function](01-function-wrapper.md)
+- [Recipe 9.2: Preserving Function Metadata When Writing Decorators](02-preserving-metadata.md)
+- [Recipe 9.4: Defining a Decorator That Takes Arguments](04-decorator-arguments.md)
+- [Recipe 9.6: Defining Decorators as Part of a Struct](06-struct-decorators.md)
 
-Full compilable example: `code/03-advanced/09-metaprogramming/recipe_9_5.zig`
+Full compilable example: [`code/03-advanced/09-metaprogramming/recipe_9_5.zig`](../../../code/03-advanced/09-metaprogramming/recipe_9_5.zig)

@@ -145,7 +145,7 @@ This is simple but limited:
 - No deallocation
 - Reuses slots when full (circular buffer behavior)
 
-For production code, use a proper allocator (see Recipe 19.5).
+For production code, use a proper allocator (see [Recipe 19.5](05-custom-allocators.md)).
 
 ### Type Conversions
 
@@ -195,9 +195,9 @@ When JavaScript calls an exported function:
 
 ## See Also
 
-- Recipe 19.1: Building a basic WebAssembly module
-- Recipe 19.3: Importing and calling JavaScript functions
-- Recipe 19.4: Passing strings and data between Zig and JavaScript
-- Recipe 19.5: Custom allocators for freestanding targets
+- [Recipe 19.1: Building a basic WebAssembly module](01-basic-wasm-module.md)
+- [Recipe 19.3: Importing and calling JavaScript functions](03-importing-javascript-functions.md)
+- [Recipe 19.4: Passing strings and data between Zig and JavaScript](04-passing-strings-and-data.md)
+- [Recipe 19.5: Custom allocators for freestanding targets](05-custom-allocators.md)
 
-Full compilable example: `code/05-zig-paradigms/19-webassembly-freestanding/recipe_19_2.zig`
+Full compilable example: [`code/05-zig-paradigms/19-webassembly-freestanding/recipe_19_2.zig`](../../../code/05-zig-paradigms/19-webassembly-freestanding/recipe_19_2.zig)

@@ -92,7 +92,7 @@ Common in event processing: multiple event sources, single event loop.
 
 **Performance Note:** This implementation uses `orderedRemove(0)` which is O(n) because it shifts all remaining elements forward in memory. For small queues or infrequent operations, this is acceptable. For high-throughput scenarios:
 - Use the `RingBuffer` implementation shown below (O(1) operations, lock-free)
-- Use the `BlockingQueue` from Recipe 12.6 (O(1) operations with condition variables)
+- Use the `BlockingQueue` from [Recipe 12.6](06-condition-variables.md) (O(1) operations with condition variables)
 - Consider `swapRemove()` if FIFO order isn't critical (O(1) but breaks ordering)
 
 ### Channels with Close Semantics
@@ -360,8 +360,8 @@ source -> queue -> [worker1, worker2, worker3]
 
 ## See Also
 
-- Recipe 12.1: Basic threading and thread management
-- Recipe 12.2: Mutexes and basic locking
-- Recipe 12.6: Condition variables and signaling
+- [Recipe 12.1: Basic threading and thread management](01-basic-threading.md)
+- [Recipe 12.2: Mutexes and basic locking](02-mutexes-locking.md)
+- [Recipe 12.6: Condition variables and signaling](06-condition-variables.md)
 
-Full compilable example: `code/04-specialized/12-concurrency/recipe_12_5.zig`
+Full compilable example: [`code/04-specialized/12-concurrency/recipe_12_5.zig`](../../../code/04-specialized/12-concurrency/recipe_12_5.zig)

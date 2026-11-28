@@ -251,9 +251,9 @@ fn findMultiplePatterns(
 
 ## See Also
 
-- Recipe 13.6: Copying or moving files and directory trees
-- Recipe 13.7: Creating and unpacking archives
-- Recipe 5.13: Directory listing
-- Recipe 5.12: File existence
+- [Recipe 13.6: Copying or moving files and directory trees](06-copying-moving-files.md)
+- [Recipe 13.7: Creating and unpacking archives](07-creating-archives.md)
+- [Recipe 5.13: Directory listing](../../02-core/05-files-io/13-directory-listing.md)
+- [Recipe 5.12: File existence](../../02-core/05-files-io/12-file-existence.md)
 
-Full compilable example: `code/04-specialized/13-utility-scripting/recipe_13_8.zig`
+Full compilable example: [`code/04-specialized/13-utility-scripting/recipe_13_8.zig`](../../../code/04-specialized/13-utility-scripting/recipe_13_8.zig)

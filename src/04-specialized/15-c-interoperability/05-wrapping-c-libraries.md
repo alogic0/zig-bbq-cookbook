@@ -93,8 +93,8 @@ Enforce const correctness in wrapped functions:
 
 ## See Also
 
-- Recipe 15.1: Accessing C Code from Zig
-- Recipe 15.2: Writing a Zig Library Callable from C
-- Recipe 15.7: Managing Memory Across the C/Zig Boundary
+- [Recipe 15.1: Accessing C Code from Zig](01-accessing-c-code.md)
+- [Recipe 15.2: Writing a Zig Library Callable from C](02-writing-c-library.md)
+- [Recipe 15.4: Managing memory for opaque C handles](04-managing-opaque-types.md#memory-management)
 
-Full compilable example: `code/04-specialized/15-c-interoperability/recipe_15_5.zig`
+Full compilable example: [`code/04-specialized/15-c-interoperability/recipe_15_5.zig`](../../../code/04-specialized/15-c-interoperability/recipe_15_5.zig)

@@ -176,8 +176,8 @@ Raw sockets are powerful and dangerous:
 
 ## See Also
 
-- Recipe 20.3: Parsing Raw Packets - Interpreting captured data
-- Recipe 20.1: Non-Blocking TCP Servers - Higher-level network programming
-- Recipe 20.5: Using UDP Multicast - Layer 3 multicast
+- [Recipe 20.3: Parsing Raw Packets](03-parsing-raw-packets.md) - Interpreting captured data
+- [Recipe 20.1: Non-Blocking TCP Servers](01-nonblocking-tcp-servers.md) - Higher-level network programming
+- [Recipe 20.5: Using UDP Multicast](05-udp-multicast.md) - Layer 3 multicast
 
-Full compilable example: `code/05-zig-paradigms/20-high-perf-networking/recipe_20_6.zig`
+Full compilable example: [`code/05-zig-paradigms/20-high-perf-networking/recipe_20_6.zig`](../../../code/05-zig-paradigms/20-high-perf-networking/recipe_20_6.zig)

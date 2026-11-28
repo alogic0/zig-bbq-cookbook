@@ -410,9 +410,9 @@ Zig's approach is most similar to Rust, but simpler because Zig structs are just
 
 ## See Also
 
-- Recipe 8.11: Simplifying the Initialization of Data Structures
-- Recipe 8.17: Creating an Instance Without Invoking Init
-- Recipe 8.13: Implementing a Data Model or Type System
-- Recipe 9.11: Using comptime to Control Instance Creation
+- [Recipe 8.11: Simplifying the Initialization of Data Structures](11-simplified-initialization.md)
+- [Recipe 8.17: Creating an Instance Without Invoking Init](17-instance-without-init.md)
+- [Recipe 8.13: Implementing a Data Model or Type System](13-data-model-type-system.md)
+- [Recipe 9.11: Using comptime to Control Instance Creation](../09-metaprogramming/11-comptime-instance-creation.md)
 
-Full compilable example: `code/03-advanced/08-structs-unions-objects/recipe_8_16.zig`
+Full compilable example: [`code/03-advanced/08-structs-unions-objects/recipe_8_16.zig`](../../../code/03-advanced/08-structs-unions-objects/recipe_8_16.zig)

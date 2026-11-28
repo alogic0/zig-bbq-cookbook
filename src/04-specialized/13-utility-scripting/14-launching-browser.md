@@ -24,7 +24,7 @@ In an application, call `openURL(init.io, init.gpa, url)` from `main(init: std.p
 
 Keep the executable and URL as separate arguments. `spawn` does not interpret shell syntax. The recipe additionally applies a conservative URL-character policy, which rejects some otherwise valid URLs, including ones containing an unescaped ampersand.
 
-`defer process.kill(io)` releases an unfinished child on errors; after a successful `wait(io)`, it has no child left to kill. Programs with pipes must also drain them, as explained in Recipe 13.5. Here stdout and stderr are ignored.
+`defer process.kill(io)` releases an unfinished child on errors; after a successful `wait(io)`, it has no child left to kill. Programs with pipes must also drain them, as explained in [Recipe 13.5](05-executing-commands.md). Here stdout and stderr are ignored.
 
 ### Choosing a Browser
 
@@ -72,7 +72,7 @@ The automated suite checks URL validation and command construction without openi
 
 ## See Also
 
-- Recipe 13.5: Executing Commands
-- Recipe 13.15: Parsing Command-Line Options
+- [Recipe 13.5: Executing Commands](05-executing-commands.md)
+- [Recipe 13.15: Parsing Command-Line Options](15-parsing-command-line.md)
 
-Full compilable example: `code/04-specialized/13-utility-scripting/recipe_13_14.zig`
+Full compilable example: [`code/04-specialized/13-utility-scripting/recipe_13_14.zig`](../../../code/04-specialized/13-utility-scripting/recipe_13_14.zig)

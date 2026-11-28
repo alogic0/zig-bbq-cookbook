@@ -156,9 +156,9 @@ This keeps the struct layout simple while providing convenient access.
 
 ## See Also
 
-- Recipe 20.1: Non-Blocking TCP Servers - Using parsed packets
-- Recipe 20.6: Creating Raw Sockets - Capturing raw packets
-- Recipe 6.9: Binary Arrays of Structures - Binary data handling
-- Recipe 3.4: Searching and Matching Text Patterns - Pattern matching
+- [Recipe 20.1: Non-Blocking TCP Servers](01-nonblocking-tcp-servers.md) - Using parsed packets
+- [Recipe 20.6: Creating Raw Sockets](06-raw-sockets.md) - Capturing raw packets
+- [Recipe 6.9: Binary Arrays of Structures](../../03-advanced/06-data-encoding/09-binary-structures.md) - Binary data handling
+- [Recipe 2.4: Searching and Matching Text Patterns](../../02-core/02-strings-and-text/04-text-pattern-searching.md) - Pattern matching
 
-Full compilable example: `code/05-zig-paradigms/20-high-perf-networking/recipe_20_3.zig`
+Full compilable example: [`code/05-zig-paradigms/20-high-perf-networking/recipe_20_3.zig`](../../../code/05-zig-paradigms/20-high-perf-networking/recipe_20_3.zig)

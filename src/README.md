@@ -6,11 +6,11 @@ Welcome to the Zig BBQ Cookbook - your comprehensive guide to Zig programming th
 
 This cookbook is organized into 5 phases covering 20 chapters with ~200 recipes:
 
-- **Phase 1: Foundation & Philosophy** - Idiomatic Zig patterns
-- **Phase 2: Core Recipes** - Essential Zig programming techniques
-- **Phase 3: Advanced Topics** - Deep dives into Zig's powerful features
-- **Phase 4: Specialized Topics** - Network, concurrency, and C interop
-- **Phase 5: Zig-Specific Paradigms** - Unique Zig capabilities
+- **[Phase 1: Foundation & Philosophy](01-foundation/index.md)** - Idiomatic Zig patterns
+- **[Phase 2: Core Recipes](02-core/index.md)** - Essential Zig programming techniques
+- **[Phase 3: Advanced Topics](03-advanced/index.md)** - Deep dives into Zig's powerful features
+- **[Phase 4: Specialized Topics](04-specialized/index.md)** - Network, concurrency, and C interop
+- **[Phase 5: Zig-Specific Paradigms](05-zig-paradigms/index.md)** - Unique Zig capabilities
 
 The recipe sources and build examples target **Zig v0.17.0** and are checked by the repository's test suite.
 
@@ -43,7 +43,7 @@ headers and libraries are configured.
 
 Run `./build.sh test` from the repository root for the recipe tests,
 standalone build projects, and WebAssembly compilation checks. See the
-repository README for ICU/SQLite development dependencies and platform limits.
+[repository README](https://github.com/alogic0/zig-bbq-cookbook/blob/main/README.md) for ICU/SQLite development dependencies and platform limits.
 
 ## Navigation
 

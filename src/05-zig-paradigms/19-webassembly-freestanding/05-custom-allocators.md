@@ -281,9 +281,9 @@ export fn getAllocStats() usize {
 
 ## See Also
 
-- Recipe 19.1: Building a basic WebAssembly module
-- Recipe 19.4: Passing strings and data between Zig and JavaScript
-- Recipe 19.6: Implementing a panic handler for WASM
-- Recipe 0.12: Understanding Allocators (fundamentals)
+- [Recipe 19.1: Building a basic WebAssembly module](01-basic-wasm-module.md)
+- [Recipe 19.4: Passing strings and data between Zig and JavaScript](04-passing-strings-and-data.md)
+- [Recipe 19.6: Implementing a panic handler for WASM](06-panic-handler.md)
+- [Recipe 0.12: Understanding Allocators (fundamentals)](../../00-bootcamp/12-allocators.md)
 
-Full compilable example: `code/05-zig-paradigms/19-webassembly-freestanding/recipe_19_5.zig`
+Full compilable example: [`code/05-zig-paradigms/19-webassembly-freestanding/recipe_19_5.zig`](../../../code/05-zig-paradigms/19-webassembly-freestanding/recipe_19_5.zig)

@@ -202,8 +202,8 @@ while (it.next()) |entry| {
 
 ## See Also
 
-- Recipe 1.7: Keeping Dictionaries in order (ArrayHashMap variants)
-- Recipe 1.8: Calculating with dictionaries
-- Recipe 1.15: Grouping records together based on a field
+- [Recipe 1.7: Keeping Dictionaries in order (ArrayHashMap variants)](07-ordered-hashmap.md)
+- [Recipe 1.8: Calculating with dictionaries](08-hashmap-calculations.md)
+- [Recipe 1.15: Grouping records together based on a field](15-grouping-records.md)
 
-Full compilable example: `code/02-core/01-data-structures/recipe_1_6.zig`
+Full compilable example: [`code/02-core/01-data-structures/recipe_1_6.zig`](../../../code/02-core/01-data-structures/recipe_1_6.zig)

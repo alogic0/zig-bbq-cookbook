@@ -877,7 +877,7 @@ pub const ShardedSessionStore = struct {
 };
 ```
 
-2. **Lock-free data structures** (advanced, see Recipe 12.3: Atomic operations)
+2. **Lock-free data structures** (advanced, see [Recipe 12.3](../12-concurrency/03-atomic-operations.md): Atomic operations)
 
 3. **External session storage** (Redis, PostgreSQL with connection pooling)
 
@@ -946,12 +946,12 @@ if (store.get(io, session_id)) |session| {
 
 ## See Also
 
-- Recipe 11.4: Building a simple HTTP server - Integrate cookies and sessions
-- Recipe 11.6: Working with REST APIs - Use cookies for API authentication
-- Recipe 11.12: OAuth2 authentication - Alternative to session-based auth
-- Recipe 12.1: Basic threading and thread management - Understanding concurrent request handling
-- Recipe 12.2: Mutexes and basic locking - Deep dive into thread synchronization
-- Recipe 12.3: Atomic operations - Lock-free alternatives for high performance
-- Recipe 13.5: Cryptographic operations - Secure random number generation
+- [Recipe 11.4: Building a simple HTTP server](04-http-server.md) - Integrate cookies and sessions
+- [Recipe 11.6: Working with REST APIs](06-rest-apis.md) - Use cookies for API authentication
+- [Recipe 11.12: OAuth2 authentication](12-oauth2-authentication.md) - Alternative to session-based auth
+- [Recipe 12.1: Basic threading and thread management](../12-concurrency/01-basic-threading.md) - Understanding concurrent request handling
+- [Recipe 12.2: Mutexes and basic locking](../12-concurrency/02-mutexes-locking.md) - Deep dive into thread synchronization
+- [Recipe 12.3: Atomic operations](../12-concurrency/03-atomic-operations.md) - Lock-free alternatives for high performance
+- [Recipe 11.12: Generating a random PKCE verifier](12-oauth2-authentication.md#pkce-proof-key-for-code-exchange)
 
-Full compilable example: `code/04-specialized/11-network-web/recipe_11_7.zig`
+Full compilable example: [`code/04-specialized/11-network-web/recipe_11_7.zig`](../../../code/04-specialized/11-network-web/recipe_11_7.zig)

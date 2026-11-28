@@ -641,9 +641,9 @@ pub const oldFunction = newFunction;
 
 ## See Also
 
-- Recipe 10.1: Making a Hierarchical Package of Modules - Module organization
-- Recipe 10.9: Adding Directories to the Build Path - Multi-directory projects
-- Recipe 1.3: Testing Strategy - Testing your package
-- Recipe 9.11: Using Comptime to Control Instance Creation - Feature flags
+- [Recipe 10.1: Making a Hierarchical Package of Modules](01-hierarchical-modules.md) - Module organization
+- [Recipe 10.9: Adding Directories to the Build Path](09-build-paths.md) - Multi-directory projects
+- [Recipe 1.3: Testing Strategy](../../01-foundation/03-testing-strategy.md) - Testing your package
+- [Recipe 9.11: Using Comptime to Control Instance Creation](../09-metaprogramming/11-comptime-instance-creation.md) - Feature flags
 
-Full compilable example: `code/03-advanced/10-modules-build-system/recipe_10_11.zig`
+Full compilable example: [`code/03-advanced/10-modules-build-system/recipe_10_11.zig`](../../../code/03-advanced/10-modules-build-system/recipe_10_11.zig)

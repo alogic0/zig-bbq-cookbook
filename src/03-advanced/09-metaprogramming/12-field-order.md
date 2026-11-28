@@ -472,8 +472,8 @@ This makes field order analysis essentially free in production code.
 
 ## See Also
 
-- Recipe 9.10: Using decorators to patch struct definitions
-- Recipe 9.11: Using comptime to control instance creation
-- Recipe 9.13: Defining a generic that takes optional arguments
+- [Recipe 9.10: Using decorators to patch struct definitions](10-patching-structs.md)
+- [Recipe 9.11: Using comptime to control instance creation](11-comptime-instance-creation.md)
+- [Recipe 9.13: Defining a generic that takes optional arguments](13-optional-arguments.md)
 
-Full compilable example: `code/03-advanced/09-metaprogramming/recipe_9_12.zig`
+Full compilable example: [`code/03-advanced/09-metaprogramming/recipe_9_12.zig`](../../../code/03-advanced/09-metaprogramming/recipe_9_12.zig)

@@ -177,4 +177,4 @@ Each cached value owns memory. To release it, `deinit` asks the map for a *value
 - Generics: Use `comptime` type parameters
 - No hidden behavior: No exceptions, no hidden allocations, no implicit conversions
 
-See the full compilable example at `code/01-foundation/idiomatic_examples.zig`
+See the full compilable example at [`code/01-foundation/idiomatic_examples.zig`](../../code/01-foundation/idiomatic_examples.zig)

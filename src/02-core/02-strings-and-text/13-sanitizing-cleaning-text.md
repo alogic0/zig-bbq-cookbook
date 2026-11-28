@@ -231,18 +231,18 @@ All sanitization functions work correctly with UTF-8 text:
 
 ### Comparison with Recipe 2.7
 
-Recipe 2.7 covered basic trimming and simple character removal. This recipe focuses on:
+[Recipe 2.7](07-stripping-unwanted-characters.md) covered basic trimming and simple character removal. This recipe focuses on:
 
 - **Context-aware encoding** (HTML vs URL require different handling)
 - **Multi-step pipelines** (chaining sanitization operations)
 - **Format conversion** (line endings, whitespace normalization)
 - **Security-focused operations** (XSS prevention, injection protection)
 
-For simple trimming, use Recipe 2.7's `std.mem.trim`. For complex sanitization, use the pipelines shown here.
+For simple trimming, use [Recipe 2.7](07-stripping-unwanted-characters.md)'s `std.mem.trim`. For complex sanitization, use the pipelines shown here.
 
 ## See Also
 
-- Recipe 2.7: Stripping unwanted characters (basic trimming)
-- Recipe 2.14: Standardizing Unicode text (advanced Unicode normalization with C libraries)
-- Recipe 6.2: Reading and writing JSON (for data encoding)
-- Recipe 11.1: HTTP services (for web application security)
+- [Recipe 2.7: Stripping unwanted characters (basic trimming)](07-stripping-unwanted-characters.md)
+- [Recipe 2.14: Standardizing Unicode text (advanced Unicode normalization with C libraries)](14-standardizing-unicode-text.md)
+- [Recipe 6.2: Reading and writing JSON (for data encoding)](../../03-advanced/06-data-encoding/02-json-data.md)
+- [Recipe 11.1: HTTP services (for web application security)](../../04-specialized/11-network-web/01-http-requests.md)

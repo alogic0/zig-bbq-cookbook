@@ -533,8 +533,8 @@ These patterns are useful for:
 
 ## See Also
 
-- Recipe 9.11: Using comptime to control instance creation
-- Recipe 9.12: Capturing struct attribute definition order
-- Recipe 9.13: Defining a generic that takes optional arguments
+- [Recipe 9.11: Using comptime to control instance creation](11-comptime-instance-creation.md)
+- [Recipe 9.12: Capturing struct attribute definition order](12-field-order.md)
+- [Recipe 9.13: Defining a generic that takes optional arguments](13-optional-arguments.md)
 
-Full compilable example: `code/03-advanced/09-metaprogramming/recipe_9_14.zig`
+Full compilable example: [`code/03-advanced/09-metaprogramming/recipe_9_14.zig`](../../../code/03-advanced/09-metaprogramming/recipe_9_14.zig)

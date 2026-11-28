@@ -310,8 +310,8 @@ fn countWhere(map: std.array_hash_map.Auto(u32, i32), min: i32) usize {
 
 ## See Also
 
-- Recipe 1.6: Mapping Keys to Multiple Values
-- Recipe 1.7: Keeping Dictionaries in Order
-- Recipe 1.4: Finding Largest/Smallest N Items
+- [Recipe 1.6: Mapping Keys to Multiple Values](06-multimap.md)
+- [Recipe 1.7: Keeping Dictionaries in Order](07-ordered-hashmap.md)
+- [Recipe 1.4: Finding Largest/Smallest N Items](04-largest-smallest-n.md)
 
-Full compilable example: `code/02-core/01-data-structures/recipe_1_8.zig`
+Full compilable example: [`code/02-core/01-data-structures/recipe_1_8.zig`](../../../code/02-core/01-data-structures/recipe_1_8.zig)

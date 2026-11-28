@@ -6,7 +6,7 @@ You need to build your Zig application for different operating systems and archi
 
 ## Solution
 
-Zig makes cross-compilation trivial with built-in support for multiple targets. Configure your build.zig to support various platforms:
+Zig makes cross-compilation trivial with built-in support for multiple targets. Configure your [build.zig](../../../code/05-zig-paradigms/16-zig-build-system/recipe_16_5/build.zig) to support various platforms:
 
 ```zig
 {{#include ../../../code/05-zig-paradigms/16-zig-build-system/recipe_16_5/build.zig:cross_compilation}}
@@ -216,8 +216,8 @@ zig build -Dtarget=x86_64-linux-musl -Doptimize=fast
 
 ## See Also
 
-- Recipe 16.1: Basic build.zig setup
-- Recipe 16.2: Multiple executables and libraries
-- Recipe 16.6: Build options and configurations
+- [Recipe 16.1: Basic build.zig setup](01-basic-build-setup.md)
+- [Recipe 16.2: Multiple executables and libraries](02-multiple-artifacts.md)
+- [Recipe 16.6: Build options and configurations](06-build-options-configurations.md)
 
-Full compilable example: `code/05-zig-paradigms/16-zig-build-system/recipe_16_5.zig`
+Full compilable example: [`code/05-zig-paradigms/16-zig-build-system/recipe_16_5.zig`](../../../code/05-zig-paradigms/16-zig-build-system/recipe_16_5.zig)

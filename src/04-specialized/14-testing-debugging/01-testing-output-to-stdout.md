@@ -107,8 +107,8 @@ try testing.expectEqualStrings("captured output\n", buffer.written());
 
 ## See Also
 
-- Recipe 13.1: Accepting script input via redirection or pipes
-- Recipe 14.3: Testing for exceptional conditions in unit tests
-- Recipe 14.4: Logging test output to a file
+- [Recipe 13.1: Accepting script input via redirection or pipes](../13-utility-scripting/01-accepting-input.md)
+- [Recipe 14.3: Testing for exceptional conditions in unit tests](03-testing-exceptional-conditions.md)
+- [Recipe 14.4: Logging test output to a file](04-logging-test-output-to-file.md)
 
-Full compilable example: `code/04-specialized/14-testing-debugging/recipe_14_1.zig`
+Full compilable example: [`code/04-specialized/14-testing-debugging/recipe_14_1.zig`](../../../code/04-specialized/14-testing-debugging/recipe_14_1.zig)

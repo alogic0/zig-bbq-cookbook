@@ -553,8 +553,8 @@ Each pattern complements the others for different use cases.
 
 ## See Also
 
-- Recipe 9.11: Using comptime to control instance creation
-- Recipe 9.16: Defining structs programmatically
-- Recipe 8.11: Simplifying the initialization of data structures
+- [Recipe 9.11: Using comptime to control instance creation](11-comptime-instance-creation.md)
+- [Recipe 9.16: Defining structs programmatically](16-programmatic-structs.md)
+- [Recipe 8.11: Simplifying the initialization of data structures](../08-structs-unions-objects/11-simplified-initialization.md)
 
-Full compilable example: `code/03-advanced/09-metaprogramming/recipe_9_17.zig`
+Full compilable example: [`code/03-advanced/09-metaprogramming/recipe_9_17.zig`](../../../code/03-advanced/09-metaprogramming/recipe_9_17.zig)

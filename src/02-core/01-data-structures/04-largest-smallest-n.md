@@ -197,7 +197,7 @@ const MaxNTracker = struct {
 - Easier to introduce bugs
 - std.PriorityQueue is better tested and optimized
 
-See the full implementation in `code/02-core/01-data-structures/recipe_1_4.zig`
+See the full implementation in [`code/02-core/01-data-structures/recipe_1_4.zig`](../../../code/02-core/01-data-structures/recipe_1_4.zig)
 
 ### Sorting Custom Types
 
@@ -239,8 +239,8 @@ Learning/interview prep?
 
 ## See Also
 
-- Recipe 1.5: Implementing a Priority Queue
-- Recipe 1.13: Sorting a list of structs by a common field
-- Recipe 1.14: Sorting objects without native comparison support
+- [Recipe 1.5: Implementing a Priority Queue](05-priority-queue.md)
+- [Recipe 1.13: Sorting a list of structs by a common field](13-sorting-structs.md)
+- [Recipe 1.14: Sorting objects without native comparison support](14-sorting-without-comparison.md)
 
-Full compilable example: `code/02-core/01-data-structures/recipe_1_4.zig`
+Full compilable example: [`code/02-core/01-data-structures/recipe_1_4.zig`](../../../code/02-core/01-data-structures/recipe_1_4.zig)

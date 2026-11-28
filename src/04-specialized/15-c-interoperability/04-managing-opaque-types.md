@@ -203,8 +203,8 @@ const impl: *ThingImpl = @ptrCast(@alignCast(thing orelse return false));
 
 ## See Also
 
-- Recipe 15.2: Writing a Zig Library Callable from C
-- Recipe 15.3: Passing Arrays Between C and Zig
-- Recipe 15.7: Managing Memory Across the C/Zig Boundary
+- [Recipe 15.2: Writing a Zig Library Callable from C](02-writing-c-library.md)
+- [Recipe 15.3: Passing Arrays Between C and Zig](03-passing-arrays.md)
+- [Recipe 15.4: Managing memory for opaque C handles](#memory-management)
 
-Full compilable example: `code/04-specialized/15-c-interoperability/recipe_15_4.zig`
+Full compilable example: [`code/04-specialized/15-c-interoperability/recipe_15_4.zig`](../../../code/04-specialized/15-c-interoperability/recipe_15_4.zig)

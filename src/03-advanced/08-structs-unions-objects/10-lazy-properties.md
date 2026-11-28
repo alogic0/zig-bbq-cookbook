@@ -415,9 +415,9 @@ The patterns shown are not thread-safe. For concurrent access:
 
 ## See Also
 
-- Recipe 8.6: Creating Managed Attributes
-- Recipe 8.8: Extending a Property in a Subclass
-- Recipe 9.11: Using comptime to Control Instance Creation
-- Recipe 18.1: Memory Pool Patterns (Phase 5)
+- [Recipe 8.6: Creating Managed Attributes](06-managed-attributes.md)
+- [Recipe 8.8: Extending a Property in a Subclass](08-extending-properties.md)
+- [Recipe 9.11: Using comptime to Control Instance Creation](../09-metaprogramming/11-comptime-instance-creation.md)
+- [Recipe 18.4: Object Pool Management](../../05-zig-paradigms/18-memory-management/04-object-pool-management.md)
 
-Full compilable example: `code/03-advanced/08-structs-unions-objects/recipe_8_10.zig`
+Full compilable example: [`code/03-advanced/08-structs-unions-objects/recipe_8_10.zig`](../../../code/03-advanced/08-structs-unions-objects/recipe_8_10.zig)

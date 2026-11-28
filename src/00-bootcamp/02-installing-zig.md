@@ -44,7 +44,7 @@ scoop install zig
 choco install zig
 ```
 
-Package managers may install a different Zig release. Continue to **Step 3: Verify Installation** and use the manual download if the result is not 0.17.0.
+Package managers may install a different Zig release. Continue to [Step 3: Verify Installation](#step-3-verify-installation) and use the [manual download](#option-b-manual-download) if the result is not 0.17.0.
 
 ---
 
@@ -111,7 +111,7 @@ zig env
 
 ### Step 4: Test Your Installation
 
-Save the complete file below as `verify.zig`. The `builtin` module describes the compiler running the test. The test passes its version string to `expectEqualStrings`, with the expected string first and the actual string second.
+Save the complete file below as [`verify.zig`](../../code/00-bootcamp/verify.zig). The `builtin` module describes the compiler running the test. The test passes its version string to `expectEqualStrings`, with the expected string first and the actual string second.
 
 ```zig
 {{#include ../../code/00-bootcamp/verify.zig}}
@@ -161,7 +161,7 @@ The formatter expects:
 - Trailing commas in multi-line lists
 - Consistent spacing
 
-Save this example as `point.zig`. A `struct` groups named fields into a single value. The declaration gives the type the name `Point` and gives each coordinate the type `i32`, a signed 32-bit integer. Writing `Point{ .x = 10, .y = 20 }` sets both fields. The test reads them back with `p.x` and `p.y`.
+Save this example as [`point.zig`](../../code/00-bootcamp/point.zig). A `struct` groups named fields into a single value. The declaration gives the type the name `Point` and gives each coordinate the type `i32`, a signed 32-bit integer. Writing `Point{ .x = 10, .y = 20 }` sets both fields. The test reads them back with `p.x` and `p.y`.
 
 ```zig
 {{#include ../../code/00-bootcamp/point.zig}}
@@ -209,7 +209,7 @@ zig init             # Create a new library project
 ### Troubleshooting
 
 **Problem**: `zig: command not found`
-- **Solution**: Zig isn't in your PATH. Double-check Step 2 above.
+- **Solution**: Zig isn't in your PATH. Double-check [Step 2: Extract and Add to PATH](#step-2-extract-and-add-to-path).
 
 **Problem**: `zig version` shows old version
 - **Solution**: You have multiple Zig installations. Check `which zig` (Unix) or `where zig` (Windows) to see which one is being used.
@@ -222,7 +222,7 @@ zig init             # Create a new library project
 
 ## See Also
 
-- Recipe 0.3: Your First Zig Program - Now that Zig is installed, write your first program
-- Recipe 0.14: Projects, Modules, and Dependencies - Using `zig init` and `build.zig`
+- [Recipe 0.3: Your First Zig Program](03-hello-world.md) - Now that Zig is installed, write your first program
+- [Recipe 0.14: Projects, Modules, and Dependencies](14-projects-modules-dependencies.md) - Using `zig init` and `build.zig`
 
-For more toolchain tests, including how to inspect the target and build mode in code, see `code/00-bootcamp/recipe_0_2.zig` in the repository.
+For more toolchain tests, including how to inspect the target and build mode in code, see [`code/00-bootcamp/recipe_0_2.zig`](../../code/00-bootcamp/recipe_0_2.zig) in the repository.

@@ -373,8 +373,8 @@ const Position = struct {
 
 ## See Also
 
-- Recipe 1.2: Working with Arbitrary-Length Iterables
-- Recipe 2.11: Combining and Concatenating Strings
-- Recipe 5.8: Iterating Over Fixed-Sized Records
+- [Recipe 1.2: Working with Slices](02-slices.md)
+- [Recipe 2.8: Combining and Concatenating Strings](../02-strings-and-text/08-combining-concatenating-strings.md)
+- [Recipe 5.8: Iterating Over Fixed-Sized Records](../05-files-io/08-fixed-sized-records.md)
 
-Full compilable example: `code/02-core/01-data-structures/recipe_1_11.zig`
+Full compilable example: [`code/02-core/01-data-structures/recipe_1_11.zig`](../../../code/02-core/01-data-structures/recipe_1_11.zig)

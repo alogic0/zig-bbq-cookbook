@@ -589,9 +589,9 @@ for (json_users.value.users) |user| {
 
 ## See Also
 
-- Recipe 11.1: Making HTTP Requests - Fetching JSON from APIs
-- Recipe 11.3: WebSocket Communication - Real-time JSON messages
-- Recipe 11.6: Working with REST APIs - Complete REST client patterns
-- Recipe 14.2: Unit Testing Strategies - Testing JSON parsing code
+- [Recipe 11.1: Making HTTP Requests](01-http-requests.md) - Fetching JSON from APIs
+- [Recipe 11.3: WebSocket Communication](03-websocket-communication.md) - Real-time JSON messages
+- [Recipe 11.6: Working with REST APIs](06-rest-apis.md) - Complete REST client patterns
+- [Recipe 1.3: Testing Strategy](../../01-foundation/03-testing-strategy.md) - Testing JSON parsing code
 
-Full compilable example: `code/04-specialized/11-network-web/recipe_11_2.zig`
+Full compilable example: [`code/04-specialized/11-network-web/recipe_11_2.zig`](../../../code/04-specialized/11-network-web/recipe_11_2.zig)

@@ -472,9 +472,9 @@ Use property extension when you want to:
 
 ## See Also
 
-- Recipe 8.6: Creating Managed Attributes
-- Recipe 8.7: Calling a Method on a Parent Class
-- Recipe 8.10: Using Lazily Computed Properties
-- Recipe 8.14: Implementing Custom Containers
+- [Recipe 8.6: Creating Managed Attributes](06-managed-attributes.md)
+- [Recipe 8.7: Calling a Method on a Parent Class](07-parent-methods.md)
+- [Recipe 8.10: Using Lazily Computed Properties](10-lazy-properties.md)
+- [Recipe 8.14: Implementing Custom Containers](14-custom-containers.md)
 
-Full compilable example: `code/03-advanced/08-structs-unions-objects/recipe_8_8.zig`
+Full compilable example: [`code/03-advanced/08-structs-unions-objects/recipe_8_8.zig`](../../../code/03-advanced/08-structs-unions-objects/recipe_8_8.zig)

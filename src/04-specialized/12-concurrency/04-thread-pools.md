@@ -232,8 +232,8 @@ stage1Queue -> Worker1 -> stage2Queue -> Worker2 -> results
 
 ## See Also
 
-- Recipe 12.1: Basic threading and thread management
-- Recipe 12.5: Thread-safe queues and channels
-- Recipe 12.11: Parallel map and reduce operations
+- [Recipe 12.1: Basic threading and thread management](01-basic-threading.md)
+- [Recipe 12.5: Thread-safe queues and channels](05-queues-channels.md)
+- [Recipe 12.4: Parallel sum with worker threads](#parallel-sum-reduce-pattern)
 
-Full compilable example: `code/04-specialized/12-concurrency/recipe_12_4.zig`
+Full compilable example: [`code/04-specialized/12-concurrency/recipe_12_4.zig`](../../../code/04-specialized/12-concurrency/recipe_12_4.zig)

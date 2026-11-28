@@ -165,8 +165,8 @@ try testing.expectApproxEqAbs(0.3, f, 0.0001); // Correct
 
 ## See Also
 
-- Recipe 0.12: Understanding Allocators - testing.allocator and leak detection
-- Recipe 0.11: Optionals, Errors, and Resource Cleanup - Testing error conditions
-- Recipe 0.14: Projects, Modules, and Dependencies - Running tests with zig build
+- [Recipe 0.12: Understanding Allocators](12-allocators.md) - testing.allocator and leak detection
+- [Recipe 0.11: Optionals, Errors, and Resource Cleanup](11-optionals-errors-cleanup.md) - Testing error conditions
+- [Recipe 0.14: Projects, Modules, and Dependencies](14-projects-modules-dependencies.md) - Running tests with zig build
 
-Full compilable example: `code/00-bootcamp/recipe_0_13.zig`
+Full compilable example: [`code/00-bootcamp/recipe_0_13.zig`](../../code/00-bootcamp/recipe_0_13.zig)

@@ -36,6 +36,13 @@ relative to the including file, support recursion up to 16 levels, and omit
 anchor marker lines. Missing files, missing anchors and cycles fail the build.
 Numeric line-range includes and mdBook plugins are outside this input format.
 
+Use ordinary relative Markdown links for references. From
+`src/00-bootcamp/03-hello-world.md`, link to `04-variables-constants.md` for
+the next recipe or `../../code/00-bootcamp/hello.zig` for its source example.
+The builder translates chapter links into HTML pages, or into anchors within
+the print edition. Source links open the file published under `code/`. Run
+`./build.sh check` after building to verify the links and fragments.
+
 For a Zig example, place its include on the first line inside a `zig` or
 `zon` fence. Use a whole-file include to display a complete program, as in
 the first three Bootcamp recipes. Use a named anchor to display an excerpt.

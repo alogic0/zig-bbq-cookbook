@@ -345,9 +345,9 @@ Fail builds if performance degrades beyond thresholds.
 
 ## See Also
 
-- Recipe 14.14: Making your programs run faster
-- Recipe 14.12: Debugging basic program crashes
-- Recipe 1.5: Build modes and safety
-- Recipe 0.13: Testing and Debugging Fundamentals
+- [Recipe 14.14: Making your programs run faster](14-making-programs-faster.md)
+- [Recipe 14.12: Debugging basic program crashes](12-debugging-basic-crashes.md)
+- [Recipe 1.5: Build modes and safety](../../01-foundation/05-build-modes-safety.md)
+- [Recipe 0.13: Testing and Debugging Fundamentals](../../00-bootcamp/13-testing-debugging.md)
 
-Full compilable example: `code/04-specialized/14-testing-debugging/recipe_14_13.zig`
+Full compilable example: [`code/04-specialized/14-testing-debugging/recipe_14_13.zig`](../../../code/04-specialized/14-testing-debugging/recipe_14_13.zig)

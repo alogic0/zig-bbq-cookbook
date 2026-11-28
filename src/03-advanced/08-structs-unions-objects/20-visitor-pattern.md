@@ -527,9 +527,9 @@ Don't use visitors when:
 
 ## See Also
 
-- Recipe 8.19: Implementing Stateful Objects or State Machines
-- Recipe 8.12: Defining an Interface or Abstract Base Class
-- Recipe 7.2: Using Enums for State Representation
-- Recipe 9.11: Using comptime to Control Instance Creation
+- [Recipe 8.19: Implementing Stateful Objects or State Machines](19-state-machines.md)
+- [Recipe 8.12: Defining an Interface or Abstract Base Class](12-interface-patterns.md)
+- [Recipe 0.10: Structs, Enums, and Simple Data Models](../../00-bootcamp/10-structs-enums.md)
+- [Recipe 9.11: Using comptime to Control Instance Creation](../09-metaprogramming/11-comptime-instance-creation.md)
 
-Full compilable example: `code/03-advanced/08-structs-unions-objects/recipe_8_20.zig`
+Full compilable example: [`code/03-advanced/08-structs-unions-objects/recipe_8_20.zig`](../../../code/03-advanced/08-structs-unions-objects/recipe_8_20.zig)

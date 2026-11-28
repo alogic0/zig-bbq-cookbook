@@ -388,12 +388,12 @@ For production use, consider:
 - Want simpler parsing and smaller payloads
 - Don't need schema validation or namespaces
 
-For most modern applications, JSON (Recipe 11.2) is simpler and more efficient. Use XML when it's specifically required by your use case.
+For most modern applications, JSON ([Recipe 11.2](02-json-apis.md)) is simpler and more efficient. Use XML when it's specifically required by your use case.
 
 ## See Also
 
-- Recipe 11.2: Working with JSON APIs - Simpler data format for modern APIs
-- Recipe 11.1: Making HTTP requests - Fetch XML from web services
-- Recipe 11.6: Working with REST APIs - Often uses JSON or XML
+- [Recipe 11.2: Working with JSON APIs](02-json-apis.md) - Simpler data format for modern APIs
+- [Recipe 11.1: Making HTTP requests](01-http-requests.md) - Fetch XML from web services
+- [Recipe 11.6: Working with REST APIs](06-rest-apis.md) - Often uses JSON or XML
 
-Full compilable example: `code/04-specialized/11-network-web/recipe_11_5.zig`
+Full compilable example: [`code/04-specialized/11-network-web/recipe_11_5.zig`](../../../code/04-specialized/11-network-web/recipe_11_5.zig)

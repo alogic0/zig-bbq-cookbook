@@ -121,7 +121,7 @@ pub fn buildBook(gpa: Allocator, io: std.Io, root: std.Io.Dir) !void {
             core.reportError("{s}: render failed: {s}", .{ path, @errorName(err) });
             return err;
         };
-        const content = try core.rewriteHtml(pa, fragment, i, pages.items, false);
+        const content = try core.rewriteHtml(pa, fragment, path, i, pages.items, false);
         const prefix = try core.rootPrefix(pa, page.url);
         var html: Writer.Allocating = .init(pa);
         try writeHeader(&html.writer, config, page.title, prefix, false);
@@ -161,7 +161,7 @@ pub fn buildBook(gpa: Allocator, io: std.Io, root: std.Io.Dir) !void {
                 try core.escape(&print.writer, page.title);
                 try print.writer.writeAll("</h1>");
             }
-            try print.writer.writeAll(try core.rewriteHtml(pa, fragment, i, pages.items, true));
+            try print.writer.writeAll(try core.rewriteHtml(pa, fragment, path, i, pages.items, true));
             try copies.writeTemplates(&print.writer);
             try print.writer.writeAll("</article>\n");
         }

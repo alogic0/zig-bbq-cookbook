@@ -191,8 +191,8 @@ ptr.* = 100; // error: cannot assign to constant
 
 ## See Also
 
-- Recipe 0.6: Arrays, ArrayLists, and Slices - Understanding slice types
-- Recipe 0.10: Structs, Enums, and Simple Data Models - Using pointers with structs
-- Recipe 0.12: Understanding Allocators - Heap-allocated pointers
+- [Recipe 0.6: Arrays, ArrayLists, and Slices](06-arrays-slices-lists.md) - Understanding slice types
+- [Recipe 0.10: Structs, Enums, and Simple Data Models](10-structs-enums.md) - Using pointers with structs
+- [Recipe 0.12: Understanding Allocators](12-allocators.md) - Heap-allocated pointers
 
-Full compilable example: `code/00-bootcamp/recipe_0_9.zig`
+Full compilable example: [`code/00-bootcamp/recipe_0_9.zig`](../../code/00-bootcamp/recipe_0_9.zig)

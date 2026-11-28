@@ -410,8 +410,8 @@ exe.step.dependOn(&install_data.step);
 
 ## See Also
 
-- Recipe 10.7: Making a Directory or Zip File Runnable - Entry points and packaging
-- Recipe 10.9: Adding Directories to the Build Path - Organizing larger projects
-- Recipe 10.11: Distributing Packages - Including resources in distributed packages
+- [Recipe 10.7: Making a Directory or Zip File Runnable](07-runnable-packages.md) - Entry points and packaging
+- [Recipe 10.9: Adding Directories to the Build Path](09-build-paths.md) - Organizing larger projects
+- [Recipe 10.11: Distributing Packages](11-distributing-packages.md) - Including resources in distributed packages
 
-Full compilable example: `code/03-advanced/10-modules-build-system/recipe_10_8.zig`
+Full compilable example: [`code/03-advanced/10-modules-build-system/recipe_10_8.zig`](../../../code/03-advanced/10-modules-build-system/recipe_10_8.zig)

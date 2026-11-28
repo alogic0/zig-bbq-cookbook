@@ -165,9 +165,9 @@ const str: [:0]const u8 = "hello"; // Null-terminated
 
 ## See Also
 
-- Recipe 1.11: Naming Slices (using constants for meaningful indices)
-- Recipe 1.16: Filtering sequence elements
-- Chapter 2: Strings and Text (slices of `u8`)
-- Recipe 5.9: Reading binary data into a mutable buffer
+- [Recipe 1.11: Naming Slices (using constants for meaningful indices)](11-naming-slices.md)
+- [Recipe 1.16: Filtering sequence elements](16-filtering-sequences.md)
+- [Chapter 2: Strings and Text](../02-strings-and-text/index.md) (slices of `u8`)
+- [Recipe 5.9: Reading binary data into a mutable buffer](../05-files-io/09-mutable-buffer-reads.md)
 
-Full compilable example: `code/02-core/01-data-structures/recipe_1_2.zig`
+Full compilable example: [`code/02-core/01-data-structures/recipe_1_2.zig`](../../../code/02-core/01-data-structures/recipe_1_2.zig)

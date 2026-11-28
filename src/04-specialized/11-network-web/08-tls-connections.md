@@ -8,7 +8,7 @@ Use `std.http.Client` with an HTTPS URL. The client establishes the connection a
 {{#include ../../../code/04-specialized/11-network-web/https_get.zig:request}}
 ```
 
-Choose **Copy full source**, save it as `https_get.zig`, and run it with network access.
+Choose **Copy full source**, save it as [`https_get.zig`](../../../code/04-specialized/11-network-web/https_get.zig), and run it with network access.
 
 ```bash
 zig run https_get.zig
@@ -24,7 +24,7 @@ The following example comes from a different file. It models state transitions i
 {{#include ../../../code/04-specialized/11-network-web/recipe_11_8.zig:test_tls_handshake}}
 ```
 
-After the first call the test expects `.server_hello`. After the last it expects `.established`. Breaking a transition makes the corresponding assertion fail. Choose **Copy full source** on this excerpt, save it as `handshake_model.zig`, and run the tests locally.
+After the first call the test expects `.server_hello`. After the last it expects `.established`. Breaking a transition makes the corresponding assertion fail. Choose **Copy full source** on this excerpt, save it as [`handshake_model.zig`](../../../code/04-specialized/11-network-web/recipe_11_8.zig), and run the tests locally.
 
 ```bash
 zig test handshake_model.zig

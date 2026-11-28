@@ -170,9 +170,9 @@ Include:
 
 ## See Also
 
-- Recipe 17.1: Type-Level Pattern Matching
-- Recipe 17.2: Compile-Time String Processing
-- Recipe 17.4: Generic Data Structure Generation
-- Recipe 9.5: Enforcing type checking on a function using a decorator
+- [Recipe 17.1: Type-Level Pattern Matching](01-type-level-pattern-matching.md)
+- [Recipe 17.2: Compile-Time String Processing](02-compile-time-string-processing.md)
+- [Recipe 17.4: Generic Data Structure Generation](04-generic-data-structure-generation.md)
+- [Recipe 9.5: Enforcing type checking on a function using a decorator](../../03-advanced/09-metaprogramming/05-type-checking-decorator.md)
 
-Full compilable example: `code/05-zig-paradigms/17-advanced-comptime/recipe_17_3.zig`
+Full compilable example: [`code/05-zig-paradigms/17-advanced-comptime/recipe_17_3.zig`](../../../code/05-zig-paradigms/17-advanced-comptime/recipe_17_3.zig)

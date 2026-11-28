@@ -164,8 +164,8 @@ const RollingAverage = struct {
 
 ## See Also
 
-- Recipe 1.4: Finding largest/smallest N items (different use case)
-- Recipe 4.7: Taking a slice of an iterator
-- Recipe 13.13: Making a stopwatch timer
+- [Recipe 1.4: Finding largest/smallest N items (different use case)](04-largest-smallest-n.md)
+- [Recipe 4.7: Taking a slice of an iterator](../04-iterators-generators/07-slicing-iterators.md)
+- [Recipe 13.12: Making a stopwatch timer](../../04-specialized/13-utility-scripting/12-stopwatch-timer.md)
 
-Full compilable example: `code/02-core/01-data-structures/recipe_1_3.zig`
+Full compilable example: [`code/02-core/01-data-structures/recipe_1_3.zig`](../../../code/02-core/01-data-structures/recipe_1_3.zig)

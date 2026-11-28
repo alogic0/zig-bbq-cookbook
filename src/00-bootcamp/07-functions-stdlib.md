@@ -209,8 +209,8 @@ std.debug.print("{d}\n", .{42}); // fixed - {d} for integers
 
 ## See Also
 
-- Recipe 0.11: Optionals, Errors, and Resource Cleanup - More on error handling with errdefer
-- Recipe 0.12: Understanding Allocators - Why functions need allocator parameters
-- Recipe 0.13: Testing and Debugging Fundamentals - Using std.testing
+- [Recipe 0.11: Optionals, Errors, and Resource Cleanup](11-optionals-errors-cleanup.md) - More on error handling with errdefer
+- [Recipe 0.12: Understanding Allocators](12-allocators.md) - Why functions need allocator parameters
+- [Recipe 0.13: Testing and Debugging Fundamentals](13-testing-debugging.md) - Using std.testing
 
-Full compilable example: `code/00-bootcamp/recipe_0_7.zig`
+Full compilable example: [`code/00-bootcamp/recipe_0_7.zig`](../../code/00-bootcamp/recipe_0_7.zig)

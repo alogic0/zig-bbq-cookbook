@@ -430,7 +430,7 @@ No risk of off-by-one errors compared to manual indexing.
 
 ## See Also
 
-- `code/02-core/04-iterators-generators/recipe_4_10.zig` - Full implementations and tests
-- Recipe 4.6: Defining generators with extra state
-- Recipe 4.11: Iterating over multiple sequences simultaneously
-- Recipe 1.18: Mapping names to sequence elements
+- [`code/02-core/04-iterators-generators/recipe_4_10.zig`](../../../code/02-core/04-iterators-generators/recipe_4_10.zig) - Full implementations and tests
+- [Recipe 4.6: Defining generators with extra state](06-stateful-iterators.md)
+- [Recipe 4.11: Iterating over multiple sequences simultaneously](11-zip-iterators.md)
+- [Recipe 1.18: Mapping names to sequence elements](../01-data-structures/18-mapping-names-to-elements.md)

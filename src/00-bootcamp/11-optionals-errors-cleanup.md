@@ -183,8 +183,8 @@ Fix: Put errdefer after the allocation.
 
 ## See Also
 
-- Recipe 0.12: Understanding Allocators - Why defer is crucial for memory management
-- Recipe 0.7: Functions and Standard Library - Error returns with !T
-- Recipe 0.13: Testing and Debugging - Testing error conditions
+- [Recipe 0.12: Understanding Allocators](12-allocators.md) - Why defer is crucial for memory management
+- [Recipe 0.7: Functions and Standard Library](07-functions-stdlib.md) - Error returns with !T
+- [Recipe 0.13: Testing and Debugging](13-testing-debugging.md) - Testing error conditions
 
-Full compilable example: `code/00-bootcamp/recipe_0_11.zig`
+Full compilable example: [`code/00-bootcamp/recipe_0_11.zig`](../../code/00-bootcamp/recipe_0_11.zig)

@@ -849,9 +849,9 @@ pub fn deinit(self: *Self) void
 
 ## See Also
 
-- Recipe 9.1: Putting a Wrapper Around a Function
-- Recipe 9.6: Defining Decorators as Part of a Struct
-- Recipe 9.8: Applying Decorators to Struct and Static Methods
-- Recipe 8.10: Using Lazily Computed Properties
+- [Recipe 9.1: Putting a Wrapper Around a Function](01-function-wrapper.md)
+- [Recipe 9.6: Defining Decorators as Part of a Struct](06-struct-decorators.md)
+- [Recipe 9.8: Applying Decorators to Struct and Static Methods](08-method-decorators.md)
+- [Recipe 8.10: Using Lazily Computed Properties](../08-structs-unions-objects/10-lazy-properties.md)
 
-Full compilable example: `code/03-advanced/09-metaprogramming/recipe_9_7.zig`
+Full compilable example: [`code/03-advanced/09-metaprogramming/recipe_9_7.zig`](../../../code/03-advanced/09-metaprogramming/recipe_9_7.zig)

@@ -10,4 +10,4 @@ Explore Zig's unique ability to target freestanding and WebAssembly environments
 - Creating UEFI applications
 - Minimal ARM embedded blinky LED (interacting with volatile memory registers)
 
-See TODO.md for complete recipe list (5 recipes planned).
+See the [Chapter 19 overview](../19-webassembly-freestanding/index.md) for the published recipes.

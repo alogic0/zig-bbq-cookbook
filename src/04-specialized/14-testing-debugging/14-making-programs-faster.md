@@ -347,9 +347,9 @@ test "performance regression check" {
 
 ## See Also
 
-- Recipe 14.13: Profiling and timing your program
-- Recipe 14.12: Debugging basic program crashes
-- Recipe 1.5: Build modes and safety
-- Recipe 12.4: Thread pools for parallel work
+- [Recipe 14.13: Profiling and timing your program](13-profiling-and-timing.md)
+- [Recipe 14.12: Debugging basic program crashes](12-debugging-basic-crashes.md)
+- [Recipe 1.5: Build modes and safety](../../01-foundation/05-build-modes-safety.md)
+- [Recipe 12.4: Thread pools for parallel work](../12-concurrency/04-thread-pools.md)
 
-Full compilable example: `code/04-specialized/14-testing-debugging/recipe_14_14.zig`
+Full compilable example: [`code/04-specialized/14-testing-debugging/recipe_14_14.zig`](../../../code/04-specialized/14-testing-debugging/recipe_14_14.zig)

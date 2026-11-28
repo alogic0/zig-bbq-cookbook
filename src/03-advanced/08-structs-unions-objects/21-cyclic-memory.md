@@ -594,9 +594,9 @@ test "no memory leaks" {
 
 ## See Also
 
-- Recipe 8.18: Extending Classes with Mixins
-- Recipe 8.19: Implementing Stateful Objects or State Machines
-- Recipe 8.20: Implementing the Visitor Pattern
-- Recipe 0.12: Understanding Allocators
+- [Recipe 8.18: Extending Classes with Mixins](18-extending-with-mixins.md)
+- [Recipe 8.19: Implementing Stateful Objects or State Machines](19-state-machines.md)
+- [Recipe 8.20: Implementing the Visitor Pattern](20-visitor-pattern.md)
+- [Recipe 0.12: Understanding Allocators](../../00-bootcamp/12-allocators.md)
 
-Full compilable example: `code/03-advanced/08-structs-unions-objects/recipe_8_21.zig`
+Full compilable example: [`code/03-advanced/08-structs-unions-objects/recipe_8_21.zig`](../../../code/03-advanced/08-structs-unions-objects/recipe_8_21.zig)

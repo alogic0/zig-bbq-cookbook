@@ -370,9 +370,9 @@ Specific errors help callers provide better feedback to users.
 
 ## See Also
 
-- Recipe 8.11: Simplifying the Initialization of Data Structures
-- Recipe 8.12: Defining an Interface or Abstract Base Class
-- Recipe 8.14: Implementing Custom Containers
-- Recipe 9.16: Defining Structs Programmatically
+- [Recipe 8.11: Simplifying the Initialization of Data Structures](11-simplified-initialization.md)
+- [Recipe 8.12: Defining an Interface or Abstract Base Class](12-interface-patterns.md)
+- [Recipe 8.14: Implementing Custom Containers](14-custom-containers.md)
+- [Recipe 9.16: Defining Structs Programmatically](../09-metaprogramming/16-programmatic-structs.md)
 
-Full compilable example: `code/03-advanced/08-structs-unions-objects/recipe_8_13.zig`
+Full compilable example: [`code/03-advanced/08-structs-unions-objects/recipe_8_13.zig`](../../../code/03-advanced/08-structs-unions-objects/recipe_8_13.zig)

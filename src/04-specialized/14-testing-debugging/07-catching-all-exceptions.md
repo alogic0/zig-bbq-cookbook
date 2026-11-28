@@ -237,9 +237,9 @@ pub fn main() !void {
 
 ## See Also
 
-- Recipe 14.3: Testing for exceptional conditions in unit tests
-- Recipe 14.6: Handling multiple exceptions at once
-- Recipe 1.2: Error Handling Patterns
-- Recipe 0.11: Optionals, Errors, and Resource Cleanup
+- [Recipe 14.3: Testing for exceptional conditions in unit tests](03-testing-exceptional-conditions.md)
+- [Recipe 14.6: Handling multiple exceptions at once](06-handling-multiple-exceptions.md)
+- [Recipe 1.2: Error Handling Patterns](../../01-foundation/02-error-handling-patterns.md)
+- [Recipe 0.11: Optionals, Errors, and Resource Cleanup](../../00-bootcamp/11-optionals-errors-cleanup.md)
 
-Full compilable example: `code/04-specialized/14-testing-debugging/recipe_14_7.zig`
+Full compilable example: [`code/04-specialized/14-testing-debugging/recipe_14_7.zig`](../../../code/04-specialized/14-testing-debugging/recipe_14_7.zig)

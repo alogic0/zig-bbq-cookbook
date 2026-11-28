@@ -585,8 +585,8 @@ pub fn process(data: []const u8) !void { ... }
 
 ## See Also
 
-- Recipe 10.1: Making a hierarchical package of modules
-- Recipe 10.4: Splitting a module into multiple files
-- Recipe 8.12: Defining an interface
+- [Recipe 10.1: Making a hierarchical package of modules](01-hierarchical-modules.md)
+- [Recipe 10.4: Splitting a module into multiple files](04-splitting-modules.md)
+- [Recipe 8.12: Defining an interface](../08-structs-unions-objects/12-interface-patterns.md)
 
-Full compilable example: `code/03-advanced/10-modules-build-system/recipe_10_2.zig`
+Full compilable example: [`code/03-advanced/10-modules-build-system/recipe_10_2.zig`](../../../code/03-advanced/10-modules-build-system/recipe_10_2.zig)

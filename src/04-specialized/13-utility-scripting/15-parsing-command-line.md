@@ -413,8 +413,8 @@ test "cli parsing" {
 
 ## See Also
 
-- Recipe 13.2: Terminating a program with an error message
-- Recipe 13.9: Reading configuration files
-- Recipe 13.10: Adding logging to simple scripts
+- [Recipe 13.2: Terminating a program with an error message](02-terminating-with-error.md)
+- [Recipe 13.9: Reading configuration files](09-reading-config-files.md)
+- [Recipe 13.10: Adding logging to simple scripts](10-adding-logging.md)
 
-Full compilable example: `code/04-specialized/13-utility-scripting/recipe_13_15.zig`
+Full compilable example: [`code/04-specialized/13-utility-scripting/recipe_13_15.zig`](../../../code/04-specialized/13-utility-scripting/recipe_13_15.zig)

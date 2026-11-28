@@ -335,8 +335,8 @@ errdefer logger.err(io, "Operation failed", .{});
 
 ## See Also
 
-- Recipe 13.2: Terminating a program with an error message
-- Recipe 13.9: Reading configuration files
-- Recipe 13.11: Adding logging to a library
+- [Recipe 13.2: Terminating a program with an error message](02-terminating-with-error.md)
+- [Recipe 13.9: Reading configuration files](09-reading-config-files.md)
+- [Recipe 13.11: Adding logging to a library](11-library-logging.md)
 
-Full compilable example: `code/04-specialized/13-utility-scripting/recipe_13_10.zig`
+Full compilable example: [`code/04-specialized/13-utility-scripting/recipe_13_10.zig`](../../../code/04-specialized/13-utility-scripting/recipe_13_10.zig)

@@ -297,9 +297,9 @@ Choose arenas when you have clear operation boundaries (requests, batches, passe
 
 ## See Also
 
-- Recipe 18.1: Custom Allocator Implementation
-- Recipe 18.4: Object Pool Management
-- Recipe 18.5: Stack-Based Allocation with FixedBufferAllocator
-- Recipe 0.12: Understanding Allocators
+- [Recipe 18.1: Custom Allocator Implementation](01-custom-allocator-implementation.md)
+- [Recipe 18.4: Object Pool Management](04-object-pool-management.md)
+- [Recipe 18.5: Stack-Based Allocation with FixedBufferAllocator](05-stack-based-allocation.md)
+- [Recipe 0.12: Understanding Allocators](../../00-bootcamp/12-allocators.md)
 
-Full compilable example: `code/05-zig-paradigms/18-memory-management/recipe_18_2.zig`
+Full compilable example: [`code/05-zig-paradigms/18-memory-management/recipe_18_2.zig`](../../../code/05-zig-paradigms/18-memory-management/recipe_18_2.zig)

@@ -207,8 +207,8 @@ The type system guides you toward safe patterns while giving you low-level contr
 
 ## See Also
 
-- Recipe 0.9: Understanding Pointers and References
-- Recipe 1.1: Writing Idiomatic Zig Code
-- Recipe 2.6: Implementing a custom container
+- [Recipe 0.9: Understanding Pointers and References](../00-bootcamp/09-pointers.md)
+- [Recipe 1.1: Writing Idiomatic Zig Code](01-idiomatic-zig.md)
+- [Recipe 8.14: Implementing Custom Containers](../03-advanced/08-structs-unions-objects/14-custom-containers.md)
 
-Full compilable example: `code/01-foundation/recipe_1_4.zig`
+Full compilable example: [`code/01-foundation/recipe_1_4.zig`](../../code/01-foundation/recipe_1_4.zig)

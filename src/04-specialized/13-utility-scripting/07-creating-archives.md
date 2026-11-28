@@ -321,8 +321,8 @@ For production use, consider:
 
 ## See Also
 
-- Recipe 13.6: Copying or moving files and directory trees
-- Recipe 13.8: Finding files by name
-- Recipe 5.13: Directory listing
+- [Recipe 13.6: Copying or moving files and directory trees](06-copying-moving-files.md)
+- [Recipe 13.8: Finding files by name](08-finding-files.md)
+- [Recipe 5.13: Directory listing](../../02-core/05-files-io/13-directory-listing.md)
 
-Full compilable example: `code/04-specialized/13-utility-scripting/recipe_13_7.zig`
+Full compilable example: [`code/04-specialized/13-utility-scripting/recipe_13_7.zig`](../../../code/04-specialized/13-utility-scripting/recipe_13_7.zig)

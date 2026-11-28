@@ -231,7 +231,7 @@ const replacements = [_]ReplacePair{
 
 ## Complete Example
 
-See `code/02-core/02-strings-and-text/recipe_2_5.zig` for full compilable code including:
+See [`code/02-core/02-strings-and-text/recipe_2_5.zig`](../../../code/02-core/02-strings-and-text/recipe_2_5.zig) for full compilable code including:
 - All replacement strategies
 - Comprehensive tests
 - Performance comparisons

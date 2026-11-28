@@ -2,11 +2,11 @@
 
 ## Problem
 
-You need to make your build process configurable with options that users can customize without modifying build.zig, and you want to inject configuration values into your code at compile time.
+You need to make your build process configurable with options that users can customize without modifying [build.zig](../../../code/05-zig-paradigms/16-zig-build-system/recipe_16_6/build.zig), and you want to inject configuration values into your code at compile time.
 
 ## Solution
 
-Use Zig's build options system to create configurable builds. Define options in build.zig and access them in your code:
+Use Zig's build options system to create configurable builds. Define options in [build.zig](../../../code/05-zig-paradigms/16-zig-build-system/recipe_16_6/build.zig) and access them in your code:
 
 ```zig
 {{#include ../../../code/05-zig-paradigms/16-zig-build-system/recipe_16_6/build.zig:build_options}}
@@ -275,8 +275,8 @@ zig build --help
 
 ## See Also
 
-- Recipe 16.1: Basic build.zig setup
-- Recipe 16.4: Custom build steps
-- Recipe 16.5: Cross-compilation
+- [Recipe 16.1: Basic build.zig setup](01-basic-build-setup.md)
+- [Recipe 16.4: Custom build steps](04-custom-build-steps.md)
+- [Recipe 16.5: Cross-compilation](05-cross-compilation.md)
 
-Full compilable example: `code/05-zig-paradigms/16-zig-build-system/recipe_16_6.zig`
+Full compilable example: [`code/05-zig-paradigms/16-zig-build-system/recipe_16_6.zig`](../../../code/05-zig-paradigms/16-zig-build-system/recipe_16_6.zig)

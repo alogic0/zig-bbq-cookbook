@@ -115,7 +115,7 @@ pub const Config = config.Config;
 pub const LogLevel = logger.Level;
 ```
 
-The parent `core.zig` imports modules from the `core/` subdirectory.
+The parent [`core.zig`](../../../code/03-advanced/10-modules-build-system/recipe_10_3/core.zig) imports modules from the `core/` subdirectory.
 
 ### Child-to-Parent Imports
 
@@ -155,7 +155,7 @@ pub const Database = struct {
 };
 ```
 
-The `database` module uses `../core.zig` to access the parent package.
+The `database` module uses [`../core.zig`](../../../code/03-advanced/10-modules-build-system/recipe_10_3/core.zig) to access the parent package.
 
 Test child-to-parent imports:
 
@@ -210,7 +210,7 @@ pub const API = struct {
 };
 ```
 
-The `api` module imports both `database.zig` (sibling) and `../core.zig` (parent).
+The `api` module imports both [`database.zig`](../../../code/03-advanced/10-modules-build-system/recipe_10_3/services/database.zig) (sibling) and [`../core.zig`](../../../code/03-advanced/10-modules-build-system/recipe_10_3/core.zig) (parent).
 
 Test multiple imports:
 
@@ -248,7 +248,7 @@ test "accessing through hierarchy" {
 }
 ```
 
-Re-exports in `core.zig` provide convenient shortcuts.
+Re-exports in [`core.zig`](../../../code/03-advanced/10-modules-build-system/recipe_10_3/core.zig) provide convenient shortcuts.
 
 ### Re-Exported Types
 
@@ -536,8 +536,8 @@ Relative paths always resolve from the current file's location.
 
 ## See Also
 
-- Recipe 10.1: Making a hierarchical package of modules
-- Recipe 10.4: Splitting a module into multiple files
-- Recipe 10.5: Making separate directories of code import under a common namespace
+- [Recipe 10.1: Making a hierarchical package of modules](01-hierarchical-modules.md)
+- [Recipe 10.4: Splitting a module into multiple files](04-splitting-modules.md)
+- [Recipe 10.5: Making separate directories of code import under a common namespace](05-common-namespace.md)
 
-Full compilable example: `code/03-advanced/10-modules-build-system/recipe_10_3.zig`
+Full compilable example: [`code/03-advanced/10-modules-build-system/recipe_10_3.zig`](../../../code/03-advanced/10-modules-build-system/recipe_10_3.zig)

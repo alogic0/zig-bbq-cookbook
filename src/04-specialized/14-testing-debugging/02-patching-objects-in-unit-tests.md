@@ -144,9 +144,9 @@ const self: *MyType = @ptrCast(@alignCast(ctx));
 
 ## See Also
 
-- Recipe 14.1: Testing program output sent to stdout
-- Recipe 14.3: Testing for exceptional conditions in unit tests
-- Recipe 0.13: Testing and Debugging Fundamentals
-- Recipe 8.12: Defining an interface
+- [Recipe 14.1: Testing program output sent to stdout](01-testing-output-to-stdout.md)
+- [Recipe 14.3: Testing for exceptional conditions in unit tests](03-testing-exceptional-conditions.md)
+- [Recipe 0.13: Testing and Debugging Fundamentals](../../00-bootcamp/13-testing-debugging.md)
+- [Recipe 8.12: Defining an interface](../../03-advanced/08-structs-unions-objects/12-interface-patterns.md)
 
-Full compilable example: `code/04-specialized/14-testing-debugging/recipe_14_2.zig`
+Full compilable example: [`code/04-specialized/14-testing-debugging/recipe_14_2.zig`](../../../code/04-specialized/14-testing-debugging/recipe_14_2.zig)

@@ -298,8 +298,8 @@ For files larger than address space:
 
 ## See Also
 
-- Recipe 18.1: Custom Allocator Implementation
-- Recipe 5.10: Memory-Mapped Files (file I/O basics)
-- Recipe 5.8: Fixed-Sized Records (structured binary I/O)
+- [Recipe 18.1: Custom Allocator Implementation](01-custom-allocator-implementation.md)
+- [Recipe 5.10: Memory-Mapped Files (file I/O basics)](../../02-core/05-files-io/10-memory-mapped-files.md)
+- [Recipe 5.8: Fixed-Sized Records (structured binary I/O)](../../02-core/05-files-io/08-fixed-sized-records.md)
 
-Full compilable example: `code/05-zig-paradigms/18-memory-management/recipe_18_3.zig`
+Full compilable example: [`code/05-zig-paradigms/18-memory-management/recipe_18_3.zig`](../../../code/05-zig-paradigms/18-memory-management/recipe_18_3.zig)

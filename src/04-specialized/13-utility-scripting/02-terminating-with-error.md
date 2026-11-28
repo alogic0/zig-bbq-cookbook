@@ -173,8 +173,8 @@ $ echo $?
 
 ## See Also
 
-- Recipe 13.1: Accepting script input via redirection or pipes
-- Recipe 13.10: Adding logging to simple scripts
-- Recipe 13.15: Parsing command-line options
+- [Recipe 13.1: Accepting script input via redirection or pipes](01-accepting-input.md)
+- [Recipe 13.10: Adding logging to simple scripts](10-adding-logging.md)
+- [Recipe 13.15: Parsing command-line options](15-parsing-command-line.md)
 
-Full compilable example: `code/04-specialized/13-utility-scripting/recipe_13_2.zig`
+Full compilable example: [`code/04-specialized/13-utility-scripting/recipe_13_2.zig`](../../../code/04-specialized/13-utility-scripting/recipe_13_2.zig)

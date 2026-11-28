@@ -373,8 +373,8 @@ This helps understand what the compiler generated.
 
 ## See Also
 
-- Recipe 9.12: Capturing struct attribute definition order
-- Recipe 9.15: Enforcing coding conventions in structs
-- Recipe 9.17: Initializing struct members at definition time
+- [Recipe 9.12: Capturing struct attribute definition order](12-field-order.md)
+- [Recipe 9.15: Enforcing coding conventions in structs](15-coding-conventions.md)
+- [Recipe 9.17: Initializing struct members at definition time](17-struct-initialization.md)
 
-Full compilable example: `code/03-advanced/09-metaprogramming/recipe_9_16.zig`
+Full compilable example: [`code/03-advanced/09-metaprogramming/recipe_9_16.zig`](../../../code/03-advanced/09-metaprogramming/recipe_9_16.zig)

@@ -310,9 +310,9 @@ For critical cleanup, use `defer` and `errdefer` before operations that might pa
 
 ## See Also
 
-- Recipe 19.1: Building a basic WebAssembly module
-- Recipe 19.3: Importing and calling JavaScript functions
-- Recipe 0.11: Optionals, Errors, and Resource Cleanup
-- Recipe 14.8: Creating custom exception types
+- [Recipe 19.1: Building a basic WebAssembly module](01-basic-wasm-module.md)
+- [Recipe 19.3: Importing and calling JavaScript functions](03-importing-javascript-functions.md)
+- [Recipe 0.11: Optionals, Errors, and Resource Cleanup](../../00-bootcamp/11-optionals-errors-cleanup.md)
+- [Recipe 14.8: Creating custom exception types](../../04-specialized/14-testing-debugging/08-creating-custom-exception-types.md)
 
-Full compilable example: `code/05-zig-paradigms/19-webassembly-freestanding/recipe_19_6.zig`
+Full compilable example: [`code/05-zig-paradigms/19-webassembly-freestanding/recipe_19_6.zig`](../../../code/05-zig-paradigms/19-webassembly-freestanding/recipe_19_6.zig)

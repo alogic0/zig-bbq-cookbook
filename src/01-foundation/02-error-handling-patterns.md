@@ -281,4 +281,4 @@ fn processFile(path: []const u8) !void {
 - `error.Name` creates error values
 - `switch (err)` handles different errors
 
-See the full compilable example at `code/01-foundation/error_handling.zig`
+See the full compilable example at [`code/01-foundation/error_handling.zig`](../../code/01-foundation/error_handling.zig)

@@ -366,8 +366,8 @@ Spurious wakeups can occur - the thread wakes but condition isn't met.
 
 ## See Also
 
-- Recipe 12.2: Mutexes and basic locking
-- Recipe 12.5: Thread-safe queues and channels
-- Recipe 12.10: Wait groups for synchronization
+- [Recipe 12.2: Mutexes and basic locking](02-mutexes-locking.md)
+- [Recipe 12.5: Thread-safe queues and channels](05-queues-channels.md)
+- [Recipe 12.10: Wait groups for synchronization](10-wait-groups.md)
 
-Full compilable example: `code/04-specialized/12-concurrency/recipe_12_6.zig`
+Full compilable example: [`code/04-specialized/12-concurrency/recipe_12_6.zig`](../../../code/04-specialized/12-concurrency/recipe_12_6.zig)

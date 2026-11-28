@@ -6,7 +6,7 @@ You need to build multiple executables and libraries in a single project, with s
 
 ## Solution
 
-Configure multiple artifacts in your `build.zig`:
+Configure multiple artifacts in your [`build.zig`](../../../code/05-zig-paradigms/16-zig-build-system/recipe_16_2/build.zig):
 
 ```zig
 {{#include ../../../code/05-zig-paradigms/16-zig-build-system/recipe_16_2/build.zig:multiple_artifacts}}
@@ -287,8 +287,8 @@ zig build -Dserver=false -Dclient=true   # Build only client
 
 ## See Also
 
-- Recipe 16.1: Basic build.zig Setup
-- Recipe 16.3: Managing Dependencies
-- Recipe 16.4: Custom Build Steps
+- [Recipe 16.1: Basic build.zig Setup](01-basic-build-setup.md)
+- [Recipe 16.3: Managing Dependencies](03-managing-dependencies.md)
+- [Recipe 16.4: Custom Build Steps](04-custom-build-steps.md)
 
-Full example: `code/05-zig-paradigms/16-zig-build-system/recipe_16_2/`
+Full example: [`code/05-zig-paradigms/16-zig-build-system/recipe_16_2/build.zig`](../../../code/05-zig-paradigms/16-zig-build-system/recipe_16_2/build.zig)

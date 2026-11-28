@@ -145,8 +145,8 @@ for (0..10) |i| { }
 
 ## See Also
 
-- Recipe 0.6: Arrays, ArrayLists, and Slices - Iterating collections
-- Recipe 0.11: Optionals, Errors, and Resource Cleanup - More on unwrapping
-- Recipe 0.10: Structs, Enums, and Simple Data Models - Using switch with enums
+- [Recipe 0.6: Arrays, ArrayLists, and Slices](06-arrays-slices-lists.md) - Iterating collections
+- [Recipe 0.11: Optionals, Errors, and Resource Cleanup](11-optionals-errors-cleanup.md) - More on unwrapping
+- [Recipe 0.10: Structs, Enums, and Simple Data Models](10-structs-enums.md) - Using switch with enums
 
-Full compilable example: `code/00-bootcamp/recipe_0_8.zig`
+Full compilable example: [`code/00-bootcamp/recipe_0_8.zig`](../../code/00-bootcamp/recipe_0_8.zig)

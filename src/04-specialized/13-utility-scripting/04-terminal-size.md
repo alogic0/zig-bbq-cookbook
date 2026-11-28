@@ -200,8 +200,8 @@ pub fn main() !void {
 
 ## See Also
 
-- Recipe 13.1: Accepting script input via redirection or pipes
-- Recipe 13.2: Terminating a program with an error message
-- Recipe 13.10: Adding logging to simple scripts
+- [Recipe 13.1: Accepting script input via redirection or pipes](01-accepting-input.md)
+- [Recipe 13.2: Terminating a program with an error message](02-terminating-with-error.md)
+- [Recipe 13.10: Adding logging to simple scripts](10-adding-logging.md)
 
-Full compilable example: `code/04-specialized/13-utility-scripting/recipe_13_4.zig`
+Full compilable example: [`code/04-specialized/13-utility-scripting/recipe_13_4.zig`](../../../code/04-specialized/13-utility-scripting/recipe_13_4.zig)

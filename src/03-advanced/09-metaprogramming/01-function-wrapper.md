@@ -631,9 +631,9 @@ Zig's approach is simpler and more explicit.
 
 ## See Also
 
-- Recipe 9.2: Preserving Function Metadata When Writing Decorators
-- Recipe 9.4: Defining a Decorator That Takes Arguments
-- Recipe 9.11: Using comptime to Control Instance Creation
-- Recipe 8.18: Extending Classes with Mixins
+- [Recipe 9.2: Preserving Function Metadata When Writing Decorators](02-preserving-metadata.md)
+- [Recipe 9.4: Defining a Decorator That Takes Arguments](04-decorator-arguments.md)
+- [Recipe 9.11: Using comptime to Control Instance Creation](11-comptime-instance-creation.md)
+- [Recipe 8.18: Extending Classes with Mixins](../08-structs-unions-objects/18-extending-with-mixins.md)
 
-Full compilable example: `code/03-advanced/09-metaprogramming/recipe_9_1.zig`
+Full compilable example: [`code/03-advanced/09-metaprogramming/recipe_9_1.zig`](../../../code/03-advanced/09-metaprogramming/recipe_9_1.zig)

@@ -730,9 +730,9 @@ try builder.close(@backingInt(CloseCode.normal), "Server shutting down");
 
 ## See Also
 
-- Recipe 11.1: Making HTTP Requests - HTTP protocol fundamentals
-- Recipe 11.2: Working with JSON APIs - Sending JSON over WebSocket
-- Recipe 11.4: Building a Simple HTTP Server - Server-side WebSocket upgrades
-- Recipe 12.1: Async I/O Patterns - Asynchronous WebSocket handling
+- [Recipe 11.1: Making HTTP Requests](01-http-requests.md) - HTTP protocol fundamentals
+- [Recipe 11.2: Working with JSON APIs](02-json-apis.md) - Sending JSON over WebSocket
+- [Recipe 11.4: Building a Simple HTTP Server](04-http-server.md) - Server-side WebSocket upgrades
+- [Recipe 20.1: Concurrent TCP Servers with `std.Io`](../../05-zig-paradigms/20-high-perf-networking/01-nonblocking-tcp-servers.md) - Asynchronous WebSocket handling
 
-Full compilable example: `code/04-specialized/11-network-web/recipe_11_3.zig`
+Full compilable example: [`code/04-specialized/11-network-web/recipe_11_3.zig`](../../../code/04-specialized/11-network-web/recipe_11_3.zig)

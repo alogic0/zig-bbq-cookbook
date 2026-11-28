@@ -347,7 +347,7 @@ with open('file.txt', 'r') as f:
 
 ## See Also
 
-- `code/02-core/05-files-io/recipe_5_1.zig` - Full implementations and tests
-- Recipe 5.2: Printing to a file
-- Recipe 5.4: Reading and writing binary data
-- Recipe 5.6: Performing I/O operations on a string
+- [`code/02-core/05-files-io/recipe_5_1.zig`](../../../code/02-core/05-files-io/recipe_5_1.zig) - Full implementations and tests
+- [Recipe 5.2: Printing to a file](02-printing-to-file.md)
+- [Recipe 5.4: Reading and writing binary data](04-binary-data.md)
+- [Recipe 5.6: Performing I/O operations on a string](06-string-io-operations.md)

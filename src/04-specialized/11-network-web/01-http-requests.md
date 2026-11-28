@@ -663,9 +663,9 @@ if (response.isSuccess()) {
 
 ## See Also
 
-- Recipe 11.2: Working with JSON APIs - JSON parsing and serialization
-- Recipe 11.3: WebSocket Communication - Real-time bidirectional communication
-- Recipe 14.1: Writing Unit Tests - Testing HTTP client code
-- Recipe 15.1: Calling C Libraries - Integrating with C HTTP libraries like libcurl
+- [Recipe 11.2: Working with JSON APIs](02-json-apis.md) - JSON parsing and serialization
+- [Recipe 11.3: WebSocket Communication](03-websocket-communication.md) - Real-time bidirectional communication
+- [Recipe 0.13: Testing and Debugging Fundamentals](../../00-bootcamp/13-testing-debugging.md) - Testing HTTP client code
+- [Recipe 15.1: Calling C Libraries](../15-c-interoperability/01-accessing-c-code.md) - Integrating with C HTTP libraries like libcurl
 
-Full compilable example: `code/04-specialized/11-network-web/recipe_11_1.zig`
+Full compilable example: [`code/04-specialized/11-network-web/recipe_11_1.zig`](../../../code/04-specialized/11-network-web/recipe_11_1.zig)

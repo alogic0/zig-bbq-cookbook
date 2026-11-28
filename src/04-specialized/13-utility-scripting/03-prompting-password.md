@@ -178,8 +178,8 @@ pub fn main(init: std.process.Init) !void {
 
 ## See Also
 
-- Recipe 13.1: Accepting script input via redirection or pipes
-- Recipe 13.2: Terminating a program with an error message
-- Recipe 13.4: Getting the terminal size
+- [Recipe 13.1: Accepting script input via redirection or pipes](01-accepting-input.md)
+- [Recipe 13.2: Terminating a program with an error message](02-terminating-with-error.md)
+- [Recipe 13.4: Getting the terminal size](04-terminal-size.md)
 
-Full compilable example: `code/04-specialized/13-utility-scripting/recipe_13_3.zig`
+Full compilable example: [`code/04-specialized/13-utility-scripting/recipe_13_3.zig`](../../../code/04-specialized/13-utility-scripting/recipe_13_3.zig)

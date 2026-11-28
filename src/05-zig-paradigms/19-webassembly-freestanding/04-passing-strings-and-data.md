@@ -175,7 +175,7 @@ Disadvantages:
 - Can't return multiple strings simultaneously
 - Not thread-safe (for multi-threaded WASM)
 
-For more flexibility, use a proper allocator (see Recipe 19.5).
+For more flexibility, use a proper allocator (see [Recipe 19.5](05-custom-allocators.md)).
 
 ### Alternative: Direct Memory Access
 
@@ -228,7 +228,7 @@ For strings larger than your buffer:
 
 1. **Chunk processing**: Process in pieces
 2. **Streaming**: Use callbacks to send results incrementally
-3. **Dynamic allocation**: Use a proper allocator (Recipe 19.5)
+3. **Dynamic allocation**: Use a proper allocator ([Recipe 19.5](05-custom-allocators.md))
 4. **Compression**: Compress before passing
 
 Example of chunked processing:
@@ -289,9 +289,9 @@ wasm.processBatch(ptr, len, strings.length);
 
 ## See Also
 
-- Recipe 19.1: Building a basic WebAssembly module
-- Recipe 19.2: Exporting functions to JavaScript
-- Recipe 19.3: Importing and calling JavaScript functions
-- Recipe 19.5: Custom allocators for freestanding targets
+- [Recipe 19.1: Building a basic WebAssembly module](01-basic-wasm-module.md)
+- [Recipe 19.2: Exporting functions to JavaScript](02-exporting-functions.md)
+- [Recipe 19.3: Importing and calling JavaScript functions](03-importing-javascript-functions.md)
+- [Recipe 19.5: Custom allocators for freestanding targets](05-custom-allocators.md)
 
-Full compilable example: `code/05-zig-paradigms/19-webassembly-freestanding/recipe_19_4.zig`
+Full compilable example: [`code/05-zig-paradigms/19-webassembly-freestanding/recipe_19_4.zig`](../../../code/05-zig-paradigms/19-webassembly-freestanding/recipe_19_4.zig)

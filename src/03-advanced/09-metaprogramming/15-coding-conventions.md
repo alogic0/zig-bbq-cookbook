@@ -644,8 +644,8 @@ The `@typeInfo` builtin provides complete type metadata at compile time.
 
 ## See Also
 
-- Recipe 9.12: Capturing struct attribute definition order
-- Recipe 9.14: Enforcing an argument signature on tuple arguments
-- Recipe 9.16: Defining structs programmatically
+- [Recipe 9.12: Capturing struct attribute definition order](12-field-order.md)
+- [Recipe 9.14: Enforcing an argument signature on tuple arguments](14-argument-signatures.md)
+- [Recipe 9.16: Defining structs programmatically](16-programmatic-structs.md)
 
-Full compilable example: `code/03-advanced/09-metaprogramming/recipe_9_15.zig`
+Full compilable example: [`code/03-advanced/09-metaprogramming/recipe_9_15.zig`](../../../code/03-advanced/09-metaprogramming/recipe_9_15.zig)

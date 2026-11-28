@@ -360,9 +360,9 @@ Callers must handle errors with `try` or `catch`.
 
 ## See Also
 
-- Recipe 8.7: Calling a Method on a Parent Class
-- Recipe 8.13: Implementing a Data Model or Type System
-- Recipe 8.14: Implementing Custom Containers
-- Recipe 9.11: Using comptime to Control Instance Creation
+- [Recipe 8.7: Calling a Method on a Parent Class](07-parent-methods.md)
+- [Recipe 8.13: Implementing a Data Model or Type System](13-data-model-type-system.md)
+- [Recipe 8.14: Implementing Custom Containers](14-custom-containers.md)
+- [Recipe 9.11: Using comptime to Control Instance Creation](../09-metaprogramming/11-comptime-instance-creation.md)
 
-Full compilable example: `code/03-advanced/08-structs-unions-objects/recipe_8_12.zig`
+Full compilable example: [`code/03-advanced/08-structs-unions-objects/recipe_8_12.zig`](../../../code/03-advanced/08-structs-unions-objects/recipe_8_12.zig)

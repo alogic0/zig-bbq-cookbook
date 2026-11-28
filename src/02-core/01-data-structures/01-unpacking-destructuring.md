@@ -93,8 +93,8 @@ y += 2;
 
 ## See Also
 
-- Recipe 1.11: Naming Slices (using constants for indices)
-- Recipe 1.18: Mapping names to sequence elements (structs vs tuples)
-- Recipe 4.10: Iterating over index-value pairs
+- [Recipe 1.11: Naming Slices (using constants for indices)](11-naming-slices.md)
+- [Recipe 1.18: Mapping names to sequence elements (structs vs tuples)](18-mapping-names-to-elements.md)
+- [Recipe 4.10: Iterating over index-value pairs](../04-iterators-generators/10-enumerate-iteration.md)
 
-Full compilable example: `code/02-core/01-data-structures/recipe_1_1.zig`
+Full compilable example: [`code/02-core/01-data-structures/recipe_1_1.zig`](../../../code/02-core/01-data-structures/recipe_1_1.zig)

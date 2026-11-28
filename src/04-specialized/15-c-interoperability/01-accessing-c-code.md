@@ -108,9 +108,9 @@ Check C return codes and null pointers explicitly. Cast variadic arguments to th
 
 ## See Also
 
-- Recipe 15.2: Writing a Zig Library Callable from C
-- Recipe 15.5: Wrapping Existing C Libraries
-- Recipe 15.8: Passing NULL-terminated Strings to C Functions
-- Recipe 15.10: Calling C Functions with Variadic Arguments
+- [Recipe 15.2: Writing a Zig Library Callable from C](02-writing-c-library.md)
+- [Recipe 15.5: Wrapping Existing C Libraries](05-wrapping-c-libraries.md)
+- [Recipe 15.6: Passing NULL-terminated Strings to C Functions](06-null-terminated-strings.md)
+- [Recipe 15.7: Calling C Functions with Variadic Arguments](07-variadic-arguments.md)
 
-Full compilable example: `code/04-specialized/15-c-interoperability/recipe_15_1.zig`
+Full compilable example: [`code/04-specialized/15-c-interoperability/recipe_15_1.zig`](../../../code/04-specialized/15-c-interoperability/recipe_15_1.zig)

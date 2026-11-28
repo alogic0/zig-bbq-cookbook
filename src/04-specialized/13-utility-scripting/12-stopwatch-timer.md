@@ -365,8 +365,8 @@ if (impl1_time < impl2_time) {
 
 ## See Also
 
-- Recipe 13.10: Adding logging to simple scripts
-- Recipe 14.13: Profiling and timing your program
-- Recipe 14.14: Making your programs run faster
+- [Recipe 13.10: Adding logging to simple scripts](10-adding-logging.md)
+- [Recipe 14.13: Profiling and timing your program](../14-testing-debugging/13-profiling-and-timing.md)
+- [Recipe 14.14: Making your programs run faster](../14-testing-debugging/14-making-programs-faster.md)
 
-Full compilable example: `code/04-specialized/13-utility-scripting/recipe_13_12.zig`
+Full compilable example: [`code/04-specialized/13-utility-scripting/recipe_13_12.zig`](../../../code/04-specialized/13-utility-scripting/recipe_13_12.zig)

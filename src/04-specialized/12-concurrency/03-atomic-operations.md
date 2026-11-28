@@ -315,8 +315,8 @@ Use mutexes when:
 
 ## See Also
 
-- Recipe 12.2: Mutexes and basic locking
-- Recipe 12.9: Preventing race conditions
-- Recipe 12.12: Concurrent data structure patterns
+- [Recipe 12.2: Mutexes and basic locking](02-mutexes-locking.md)
+- [Recipe 12.2: Protecting shared data](02-mutexes-locking.md#protecting-shared-data)
+- [Recipe 12.5: Thread-Safe Queues and Channels](05-queues-channels.md)
 
-Full compilable example: `code/04-specialized/12-concurrency/recipe_12_3.zig`
+Full compilable example: [`code/04-specialized/12-concurrency/recipe_12_3.zig`](../../../code/04-specialized/12-concurrency/recipe_12_3.zig)

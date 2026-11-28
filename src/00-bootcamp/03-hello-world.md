@@ -1,6 +1,6 @@
 # Your First Zig Program
 
-Save this complete program as `hello.zig`. When you run it, Zig enters the public function declared with `pub fn main` and supplies its `init` argument. The function writes to standard output. The `\n` at the end of the string starts a new line. The return type `!void` means the function returns no value on success and can pass back an error if the write fails.
+Save this complete program as [`hello.zig`](../../code/00-bootcamp/hello.zig). When you run it, Zig enters the public function declared with `pub fn main` and supplies its `init` argument. The function writes to standard output. The `\n` at the end of the string starts a new line. The return type `!void` means the function returns no value on success and can pass back an error if the write fails.
 
 ```zig
 {{#include ../../code/00-bootcamp/hello.zig}}

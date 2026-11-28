@@ -358,8 +358,8 @@ Choose fixed buffers when you need maximum performance for temporary, bounded al
 
 ## See Also
 
-- Recipe 18.2: Arena Allocator Patterns
-- Recipe 18.1: Custom Allocator Implementation
-- Recipe 0.12: Understanding Allocators
+- [Recipe 18.2: Arena Allocator Patterns](02-arena-allocator-patterns.md)
+- [Recipe 18.1: Custom Allocator Implementation](01-custom-allocator-implementation.md)
+- [Recipe 0.12: Understanding Allocators](../../00-bootcamp/12-allocators.md)
 
-Full compilable example: `code/05-zig-paradigms/18-memory-management/recipe_18_5.zig`
+Full compilable example: [`code/05-zig-paradigms/18-memory-management/recipe_18_5.zig`](../../../code/05-zig-paradigms/18-memory-management/recipe_18_5.zig)

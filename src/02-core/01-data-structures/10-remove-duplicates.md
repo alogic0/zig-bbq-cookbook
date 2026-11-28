@@ -295,8 +295,8 @@ fn removeDuplicatesUnordered(
 
 ## See Also
 
-- Recipe 1.9: Finding Commonalities in Sets
-- Recipe 1.7: Keeping Dictionaries in Order
-- Recipe 1.11: Naming Slices
+- [Recipe 1.9: Finding Commonalities in Sets](09-set-operations.md)
+- [Recipe 1.7: Keeping Dictionaries in Order](07-ordered-hashmap.md)
+- [Recipe 1.11: Naming Slices](11-naming-slices.md)
 
-Full compilable example: `code/02-core/01-data-structures/recipe_1_10.zig`
+Full compilable example: [`code/02-core/01-data-structures/recipe_1_10.zig`](../../../code/02-core/01-data-structures/recipe_1_10.zig)

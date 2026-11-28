@@ -46,7 +46,7 @@ For deployment, select an appropriate administratively scoped group and interfac
 
 ## See Also
 
-- Recipe 20.1: Concurrent TCP Servers with `std.Io`
-- Recipe 20.3: Parsing Raw Network Packets
+- [Recipe 20.1: Concurrent TCP Servers with `std.Io`](01-nonblocking-tcp-servers.md)
+- [Recipe 20.3: Parsing Raw Network Packets](03-parsing-raw-packets.md)
 
-Full compilable example: `code/05-zig-paradigms/20-high-perf-networking/recipe_20_5.zig`
+Full compilable example: [`code/05-zig-paradigms/20-high-perf-networking/recipe_20_5.zig`](../../../code/05-zig-paradigms/20-high-perf-networking/recipe_20_5.zig)

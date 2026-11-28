@@ -142,8 +142,8 @@ const y = x; // Undefined behavior!
 
 ## See Also
 
-- Recipe 0.5: Primitive Data and Basic Arrays - Working with different data types
-- Recipe 0.9: Understanding Pointers and References - More on `*const` vs `*`
-- Recipe 1.2: Standard Allocator Usage Patterns - const vs var in real programs
+- [Recipe 0.5: Primitive Data and Basic Arrays](05-primitives-arrays.md) - Working with different data types
+- [Recipe 0.9: Understanding Pointers and References](09-pointers.md) - More on `*const` vs `*`
+- [Recipe 0.12: Understanding Allocators](12-allocators.md) - const vs var in real programs
 
-Full compilable example: `code/00-bootcamp/recipe_0_4.zig`
+Full compilable example: [`code/00-bootcamp/recipe_0_4.zig`](../../code/00-bootcamp/recipe_0_4.zig)

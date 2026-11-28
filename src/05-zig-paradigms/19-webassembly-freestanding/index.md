@@ -6,12 +6,12 @@ This chapter covers building WebAssembly modules with Zig, bridging between Zig 
 
 ## What You'll Learn
 
-- Compiling Zig to WebAssembly modules
-- Exporting Zig functions for JavaScript to call
-- Importing JavaScript functions into Zig
-- Passing data between Zig and JavaScript via linear memory
-- Managing memory in freestanding environments
-- Implementing custom panic handlers for WASM
+- [Compiling Zig to WebAssembly modules](01-basic-wasm-module.md)
+- [Exporting Zig functions for JavaScript to call](02-exporting-functions.md)
+- [Importing JavaScript functions into Zig](03-importing-javascript-functions.md)
+- [Passing data between Zig and JavaScript via linear memory](04-passing-strings-and-data.md)
+- [Managing memory in freestanding environments](05-custom-allocators.md)
+- [Implementing custom panic handlers for WASM](06-panic-handler.md)
 
 ## Freestanding Targets
 
@@ -28,8 +28,8 @@ These constraints require explicit handling, which this chapter demonstrates thr
 ## Target Audience
 
 This chapter assumes you're comfortable with:
-- Basic Zig programming (see Phase 0: Zig Bootcamp)
-- Memory management and allocators (Recipe 0.12)
+- Basic Zig programming (see [Phase 0: Zig Bootcamp](../../00-bootcamp/index.md))
+- Memory management and allocators ([Recipe 0.12](../../00-bootcamp/12-allocators.md))
 - Basic JavaScript and web development
 - Understanding of how WebAssembly fits in web applications
 

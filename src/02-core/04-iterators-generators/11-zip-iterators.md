@@ -534,7 +534,7 @@ for (single, multi) |x, y| {
 
 ## See Also
 
-- `code/02-core/04-iterators-generators/recipe_4_11.zig` - Full implementations and tests
-- Recipe 4.10: Iterating over index-value pairs
-- Recipe 4.12: Chain iterators (separate containers)
-- Recipe 4.13: Creating data processing pipelines
+- [`code/02-core/04-iterators-generators/recipe_4_11.zig`](../../../code/02-core/04-iterators-generators/recipe_4_11.zig) - Full implementations and tests
+- [Recipe 4.10: Iterating over index-value pairs](10-enumerate-iteration.md)
+- [Recipe 4.12: Chain iterators (separate containers)](12-chain-iterators.md)
+- [Recipe 4.13: Creating data processing pipelines](13-data-pipelines.md)

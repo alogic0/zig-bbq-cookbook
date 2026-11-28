@@ -269,8 +269,8 @@ switch (val) {
 
 ## See Also
 
-- Recipe 0.9: Understanding Pointers - Using pointers with structs
-- Recipe 0.7: Functions and Standard Library - Comptime for generic structs
-- Recipe 2.13: Creating Data Processing Pipelines - Using tagged unions for data flow
+- [Recipe 0.9: Understanding Pointers](09-pointers.md) - Using pointers with structs
+- [Recipe 0.7: Functions and Standard Library](07-functions-stdlib.md) - Comptime for generic structs
+- [Recipe 4.13: Creating Data Processing Pipelines](../02-core/04-iterators-generators/13-data-pipelines.md) - Using tagged unions for data flow
 
-Full compilable example: `code/00-bootcamp/recipe_0_10.zig`
+Full compilable example: [`code/00-bootcamp/recipe_0_10.zig`](../../code/00-bootcamp/recipe_0_10.zig)

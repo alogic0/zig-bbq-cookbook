@@ -197,7 +197,7 @@ fclose(f);
 
 ## See Also
 
-- `code/02-core/05-files-io/recipe_5_4.zig` - Full implementations and tests
-- Recipe 5.1: Reading and writing text data
-- Recipe 3.5: Packing/unpacking large integers from bytes
-- Recipe 6.9: Reading and writing binary arrays of structures
+- [`code/02-core/05-files-io/recipe_5_4.zig`](../../../code/02-core/05-files-io/recipe_5_4.zig) - Full implementations and tests
+- [Recipe 5.1: Reading and writing text data](01-reading-writing-text.md)
+- [Recipe 3.5: Packing/unpacking large integers from bytes](../../../code/02-core/03-numbers-dates-times/recipe_3_5.zig) (Zig source)
+- [Recipe 6.9: Reading and writing binary arrays of structures](../../03-advanced/06-data-encoding/09-binary-structures.md)

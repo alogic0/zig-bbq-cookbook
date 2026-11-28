@@ -4,9 +4,9 @@ This phase establishes the core principles and patterns used throughout the cook
 
 ## Topics Covered
 
-- **Idiomatic Zig** - Writing Zig code the right way
-- **Error Handling Patterns** - When to use `try`, `catch`, or `if (res) |val|`
-- **Testing Strategy** - Using `std.testing` within same-file `test` blocks
+- **[Idiomatic Zig](01-idiomatic-zig.md)** - Writing Zig code the right way
+- **[Error Handling Patterns](02-error-handling-patterns.md)** - When to use `try`, `catch`, or `if (res) |val|`
+- **[Testing Strategy](03-testing-strategy.md)** - Using `std.testing` within same-file `test` blocks
 
 ## Learning Objectives
 

@@ -243,9 +243,9 @@ This lets you run full test suites locally while keeping CI fast and focused.
 
 ## See Also
 
-- Recipe 14.3: Testing for exceptional conditions in unit tests
-- Recipe 14.4: Logging test output to a file
-- Recipe 0.13: Testing and Debugging Fundamentals
-- Recipe 1.3: Testing Strategy
+- [Recipe 14.3: Testing for exceptional conditions in unit tests](03-testing-exceptional-conditions.md)
+- [Recipe 14.4: Logging test output to a file](04-logging-test-output-to-file.md)
+- [Recipe 0.13: Testing and Debugging Fundamentals](../../00-bootcamp/13-testing-debugging.md)
+- [Recipe 1.3: Testing Strategy](../../01-foundation/03-testing-strategy.md)
 
-Full compilable example: `code/04-specialized/14-testing-debugging/recipe_14_5.zig`
+Full compilable example: [`code/04-specialized/14-testing-debugging/recipe_14_5.zig`](../../../code/04-specialized/14-testing-debugging/recipe_14_5.zig)

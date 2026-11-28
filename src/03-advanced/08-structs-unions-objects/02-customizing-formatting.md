@@ -102,7 +102,7 @@ Format collections with custom separators:
 
 ## See Also
 
-- Recipe 8.1: String Representation - Basic custom format functions
-- Recipe 8.3: Context Management Protocol - Resource cleanup patterns
+- [Recipe 8.1: String Representation](01-string-representation.md) - Basic custom format functions
+- [Recipe 8.3: Context Management Protocol](03-context-management-protocol.md) - Resource cleanup patterns
 
-Full compilable example: `code/03-advanced/08-structs-unions-objects/recipe_8_2.zig`
+Full compilable example: [`code/03-advanced/08-structs-unions-objects/recipe_8_2.zig`](../../../code/03-advanced/08-structs-unions-objects/recipe_8_2.zig)

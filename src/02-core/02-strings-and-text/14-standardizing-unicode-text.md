@@ -412,7 +412,7 @@ if (status != icu.U_ZERO_ERROR) {
 
 ### Building and Installing ICU
 
-The root `build.zig` generates a header that includes `unicode/utypes.h`, `unicode/unorm2.h`, and `unicode/ustring.h`. It passes that header to `b.addTranslateC`, uses `translated.linkSystemLibrary("icuuc", .{})` for include discovery, and exposes `translated.createModule()` as `c`. The recipe module links libc, `icuuc`, and `icui18n`.
+The root [`build.zig`](https://github.com/alogic0/zig-bbq-cookbook/blob/main/build.zig) generates a header that includes `unicode/utypes.h`, `unicode/unorm2.h`, and `unicode/ustring.h`. It passes that header to `b.addTranslateC`, uses `translated.linkSystemLibrary("icuuc", .{})` for include discovery, and exposes `translated.createModule()` as `c`. The recipe module links libc, `icuuc`, and `icui18n`.
 
 Install the ICU development files and `pkg-config`, then run the recipe from the repository root:
 

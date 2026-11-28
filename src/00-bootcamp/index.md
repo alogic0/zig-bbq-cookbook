@@ -20,14 +20,14 @@ By the end of this bootcamp, you'll understand:
 
 These recipes address the biggest hurdles for Zig newcomers:
 
-1. **Recipe 0.1: Philosophy** - Why Zig makes the choices it does
-2. **Recipe 0.6: Arrays/Slices/ArrayLists** - The #1 source of beginner confusion
-3. **Recipe 0.9: Pointers** - Understanding `*T` vs `[*]T` vs `[]T`
-4. **Recipe 0.12: Allocators** - Memory management without a garbage collector
+1. **[Recipe 0.1: Philosophy](01-understanding-philosophy.md)** - Why Zig makes the choices it does
+2. **[Recipe 0.6: Arrays/Slices/ArrayLists](06-arrays-slices-lists.md)** - The #1 source of beginner confusion
+3. **[Recipe 0.9: Pointers](09-pointers.md)** - Understanding `*T` vs `[*]T` vs `[]T`
+4. **[Recipe 0.12: Allocators](12-allocators.md)** - Memory management without a garbage collector
 
 ## How to Use This Phase
 
-Start at Recipe 0.1 and work through sequentially. Each recipe builds on previous ones. Don't skip ahead, especially not past the critical recipes.
+Start at [Recipe 0.1](01-understanding-philosophy.md) and work through sequentially. Each recipe builds on previous ones. Don't skip ahead, especially not past the critical recipes.
 
 Every recipe includes:
 - Working code you can compile and run
@@ -51,17 +51,17 @@ Let's get started!
 
 ## Recipes in This Phase
 
-1. Understanding Zig's Philosophy
-2. Installing Zig and Verifying Your Toolchain
-3. Your First Zig Program
-4. Variables, Constants, and Type Inference
-5. Primitive Data and Basic Arrays
-6. Arrays, ArrayLists, and Slices (CRITICAL)
-7. Functions and the Standard Library
-8. Control Flow and Iteration
-9. Understanding Pointers and References (CRITICAL)
-10. Structs, Enums, and Simple Data Models
-11. Optionals, Errors, and Resource Cleanup
-12. Understanding Allocators (CRITICAL)
-13. Testing and Debugging Fundamentals
-14. Projects, Modules, and Dependencies
+1. [Understanding Zig's Philosophy](01-understanding-philosophy.md)
+2. [Installing Zig and Verifying Your Toolchain](02-installing-zig.md)
+3. [Your First Zig Program](03-hello-world.md)
+4. [Variables, Constants, and Type Inference](04-variables-constants.md)
+5. [Primitive Data and Basic Arrays](05-primitives-arrays.md)
+6. [Arrays, ArrayLists, and Slices](06-arrays-slices-lists.md) (CRITICAL)
+7. [Functions and the Standard Library](07-functions-stdlib.md)
+8. [Control Flow and Iteration](08-control-flow.md)
+9. [Understanding Pointers and References](09-pointers.md) (CRITICAL)
+10. [Structs, Enums, and Simple Data Models](10-structs-enums.md)
+11. [Optionals, Errors, and Resource Cleanup](11-optionals-errors-cleanup.md)
+12. [Understanding Allocators](12-allocators.md) (CRITICAL)
+13. [Testing and Debugging Fundamentals](13-testing-debugging.md)
+14. [Projects, Modules, and Dependencies](14-projects-modules-dependencies.md)

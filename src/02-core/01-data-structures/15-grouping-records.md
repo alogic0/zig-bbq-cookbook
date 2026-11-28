@@ -506,8 +506,8 @@ entry.value_ptr.* = if (entry.found_existing) entry.value_ptr.* + 1 else 1;
 
 ## See Also
 
-- Recipe 1.6: Mapping Keys to Multiple Values
-- Recipe 1.12: Determining Most Frequently Occurring Items
-- Recipe 1.8: Calculating with Dictionaries
+- [Recipe 1.6: Mapping Keys to Multiple Values](06-multimap.md)
+- [Recipe 1.12: Determining Most Frequently Occurring Items](12-frequency-counting.md)
+- [Recipe 1.8: Calculating with Dictionaries](08-hashmap-calculations.md)
 
-Full compilable example: `code/02-core/01-data-structures/recipe_1_15.zig`
+Full compilable example: [`code/02-core/01-data-structures/recipe_1_15.zig`](../../../code/02-core/01-data-structures/recipe_1_15.zig)

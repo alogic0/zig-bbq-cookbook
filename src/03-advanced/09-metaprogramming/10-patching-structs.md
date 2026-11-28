@@ -477,9 +477,9 @@ Each wrapper adds another level of indirection. For complex compositions, consid
 
 ## See Also
 
-- Recipe 9.1: Putting a wrapper around a function
-- Recipe 9.6: Defining decorators as part of a struct
-- Recipe 9.7: Defining decorators as structs
-- Recipe 9.18: Extending classes with mixins (if available)
+- [Recipe 9.1: Putting a wrapper around a function](01-function-wrapper.md)
+- [Recipe 9.6: Defining decorators as part of a struct](06-struct-decorators.md)
+- [Recipe 9.7: Defining decorators as structs](07-decorators-as-structs.md)
+- [Recipe 8.18: Extending Structs with Mixins](../08-structs-unions-objects/18-extending-with-mixins.md)
 
-Full compilable example: `code/03-advanced/09-metaprogramming/recipe_9_10.zig`
+Full compilable example: [`code/03-advanced/09-metaprogramming/recipe_9_10.zig`](../../../code/03-advanced/09-metaprogramming/recipe_9_10.zig)

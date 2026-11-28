@@ -673,8 +673,8 @@ Common errors:
 
 ## See Also
 
-- Recipe 11.1: Making HTTP requests
-- Recipe 11.7: Handling cookies and sessions
-- Recipe 11.8: SSL/TLS connections
+- [Recipe 11.1: Making HTTP requests](01-http-requests.md)
+- [Recipe 11.7: Handling cookies and sessions](07-cookies-sessions.md)
+- [Recipe 11.8: SSL/TLS connections](08-tls-connections.md)
 
-Full compilable example: `code/04-specialized/11-network-web/recipe_11_12.zig`
+Full compilable example: [`code/04-specialized/11-network-web/recipe_11_12.zig`](../../../code/04-specialized/11-network-web/recipe_11_12.zig)

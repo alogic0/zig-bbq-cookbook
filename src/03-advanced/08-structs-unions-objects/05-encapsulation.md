@@ -466,6 +466,6 @@ const Implementation = struct {
 
 ### Related Patterns
 
-- Recipe 8.6: Creating managed attributes (getters/setters)
-- Recipe 8.12: Defining an interface
-- Recipe 10.2: Controlling symbol export
+- [Recipe 8.6: Creating managed attributes (getters/setters)](06-managed-attributes.md)
+- [Recipe 8.12: Defining an interface](12-interface-patterns.md)
+- [Recipe 10.2: Controlling symbol export](../10-modules-build-system/02-export-control.md)

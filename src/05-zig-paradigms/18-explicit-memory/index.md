@@ -11,4 +11,4 @@ Master Zig's explicit memory management philosophy.
 - Handling Out-of-Memory (OOM) errors gracefully
 - Implementing reference counting manually (when shared ownership is needed)
 
-See TODO.md for complete recipe list (6 recipes planned).
+See the [Chapter 18 overview](../18-memory-management/index.md) for the published recipes.

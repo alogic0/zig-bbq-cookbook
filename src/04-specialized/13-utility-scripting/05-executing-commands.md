@@ -90,4 +90,4 @@ The executable and every argument are separate slices. Spaces and shell metachar
 
 The tests use local POSIX commands to check captured output, a large stdin transfer, timeout behavior, environment and working-directory selection, line callbacks, and literal arguments. Windows callers should choose suitable programs and shell syntax for that platform.
 
-Full compilable example: `code/04-specialized/13-utility-scripting/recipe_13_5.zig`
+Full compilable example: [`code/04-specialized/13-utility-scripting/recipe_13_5.zig`](../../../code/04-specialized/13-utility-scripting/recipe_13_5.zig)

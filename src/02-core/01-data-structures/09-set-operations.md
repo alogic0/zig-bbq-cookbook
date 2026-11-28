@@ -298,8 +298,8 @@ fn removeAll(set: *std.AutoHashMap(i32, void), to_remove: std.AutoHashMap(i32, v
 
 ## See Also
 
-- Recipe 1.5: Priority Queues and Heaps
-- Recipe 1.7: Keeping Dictionaries in Order
-- Recipe 1.8: Calculating with Dictionaries
+- [Recipe 1.5: Priority Queues and Heaps](05-priority-queue.md)
+- [Recipe 1.7: Keeping Dictionaries in Order](07-ordered-hashmap.md)
+- [Recipe 1.8: Calculating with Dictionaries](08-hashmap-calculations.md)
 
-Full compilable example: `code/02-core/01-data-structures/recipe_1_9.zig`
+Full compilable example: [`code/02-core/01-data-structures/recipe_1_9.zig`](../../../code/02-core/01-data-structures/recipe_1_9.zig)

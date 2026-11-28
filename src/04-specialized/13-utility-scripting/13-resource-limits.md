@@ -28,7 +28,7 @@ The full source also includes `withTimeout`, which measures an operation after i
 
 `RLIMIT_CPU` counts CPU seconds used by the process. This example lowers its own soft limit to at most two seconds, preserves the inherited hard limit, and reads back the result. At the soft limit Linux sends `SIGXCPU`, whose default action terminates the process. A sleeping process uses little CPU time while its elapsed time continues to advance.
 
-Choose **Copy full source** on this last excerpt, save it as `process_cpu_limit.zig`, and run it on Linux. It exits silently after verifying the limit. Your shell keeps its own limits.
+Choose **Copy full source** on this last excerpt, save it as [`process_cpu_limit.zig`](../../../code/04-specialized/13-utility-scripting/process_cpu_limit.zig), and run it on Linux. It exits silently after verifying the limit. Your shell keeps its own limits.
 
 ```bash
 zig run process_cpu_limit.zig

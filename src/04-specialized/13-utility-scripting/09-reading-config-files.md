@@ -251,8 +251,8 @@ const config = SimpleConfig.loadFromFile(io, allocator, "config.txt") catch |err
 
 ## See Also
 
-- Recipe 13.15: Parsing command-line options
-- Recipe 5.1: Reading and writing text data
-- Recipe 6.2: Reading and writing JSON data
+- [Recipe 13.15: Parsing command-line options](15-parsing-command-line.md)
+- [Recipe 5.1: Reading and writing text data](../../02-core/05-files-io/01-reading-writing-text.md)
+- [Recipe 6.2: Reading and writing JSON data](../../03-advanced/06-data-encoding/02-json-data.md)
 
-Full compilable example: `code/04-specialized/13-utility-scripting/recipe_13_9.zig`
+Full compilable example: [`code/04-specialized/13-utility-scripting/recipe_13_9.zig`](../../../code/04-specialized/13-utility-scripting/recipe_13_9.zig)

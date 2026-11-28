@@ -435,8 +435,8 @@ pub fn appLoggerAdapter(app_logger: *YourAppLogger) Logger {
 
 ## See Also
 
-- Recipe 13.10: Adding logging to simple scripts
-- Recipe 13.2: Terminating a program with an error message
-- Recipe 14.4: Logging test output to a file
+- [Recipe 13.10: Adding logging to simple scripts](10-adding-logging.md)
+- [Recipe 13.2: Terminating a program with an error message](02-terminating-with-error.md)
+- [Recipe 14.4: Logging test output to a file](../14-testing-debugging/04-logging-test-output-to-file.md)
 
-Full compilable example: `code/04-specialized/13-utility-scripting/recipe_13_11.zig`
+Full compilable example: [`code/04-specialized/13-utility-scripting/recipe_13_11.zig`](../../../code/04-specialized/13-utility-scripting/recipe_13_11.zig)

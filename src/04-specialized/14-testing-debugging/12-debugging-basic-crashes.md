@@ -315,9 +315,9 @@ Set breakpoints and inspect variables interactively.
 
 ## See Also
 
-- Recipe 14.11: Issuing warning messages
-- Recipe 14.13: Profiling and timing your program
-- Recipe 0.13: Testing and Debugging Fundamentals
-- Recipe 1.3: Testing Strategy
+- [Recipe 14.11: Issuing warning messages](11-issuing-warning-messages.md)
+- [Recipe 14.13: Profiling and timing your program](13-profiling-and-timing.md)
+- [Recipe 0.13: Testing and Debugging Fundamentals](../../00-bootcamp/13-testing-debugging.md)
+- [Recipe 1.3: Testing Strategy](../../01-foundation/03-testing-strategy.md)
 
-Full compilable example: `code/04-specialized/14-testing-debugging/recipe_14_12.zig`
+Full compilable example: [`code/04-specialized/14-testing-debugging/recipe_14_12.zig`](../../../code/04-specialized/14-testing-debugging/recipe_14_12.zig)

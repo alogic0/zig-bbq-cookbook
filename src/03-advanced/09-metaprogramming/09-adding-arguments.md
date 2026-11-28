@@ -766,9 +766,9 @@ Can't make variadic functions:
 
 ## See Also
 
-- Recipe 9.1: Putting a Wrapper Around a Function
-- Recipe 9.4: Defining a Decorator That Takes Arguments
-- Recipe 9.7: Defining Decorators as Structs
-- Recipe 0.12: Understanding Allocators
+- [Recipe 9.1: Putting a Wrapper Around a Function](01-function-wrapper.md)
+- [Recipe 9.4: Defining a Decorator That Takes Arguments](04-decorator-arguments.md)
+- [Recipe 9.7: Defining Decorators as Structs](07-decorators-as-structs.md)
+- [Recipe 0.12: Understanding Allocators](../../00-bootcamp/12-allocators.md)
 
-Full compilable example: `code/03-advanced/09-metaprogramming/recipe_9_9.zig`
+Full compilable example: [`code/03-advanced/09-metaprogramming/recipe_9_9.zig`](../../../code/03-advanced/09-metaprogramming/recipe_9_9.zig)

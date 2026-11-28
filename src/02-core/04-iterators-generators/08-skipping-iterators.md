@@ -404,7 +404,7 @@ items.iter().skip_while(|x| x < 5)
 
 ## See Also
 
-- `code/02-core/04-iterators-generators/recipe_4_8.zig` - Full implementations and tests
-- Recipe 4.7: Taking a slice of an iterator
-- Recipe 4.6: Defining generators with extra state
-- Recipe 4.13: Creating data processing pipelines
+- [`code/02-core/04-iterators-generators/recipe_4_8.zig`](../../../code/02-core/04-iterators-generators/recipe_4_8.zig) - Full implementations and tests
+- [Recipe 4.7: Taking a slice of an iterator](07-slicing-iterators.md)
+- [Recipe 4.6: Defining generators with extra state](06-stateful-iterators.md)
+- [Recipe 4.13: Creating data processing pipelines](13-data-pipelines.md)

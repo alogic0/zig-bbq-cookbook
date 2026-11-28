@@ -98,12 +98,12 @@ You'll rarely use `void` as a variable type, but you'll see it as return types f
 
 **For arrays:**
 - Use `[N]T` when size is known at compile time
-- You'll learn about slices `[]T` in Recipe 0.6 (for runtime-sized data)
+- You'll learn about slices `[]T` in [Recipe 0.6](06-arrays-slices-lists.md) (for runtime-sized data)
 
 ## See Also
 
-- Recipe 0.6: Arrays, ArrayLists, and Slices - The three fundamental sequence types (CRITICAL next recipe!)
-- Recipe 0.4: Variables, Constants, and Type Inference - How to declare these types
-- Recipe 3.4: Working with Binary, Octal, and Hexadecimal - More on number formats
+- [Recipe 0.6: Arrays, ArrayLists, and Slices](06-arrays-slices-lists.md) - The three fundamental sequence types (CRITICAL next recipe!)
+- [Recipe 0.4: Variables, Constants, and Type Inference](04-variables-constants.md) - How to declare these types
+- [Recipe 3.4: Working with Binary, Octal, and Hexadecimal](../../code/02-core/03-numbers-dates-times/recipe_3_4.zig) (Zig source) - More on number formats
 
-Full compilable example: `code/00-bootcamp/recipe_0_5.zig`
+Full compilable example: [`code/00-bootcamp/recipe_0_5.zig`](../../code/00-bootcamp/recipe_0_5.zig)

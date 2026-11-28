@@ -24,4 +24,4 @@ The iterator stores the slice and an index initially set to zero. Its `next` met
 
 You can also call `next()` just once. If you consume `10` that way and then start the loop on the same iterator, the loop starts at `20`. An empty slice returns `null` on the first call, so the body runs zero times.
 
-Choose **Copy full source** for the iterator definition and tests. Save it as `recipe_4_1.zig` and run `zig test recipe_4_1.zig`.
+Choose **Copy full source** for the iterator definition and tests. Save it as [`recipe_4_1.zig`](../../../code/02-core/04-iterators-generators/recipe_4_1.zig) and run `zig test recipe_4_1.zig`.

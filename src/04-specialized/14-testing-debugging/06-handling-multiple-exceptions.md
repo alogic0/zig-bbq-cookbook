@@ -221,9 +221,9 @@ while (attempt < MAX_RETRIES) : (attempt += 1) {
 
 ## See Also
 
-- Recipe 14.3: Testing for exceptional conditions in unit tests
-- Recipe 14.7: Catching all exceptions
-- Recipe 1.2: Error Handling Patterns
-- Recipe 0.11: Optionals, Errors, and Resource Cleanup
+- [Recipe 14.3: Testing for exceptional conditions in unit tests](03-testing-exceptional-conditions.md)
+- [Recipe 14.7: Catching all exceptions](07-catching-all-exceptions.md)
+- [Recipe 1.2: Error Handling Patterns](../../01-foundation/02-error-handling-patterns.md)
+- [Recipe 0.11: Optionals, Errors, and Resource Cleanup](../../00-bootcamp/11-optionals-errors-cleanup.md)
 
-Full compilable example: `code/04-specialized/14-testing-debugging/recipe_14_6.zig`
+Full compilable example: [`code/04-specialized/14-testing-debugging/recipe_14_6.zig`](../../../code/04-specialized/14-testing-debugging/recipe_14_6.zig)

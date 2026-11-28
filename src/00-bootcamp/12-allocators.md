@@ -229,8 +229,8 @@ const data = try allocator.alloc(u8, huge_size);
 
 ## See Also
 
-- Recipe 0.11: Optionals, Errors, and Resource Cleanup - Using defer/errdefer
-- Recipe 0.6: Arrays, ArrayLists, and Slices - ArrayList needs allocators
-- Recipe 0.13: Testing and Debugging - Memory leak detection
+- [Recipe 0.11: Optionals, Errors, and Resource Cleanup](11-optionals-errors-cleanup.md) - Using defer/errdefer
+- [Recipe 0.6: Arrays, ArrayLists, and Slices](06-arrays-slices-lists.md) - ArrayList needs allocators
+- [Recipe 0.13: Testing and Debugging](13-testing-debugging.md) - Memory leak detection
 
-Full compilable example: `code/00-bootcamp/recipe_0_12.zig`
+Full compilable example: [`code/00-bootcamp/recipe_0_12.zig`](../../code/00-bootcamp/recipe_0_12.zig)

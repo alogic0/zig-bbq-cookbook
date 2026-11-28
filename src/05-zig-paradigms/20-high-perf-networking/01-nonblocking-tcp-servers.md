@@ -52,9 +52,9 @@ The tests exercise real loopback connections, concurrent clients, and line frami
 
 ## See Also
 
-- Recipe 11.4: Building a Simple HTTP Server
-- Recipe 12.10: Waiting for Tasks with `std.Io.Group`
-- Recipe 20.2: File Transfers with `sendFileAll`
-- Recipe 20.4: Implementing a Basic HTTP/1.1 Parser
+- [Recipe 11.4: Building a Simple HTTP Server](../../04-specialized/11-network-web/04-http-server.md)
+- [Recipe 12.10: Waiting for Tasks with `std.Io.Group`](../../04-specialized/12-concurrency/10-wait-groups.md)
+- [Recipe 20.2: File Transfers with `sendFileAll`](02-zero-copy-sendfile.md)
+- [Recipe 20.4: Implementing a Basic HTTP/1.1 Parser](04-http-parser.md)
 
-Full compilable example: `code/05-zig-paradigms/20-high-perf-networking/recipe_20_1.zig`
+Full compilable example: [`code/05-zig-paradigms/20-high-perf-networking/recipe_20_1.zig`](../../../code/05-zig-paradigms/20-high-perf-networking/recipe_20_1.zig)

@@ -48,7 +48,7 @@ Group callbacks return `void` or `std.Io.Cancelable!void`. If application work c
 
 ## See Also
 
-- Recipe 12.1: Basic threading and thread management
-- Recipe 12.6: Condition variables and signaling
+- [Recipe 12.1: Basic threading and thread management](01-basic-threading.md)
+- [Recipe 12.6: Condition variables and signaling](06-condition-variables.md)
 
-Full compilable example: `code/04-specialized/12-concurrency/recipe_12_10.zig`
+Full compilable example: [`code/04-specialized/12-concurrency/recipe_12_10.zig`](../../../code/04-specialized/12-concurrency/recipe_12_10.zig)

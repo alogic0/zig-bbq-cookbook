@@ -148,7 +148,7 @@ fn good(...) callconv(.c) void {
 
 ## See Also
 
-- Recipe 15.1: Accessing C Code from Zig
-- Recipe 15.6: Passing NULL-terminated Strings to C Functions
+- [Recipe 15.1: Accessing C Code from Zig](01-accessing-c-code.md)
+- [Recipe 15.6: Passing NULL-terminated Strings to C Functions](06-null-terminated-strings.md)
 
-Full compilable example: `code/04-specialized/15-c-interoperability/recipe_15_7.zig`
+Full compilable example: [`code/04-specialized/15-c-interoperability/recipe_15_7.zig`](../../../code/04-specialized/15-c-interoperability/recipe_15_7.zig)

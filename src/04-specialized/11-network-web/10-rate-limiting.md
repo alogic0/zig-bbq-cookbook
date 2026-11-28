@@ -446,7 +446,7 @@ Callers should handle allocation failures appropriately, perhaps by temporarily 
 
 ## See Also
 
-- Recipe 11.4: Building a simple HTTP server
-- Recipe 11.6: Working with REST APIs
+- [Recipe 11.4: Building a simple HTTP server](04-http-server.md)
+- [Recipe 11.6: Working with REST APIs](06-rest-apis.md)
 
-Full compilable example: `code/04-specialized/11-network-web/recipe_11_10.zig`
+Full compilable example: [`code/04-specialized/11-network-web/recipe_11_10.zig`](../../../code/04-specialized/11-network-web/recipe_11_10.zig)

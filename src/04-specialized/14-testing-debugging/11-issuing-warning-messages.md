@@ -282,9 +282,9 @@ However, be cautious with:
 
 ## See Also
 
-- Recipe 14.12: Debugging basic program crashes
-- Recipe 0.13: Testing and Debugging Fundamentals
-- Recipe 13.10: Adding logging to simple scripts
-- Recipe 13.11: Adding logging to a library
+- [Recipe 14.12: Debugging basic program crashes](12-debugging-basic-crashes.md)
+- [Recipe 0.13: Testing and Debugging Fundamentals](../../00-bootcamp/13-testing-debugging.md)
+- [Recipe 13.10: Adding logging to simple scripts](../13-utility-scripting/10-adding-logging.md)
+- [Recipe 13.11: Adding logging to a library](../13-utility-scripting/11-library-logging.md)
 
-Full compilable example: `code/04-specialized/14-testing-debugging/recipe_14_11.zig`
+Full compilable example: [`code/04-specialized/14-testing-debugging/recipe_14_11.zig`](../../../code/04-specialized/14-testing-debugging/recipe_14_11.zig)

@@ -48,7 +48,7 @@ const debug_text = output.written();
 
 `debug_text` borrows the allocating writer's storage. To transfer ownership, call `try output.toOwnedSlice()` and later free the returned allocation.
 
-For options such as compact/pretty output or precision, give the value an explicit method or return a wrapper that stores the option. Recipe 8.2 demonstrates this pattern. Do not invent custom format specifiers and expect them to be passed into `format`.
+For options such as compact/pretty output or precision, give the value an explicit method or return a wrapper that stores the option. [Recipe 8.2](02-customizing-formatting.md) demonstrates this pattern. Do not invent custom format specifiers and expect them to be passed into `format`.
 
 ### Tagged Unions
 
@@ -66,7 +66,7 @@ When writing to a buffered file writer, flush after the formatted output. Format
 
 ## See Also
 
-- Recipe 8.2: Customizing String Formatting
-- Recipe 5.2: Printing to a File
+- [Recipe 8.2: Customizing String Formatting](02-customizing-formatting.md)
+- [Recipe 5.2: Printing to a File](../../02-core/05-files-io/02-printing-to-file.md)
 
-Full compilable example: `code/03-advanced/08-structs-unions-objects/recipe_8_1.zig`
+Full compilable example: [`code/03-advanced/08-structs-unions-objects/recipe_8_1.zig`](../../../code/03-advanced/08-structs-unions-objects/recipe_8_1.zig)

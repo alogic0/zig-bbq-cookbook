@@ -216,9 +216,9 @@ The generated code is indistinguishable from hand-written code that directly use
 
 ## See Also
 
-- Recipe 17.1: Type-Level Pattern Matching
-- Recipe 17.3: Compile-Time Assertion and Contract Validation
-- Recipe 17.4: Generic Data Structure Generation
-- Recipe 9.7: Defining decorators as structs
+- [Recipe 17.1: Type-Level Pattern Matching](01-type-level-pattern-matching.md)
+- [Recipe 17.3: Compile-Time Assertion and Contract Validation](03-compile-time-assertions.md)
+- [Recipe 17.4: Generic Data Structure Generation](04-generic-data-structure-generation.md)
+- [Recipe 9.7: Defining decorators as structs](../../03-advanced/09-metaprogramming/07-decorators-as-structs.md)
 
-Full compilable example: `code/05-zig-paradigms/17-advanced-comptime/recipe_17_5.zig`
+Full compilable example: [`code/05-zig-paradigms/17-advanced-comptime/recipe_17_5.zig`](../../../code/05-zig-paradigms/17-advanced-comptime/recipe_17_5.zig)

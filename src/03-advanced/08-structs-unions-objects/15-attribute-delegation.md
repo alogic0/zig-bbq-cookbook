@@ -441,9 +441,9 @@ pub fn write(self: Writer, data: []const u8) !void {
 
 ## See Also
 
-- Recipe 8.7: Calling a Method on a Parent Class
-- Recipe 8.12: Defining an Interface or Abstract Base Class
-- Recipe 8.13: Implementing a Data Model or Type System
-- Recipe 9.11: Using comptime to Control Instance Creation
+- [Recipe 8.7: Calling a Method on a Parent Class](07-parent-methods.md)
+- [Recipe 8.12: Defining an Interface or Abstract Base Class](12-interface-patterns.md)
+- [Recipe 8.13: Implementing a Data Model or Type System](13-data-model-type-system.md)
+- [Recipe 9.11: Using comptime to Control Instance Creation](../09-metaprogramming/11-comptime-instance-creation.md)
 
-Full compilable example: `code/03-advanced/08-structs-unions-objects/recipe_8_15.zig`
+Full compilable example: [`code/03-advanced/08-structs-unions-objects/recipe_8_15.zig`](../../../code/03-advanced/08-structs-unions-objects/recipe_8_15.zig)

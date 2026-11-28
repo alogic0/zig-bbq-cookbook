@@ -438,6 +438,6 @@ const Config = packed struct {
 
 ### Related Patterns
 
-- Recipe 8.1: String representation of instances
-- Recipe 8.19: Implementing state machines
-- Chapter 18: Explicit Memory Management Patterns
+- [Recipe 8.1: String representation of instances](01-string-representation.md)
+- [Recipe 8.19: Implementing state machines](19-state-machines.md)
+- [Chapter 18: Explicit Memory Management Patterns](../../05-zig-paradigms/18-memory-management/index.md)

@@ -395,9 +395,9 @@ This follows Zig's principle of making memory allocation explicit.
 
 ## See Also
 
-- Recipe 8.5: Encapsulating Names in a Struct
-- Recipe 8.10: Using Lazily Computed Properties
-- Recipe 8.11: Simplifying the Initialization of Data Structures
-- Recipe 8.14: Implementing Custom Containers
+- [Recipe 8.5: Encapsulating Names in a Struct](05-encapsulation.md)
+- [Recipe 8.10: Using Lazily Computed Properties](10-lazy-properties.md)
+- [Recipe 8.11: Simplifying the Initialization of Data Structures](11-simplified-initialization.md)
+- [Recipe 8.14: Implementing Custom Containers](14-custom-containers.md)
 
-Full compilable example: `code/03-advanced/08-structs-unions-objects/recipe_8_6.zig`
+Full compilable example: [`code/03-advanced/08-structs-unions-objects/recipe_8_6.zig`](../../../code/03-advanced/08-structs-unions-objects/recipe_8_6.zig)

@@ -315,7 +315,7 @@ Mutex contention slows down concurrent programs. To minimize contention:
 
 1. Keep critical sections short
 2. Use granular locking (multiple locks)
-3. Prefer lock-free algorithms when appropriate (see Recipe 12.3 on atomics)
+3. Prefer lock-free algorithms when appropriate (see [Recipe 12.3](03-atomic-operations.md) on atomics)
 4. Avoid holding locks during I/O operations
 
 ### Common Mistakes
@@ -328,9 +328,9 @@ Mutex contention slows down concurrent programs. To minimize contention:
 
 ## See Also
 
-- Recipe 12.1: Basic threading and thread management
-- Recipe 12.3: Atomic operations
-- Recipe 12.7: Read-write locks
-- Recipe 12.9: Preventing race conditions
+- [Recipe 12.1: Basic threading and thread management](01-basic-threading.md)
+- [Recipe 12.3: Atomic operations](03-atomic-operations.md)
+- [Recipe 12.7: Read-write locks](07-read-write-locks.md)
+- [Recipe 12.2: Protecting shared data](#protecting-shared-data)
 
-Full compilable example: `code/04-specialized/12-concurrency/recipe_12_2.zig`
+Full compilable example: [`code/04-specialized/12-concurrency/recipe_12_2.zig`](../../../code/04-specialized/12-concurrency/recipe_12_2.zig)

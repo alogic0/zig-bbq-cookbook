@@ -211,8 +211,8 @@ This makes custom allocators extremely powerful for controlling memory usage acr
 
 ## See Also
 
-- Recipe 18.2: Arena Allocator Patterns for Request Handling
-- Recipe 18.6: Tracking and Debugging Memory Usage
-- Recipe 0.12: Understanding Allocators
+- [Recipe 18.2: Arena Allocator Patterns for Request Handling](02-arena-allocator-patterns.md)
+- [Recipe 18.6: Tracking and Debugging Memory Usage](06-tracking-debugging-memory.md)
+- [Recipe 0.12: Understanding Allocators](../../00-bootcamp/12-allocators.md)
 
-Full compilable example: `code/05-zig-paradigms/18-memory-management/recipe_18_1.zig`
+Full compilable example: [`code/05-zig-paradigms/18-memory-management/recipe_18_1.zig`](../../../code/05-zig-paradigms/18-memory-management/recipe_18_1.zig)

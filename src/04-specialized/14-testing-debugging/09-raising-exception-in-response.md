@@ -248,10 +248,10 @@ Error transformation has minimal overhead:
 
 ## See Also
 
-- Recipe 14.8: Creating custom exception types
-- Recipe 14.10: Reraising the last exception
-- Recipe 14.6: Handling multiple exceptions at once
-- Recipe 1.2: Error Handling Patterns
-- Recipe 0.11: Optionals, Errors, and Resource Cleanup
+- [Recipe 14.8: Creating custom exception types](08-creating-custom-exception-types.md)
+- [Recipe 14.10: Reraising the last exception](10-reraising-last-exception.md)
+- [Recipe 14.6: Handling multiple exceptions at once](06-handling-multiple-exceptions.md)
+- [Recipe 1.2: Error Handling Patterns](../../01-foundation/02-error-handling-patterns.md)
+- [Recipe 0.11: Optionals, Errors, and Resource Cleanup](../../00-bootcamp/11-optionals-errors-cleanup.md)
 
-Full compilable example: `code/04-specialized/14-testing-debugging/recipe_14_9.zig`
+Full compilable example: [`code/04-specialized/14-testing-debugging/recipe_14_9.zig`](../../../code/04-specialized/14-testing-debugging/recipe_14_9.zig)

@@ -111,9 +111,9 @@ Store structured logs as CI artifacts when they are useful for diagnosing failur
 
 ## See Also
 
-- Recipe 14.1: Testing program output sent to stdout
-- Recipe 13.10: Adding logging to simple scripts
-- Recipe 13.11: Adding logging to a library
-- Recipe 14.13: Profiling and timing your program
+- [Recipe 14.1: Testing program output sent to stdout](01-testing-output-to-stdout.md)
+- [Recipe 13.10: Adding logging to simple scripts](../13-utility-scripting/10-adding-logging.md)
+- [Recipe 13.11: Adding logging to a library](../13-utility-scripting/11-library-logging.md)
+- [Recipe 14.13: Profiling and timing your program](13-profiling-and-timing.md)
 
-Full compilable example: `code/04-specialized/14-testing-debugging/recipe_14_4.zig`
+Full compilable example: [`code/04-specialized/14-testing-debugging/recipe_14_4.zig`](../../../code/04-specialized/14-testing-debugging/recipe_14_4.zig)

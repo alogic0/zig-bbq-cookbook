@@ -470,9 +470,9 @@ const composed = ComposeModules(ModuleA, ModuleB);
 
 ## See Also
 
-- Recipe 10.1: Making a Hierarchical Package of Modules - Basic module organization
-- Recipe 10.7: Making a Directory or Zip File Runnable - Entry points
-- Recipe 9.11: Using Comptime to Control Instance Creation - Comptime patterns
-- Recipe 9.13: Defining a Generic that Takes Optional Arguments - Generic patterns
+- [Recipe 10.1: Making a Hierarchical Package of Modules](01-hierarchical-modules.md) - Basic module organization
+- [Recipe 10.7: Making a Directory or Zip File Runnable](07-runnable-packages.md) - Entry points
+- [Recipe 9.11: Using Comptime to Control Instance Creation](../09-metaprogramming/11-comptime-instance-creation.md) - Comptime patterns
+- [Recipe 9.13: Defining a Generic that Takes Optional Arguments](../09-metaprogramming/13-optional-arguments.md) - Generic patterns
 
-Full compilable example: `code/03-advanced/10-modules-build-system/recipe_10_10.zig`
+Full compilable example: [`code/03-advanced/10-modules-build-system/recipe_10_10.zig`](../../../code/03-advanced/10-modules-build-system/recipe_10_10.zig)

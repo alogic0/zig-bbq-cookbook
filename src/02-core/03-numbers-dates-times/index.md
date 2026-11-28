@@ -2,19 +2,17 @@
 
 Work with Zig's precise numeric types and time handling.
 
-## Topics
+## Zig source examples
 
-- Rounding values (`@round`, `@floor`, `@ceil`)
-- Accurate decimal calculations (fixed-point arithmetic)
-- Formatting numbers (`std.fmt` format strings)
-- Binary, octal, and hexadecimal integers
-- Packing/unpacking integers from bytes (`std.mem.readInt`, `writeInt`)
-- Complex-valued math (`std.math.Complex`)
-- Infinity and NaNs
-- Fractions and rationals
-- Large numerical arrays (`@Vector` for SIMD)
-- Matrix and linear algebra
-- Random number generation (`std.rand.DefaultPrng`)
-- Time conversions (`std.time`)
-
-See TODO.md for complete recipe list (12 recipes planned).
+- [Rounding values](../../../code/02-core/03-numbers-dates-times/recipe_3_1.zig) (`@round`, `@floor`, `@ceil`)
+- [Accurate decimal calculations](../../../code/02-core/03-numbers-dates-times/recipe_3_2.zig) (fixed-point arithmetic)
+- [Formatting numbers](../../../code/02-core/03-numbers-dates-times/recipe_3_3.zig) (`std.fmt` format strings)
+- [Binary, octal, and hexadecimal integers](../../../code/02-core/03-numbers-dates-times/recipe_3_4.zig)
+- [Packing/unpacking integers from bytes](../../../code/02-core/03-numbers-dates-times/recipe_3_5.zig) (`std.mem.readInt`, `writeInt`)
+- [Complex-valued math](../../../code/02-core/03-numbers-dates-times/recipe_3_6.zig) (`std.math.Complex`)
+- [Infinity and NaNs](../../../code/02-core/03-numbers-dates-times/recipe_3_7.zig)
+- [Fractions and rationals](../../../code/02-core/03-numbers-dates-times/recipe_3_8.zig)
+- [Large numerical arrays](../../../code/02-core/03-numbers-dates-times/recipe_3_9.zig) (`@Vector` for SIMD)
+- [Matrix and linear algebra](../../../code/02-core/03-numbers-dates-times/recipe_3_10.zig)
+- [Random number generation](../../../code/02-core/03-numbers-dates-times/recipe_3_11.zig) (`std.rand.DefaultPrng`)
+- [Time conversions](../../../code/02-core/03-numbers-dates-times/recipe_3_12.zig) (`std.time`)

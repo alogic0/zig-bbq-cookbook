@@ -396,6 +396,6 @@ pub fn create(allocator: std.mem.Allocator) !*MyStruct {
 
 ### Related Patterns
 
-- Recipe 7.11: Inlining callback functions
-- Recipe 8.19: Implementing state machines
-- Chapter 18: Explicit Memory Management Patterns
+- [Recipe 7.11: Inlining callback functions](../07-functions/11-inline-callbacks.md)
+- [Recipe 8.19: Implementing state machines](19-state-machines.md)
+- [Chapter 18: Explicit Memory Management Patterns](../../05-zig-paradigms/18-memory-management/index.md)

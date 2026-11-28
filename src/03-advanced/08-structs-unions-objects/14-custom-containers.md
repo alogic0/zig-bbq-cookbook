@@ -400,9 +400,9 @@ The compiler enforces type requirements automatically.
 
 ## See Also
 
-- Recipe 8.13: Implementing a Data Model or Type System
-- Recipe 8.15: Delegating Attribute Access
-- Recipe 9.11: Using comptime to Control Instance Creation
-- Recipe 9.16: Defining Structs Programmatically
+- [Recipe 8.13: Implementing a Data Model or Type System](13-data-model-type-system.md)
+- [Recipe 8.15: Delegating Attribute Access](15-attribute-delegation.md)
+- [Recipe 9.11: Using comptime to Control Instance Creation](../09-metaprogramming/11-comptime-instance-creation.md)
+- [Recipe 9.16: Defining Structs Programmatically](../09-metaprogramming/16-programmatic-structs.md)
 
-Full compilable example: `code/03-advanced/08-structs-unions-objects/recipe_8_14.zig`
+Full compilable example: [`code/03-advanced/08-structs-unions-objects/recipe_8_14.zig`](../../../code/03-advanced/08-structs-unions-objects/recipe_8_14.zig)

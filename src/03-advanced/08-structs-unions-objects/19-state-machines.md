@@ -670,9 +670,9 @@ self.onEnter(new_state);
 
 ## See Also
 
-- Recipe 8.12: Defining an Interface or Abstract Base Class
-- Recipe 8.20: Implementing the Visitor Pattern
-- Recipe 9.11: Using comptime to Control Instance Creation
-- Recipe 7.2: Using Enums for State Representation
+- [Recipe 8.12: Defining an Interface or Abstract Base Class](12-interface-patterns.md)
+- [Recipe 8.20: Implementing the Visitor Pattern](20-visitor-pattern.md)
+- [Recipe 9.11: Using comptime to Control Instance Creation](../09-metaprogramming/11-comptime-instance-creation.md)
+- [Recipe 0.10: Structs, Enums, and Simple Data Models](../../00-bootcamp/10-structs-enums.md)
 
-Full compilable example: `code/03-advanced/08-structs-unions-objects/recipe_8_19.zig`
+Full compilable example: [`code/03-advanced/08-structs-unions-objects/recipe_8_19.zig`](../../../code/03-advanced/08-structs-unions-objects/recipe_8_19.zig)

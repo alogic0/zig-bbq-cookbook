@@ -319,10 +319,10 @@ lldb ./zig-cache/o/*/test
 
 ## See Also
 
-- Recipe 16.1: Basic build.zig setup
-- Recipe 16.4: Custom build steps
-- Recipe 16.6: Build options and configurations
-- Recipe 14.1: Testing program output
-- Recipe 14.3: Testing exceptional conditions
+- [Recipe 16.1: Basic build.zig setup](01-basic-build-setup.md)
+- [Recipe 16.4: Custom build steps](04-custom-build-steps.md)
+- [Recipe 16.6: Build options and configurations](06-build-options-configurations.md)
+- [Recipe 14.1: Testing program output](../../04-specialized/14-testing-debugging/01-testing-output-to-stdout.md)
+- [Recipe 14.3: Testing exceptional conditions](../../04-specialized/14-testing-debugging/03-testing-exceptional-conditions.md)
 
-Full compilable example: `code/05-zig-paradigms/16-zig-build-system/recipe_16_7.zig`
+Full compilable example: [`code/05-zig-paradigms/16-zig-build-system/recipe_16_7.zig`](../../../code/05-zig-paradigms/16-zig-build-system/recipe_16_7.zig)

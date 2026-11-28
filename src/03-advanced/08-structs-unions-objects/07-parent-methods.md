@@ -483,9 +483,9 @@ For structs with many delegated methods, consider using `comptime` to generate d
 
 ## See Also
 
-- Recipe 8.5: Encapsulating Names in a Struct
-- Recipe 8.8: Extending a Property in a Subclass
-- Recipe 8.12: Defining an Interface
-- Recipe 8.18: Extending Classes with Mixins
+- [Recipe 8.5: Encapsulating Names in a Struct](05-encapsulation.md)
+- [Recipe 8.8: Extending a Property in a Subclass](08-extending-properties.md)
+- [Recipe 8.12: Defining an Interface](12-interface-patterns.md)
+- [Recipe 8.18: Extending Classes with Mixins](18-extending-with-mixins.md)
 
-Full compilable example: `code/03-advanced/08-structs-unions-objects/recipe_8_7.zig`
+Full compilable example: [`code/03-advanced/08-structs-unions-objects/recipe_8_7.zig`](../../../code/03-advanced/08-structs-unions-objects/recipe_8_7.zig)

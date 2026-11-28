@@ -292,9 +292,9 @@ test "database operations" {
 
 ## See Also
 
-- Recipe 5.4: Reading and Writing Binary Data
-- Recipe 6.2: Reading and Writing JSON Data
-- Recipe 15.1: Accessing C Code Using b.addTranslateC
-- Recipe 15.7: Managing Memory Between C and Zig Boundaries
+- [Recipe 5.4: Reading and Writing Binary Data](../../02-core/05-files-io/04-binary-data.md)
+- [Recipe 6.2: Reading and Writing JSON Data](02-json-data.md)
+- [Recipe 15.1: Accessing C Code Using b.addTranslateC](../../04-specialized/15-c-interoperability/01-accessing-c-code.md)
+- [Recipe 15.4: Managing memory for opaque C handles](../../04-specialized/15-c-interoperability/04-managing-opaque-types.md#memory-management)
 
-Full compilable example: `code/03-advanced/06-data-encoding/recipe_6_6.zig`
+Full compilable example: [`code/03-advanced/06-data-encoding/recipe_6_6.zig`](../../../code/03-advanced/06-data-encoding/recipe_6_6.zig)
