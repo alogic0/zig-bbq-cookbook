@@ -1,6 +1,6 @@
 [book]
 title = "The Zig BBQ Cookbook"
-description = "A comprehensive cookbook-style guide for Zig programming (v0.17.0)"
+description = "A comprehensive cookbook-style guide for Zig programming (v0.17.1)"
 authors = ["whit3rabbit"]
 language = "en"
 src = "src"

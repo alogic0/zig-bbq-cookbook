@@ -12,7 +12,7 @@ This cookbook is organized into 5 phases covering 20 chapters with ~200 recipes:
 - **[Phase 4: Specialized Topics](04-specialized/index.md)** - Network, concurrency, and C interop
 - **[Phase 5: Zig-Specific Paradigms](05-zig-paradigms/index.md)** - Unique Zig capabilities
 
-The recipe sources and build examples target **Zig v0.17.0** and are checked by the repository's test suite.
+The recipe sources and build examples target **Zig v0.17.1** and are checked by the repository's test suite.
 
 ## Copying code examples
 

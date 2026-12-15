@@ -19,15 +19,26 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: cookbook
     steps:
-      - name: Checkout
+      - name: Check out the cookbook
         uses: actions/checkout@v6
         with:
+          path: cookbook
+          persist-credentials: false
+      - name: Check out the native Markdown renderer
+        uses: actions/checkout@v6
+        with:
+          repository: alogic0/zig-markdown-viewer
+          ref: 4a122d782644812d5601ba2655c78d5486d01a16
+          path: zig-markdown-viewer
           persist-credentials: false
       - name: Install Zig
         uses: mlugg/setup-zig@v2
         with:
-          version: 0.17.0
+          version: 0.17.1
       - name: Install recipe dependencies
         run: sudo apt-get update && sudo apt-get install -y libicu-dev libsqlite3-dev pkg-config
       - name: Test recipes, standalone projects and WebAssembly modules
@@ -44,7 +55,7 @@ jobs:
         if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
         uses: actions/upload-pages-artifact@v4
         with:
-          path: ./book
+          path: ./cookbook/book
 
   deploy:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'

@@ -1,9 +1,19 @@
 # Native book builder
 
-Run `./build.sh book` from the repository root. This selects Zig 0.17.0 and
-builds the generator defined here. The root recipe suite also targets Zig
-0.17.0. The generator renders Markdown and syntax highlighting at
-build time; the published pages need only static hosting.
+The book builder uses Zig 0.17.1 and the public `renderer` module from a
+checkout of `zig-markdown-viewer` next to the cookbook. For a new checkout,
+run these commands from the cookbook root to use the same revision as CI.
+
+```sh
+git clone https://github.com/alogic0/zig-markdown-viewer.git ../zig-markdown-viewer
+git -C ../zig-markdown-viewer checkout --detach 4a122d782644812d5601ba2655c78d5486d01a16
+./build.sh book
+```
+
+If you already have a compatible sibling checkout, run `./build.sh book`
+directly. Local builds use the sibling's working files. The root recipe
+suite (`./build.sh test`) uses the same Zig 0.17.1 compiler as the builder.
+The generator renders Markdown and syntax highlighting at build time. The published pages need only static hosting.
 
 `main.zig` assembles the site. `core.zig` handles configuration, SUMMARY,
 code includes, URL rewriting, print anchors and search text. Each page gets a
@@ -66,8 +76,9 @@ which also supports opening the book from the filesystem.
 Run `./build.sh test-book`, `./build.sh book`, then
 `./build.sh check`. The tests cover includes, malformed references,
 duplicate SUMMARY pages, output paths, HTML attribute handling, print IDs and
-search text. The generated-page check covers every Markdown page and its local
-links, fragments, IDs and search entries.
+search text. A chapter and print fixture checks duplicate heading links,
+Zig highlighting, math and Mermaid SVG. The generated-page check covers
+every Markdown page and its local links, fragments, IDs and search entries.
 
 `./build.sh check-tools` uses zigrep, zig-json-query's jqz, and zig-file-audit.
 With the preview server running, `./build.sh check-browser` runs the checked-in
@@ -77,28 +88,24 @@ to built tools in `~/prog`; see the root README for overrides.
 
 ## Source provenance
 
-The sources in `vendor/viewer/` are unchanged copies of the top-level
-`src/*.zig` files from zig-markdown-viewer revision
-`c9316c1f7a4ade9466634de01d93984f41755e31` (0.21.4).
-The MIT license and SHA-256 ledger are beside them. Its editor support files
-remain because the renderer also declares the viewer's Wasm exports.
-The book calls the native `renderAllocOptions` API.
-
-`build.zig.zon` pins each external package to a Git commit and verifies its
-Zig package hash. The Markdown parser, math typesetter, syntax highlighter,
-and regex use the viewer's revisions. Mermaid uses the public 0.9.1 commit
-`efd60fa8e47c7d4900f4dae839f8f8e34302d317`.
+The generator calls `renderer.renderAllocOptions` with safe URLs enabled.
+Markdown Viewer selects the Markdown parser, math typesetter, syntax
+highlighter, regex and Mermaid revisions. Generated `build-info.json` records
+`renderer_version` from the imported module and `zig_version` from the compiler.
+CI pins the exact Viewer commit in `.github/workflows/gh-pages.yml`.
 
 The HTML tokenizer adapter selects raw-text modes and restores whitespace
 around trimmed text spans. The optional tool and browser checks use
 zig-process 0.6.1 for child-process ownership.
 
-To update a dependency, review its native API, update its commit and package
-hash in the manifest, and run the builder and browser checks. For a renderer
-snapshot update, also refresh the files and checksums in `vendor/viewer/`.
+To upgrade the renderer, run the builder and browser checks with the new
+sibling revision. Compare chapter and print output, links, heading IDs and
+search entries. Publish the Viewer revision before updating the workflow
+pin and setup command above. For the tokenizer and process libraries, update
+the commit and package hash in `build.zig.zon`.
 
-The styles under `theme/viewer/` come from the same zig-markdown-viewer
-revision as the renderer. Its content stylesheet and math font are unchanged;
+The styles under `theme/viewer/` remain at zig-markdown-viewer 0.21.4.
+The content stylesheet and math font are unchanged, and
 the math stylesheet uses a relative font URL for static hosting. See that
 directory's README, checksum ledger, MIT license and font license.
 The HTML uses the viewer's document and sidebar selectors. `theme/book.css`

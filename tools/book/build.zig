@@ -3,26 +3,13 @@ const std = @import("std");
 pub fn build(b: *std.Build) !void {
     const target = b.graph.host;
     const optimize = b.standardOptimizeOption(.{ .preferred_optimize_mode = .safe });
-    const syntax = b.dependency("native_syntax", .{ .target = target, .optimize = optimize });
-    const renderer = b.createModule(.{
-        .root_source_file = b.path("vendor/viewer/renderer.zig"),
-        .target = target,
-        .optimize = optimize,
-        .imports = &.{
-            .{ .name = "markdown", .module = b.dependency("markdown_parser", .{ .target = target, .optimize = optimize }).module("markdown") },
-            .{ .name = "math_typesetter", .module = b.dependency("math_typesetter", .{ .target = target, .optimize = optimize }).module("math_typesetter") },
-            .{ .name = "mermaid_viewer", .module = b.dependency("mermaid_viewer", .{ .target = target, .optimize = optimize }).module("mermaid_viewer") },
-            .{ .name = "regex", .module = b.dependency("regex", .{ .target = target, .optimize = optimize }).module("regex") },
-            .{ .name = "native_syntax", .module = syntax.module("native_syntax") },
-            .{ .name = "native_syntax_registry", .module = syntax.module("native_syntax_registry") },
-        },
-    });
+    const viewer = b.dependency("markdown_viewer", .{ .target = target, .optimize = optimize });
     const module = b.createModule(.{
         .root_source_file = b.path("main.zig"),
         .target = target,
         .optimize = optimize,
         .imports = &.{
-            .{ .name = "renderer", .module = renderer },
+            .{ .name = "renderer", .module = viewer.module("renderer") },
             .{ .name = "process", .module = b.dependency("process", .{ .target = target, .optimize = optimize }).module("process") },
             .{ .name = "html-tokenizer", .module = b.dependency("html_tokenizer", .{
                 .target = target,

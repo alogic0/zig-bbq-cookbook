@@ -15,7 +15,7 @@
 <p align="center">
   <a href="https://alogic0.github.io/zig-bbq-cookbook/"><img src="https://img.shields.io/badge/docs-live-blue.svg" alt="Documentation"></a>
   <a href="https://github.com/alogic0/zig-bbq-cookbook/actions/workflows/gh-pages.yml"><img src="https://img.shields.io/github/actions/workflow/status/alogic0/zig-bbq-cookbook/gh-pages.yml?branch=main" alt="Build Status"></a>
-  <a href="https://ziglang.org/download/"><img src="https://img.shields.io/badge/zig-0.17.0-orange.svg" alt="Zig 0.17.0"></a>
+  <a href="https://ziglang.org/download/"><img src="https://img.shields.io/badge/zig-0.17.1-orange.svg" alt="Zig 0.17.1"></a>
   <a href="LICENSE"><img src="https://img.shields.io/badge/license-MIT-green.svg" alt="License"></a>
 </p>
 
@@ -35,7 +35,7 @@ The Zig BBQ Cookbook is a comprehensive, cookbook-style guide teaching Zig progr
 - **Single Source of Truth**: Markdown documentation uses named code anchors to include code directly from tested files
 - **Comprehensive Testing**: The root suite discovers the recipe sources, runs their tests, compiles public APIs and executable entry points, and checks the standalone projects and WebAssembly modules
 - **Beginner to Advanced**: Progressive learning path from bootcamp basics to advanced metaprogramming
-- **Zig 0.17.0**: The recipes and native book builder use the same compiler version
+- **Zig 0.17.1** for both recipes and the native book builder
 
 ## Progress
 
@@ -53,14 +53,15 @@ The Zig BBQ Cookbook is a comprehensive, cookbook-style guide teaching Zig progr
 
 ### Requirements
 
-- **Zig 0.17.0** for the recipes, book builder, preview server and checks.
+- **Zig 0.17.1** for all recipes, tests and the book builder.
+- A sibling [Markdown Viewer](https://github.com/alogic0/zig-markdown-viewer) checkout for building, previewing and checking the book. [Builder setup](tools/book/README.md) lists the tested revision.
 - **ICU and SQLite development headers/libraries**, plus `pkg-config`, for the C-backed recipes. On Debian/Ubuntu: `sudo apt-get install libicu-dev libsqlite3-dev pkg-config`.
 - The full runtime suite targets a **Linux host**. Serial-port and interactive-terminal examples are compiled without requiring attached hardware; selected tests explicitly skip facilities they cannot exercise. Cross-platform build checks compile foreign targets without running them.
 
 The wrapper selects the required compiler from `~/.zig/<version>/files/zig`,
 then checks `zig` on PATH. Set `ZIG_EXE` to select a compiler explicitly.
-The first documentation build downloads pinned Zig packages; later builds use
-the package cache.
+The first documentation build downloads the pinned dependencies of the book
+builder and Markdown Viewer. Later builds use the package cache.
 
 The builder, preview server, link checker and test runners are implemented in Zig.
 
@@ -106,7 +107,7 @@ from live network operations.
 ./build.sh serve
 ~~~
 
-The native generator uses the rendering core from
+The native generator imports the public `renderer` module from
 [zig-markdown-viewer](https://github.com/alogic0/zig-markdown-viewer), with its
 Markdown parser and syntax highlighters. This branch also uses the viewer's
 stylesheet: system typography, light/dark palettes, rounded code blocks and
@@ -130,10 +131,10 @@ provenance.
 ### GitHub Pages and CI
 
 [Build and deploy Zig cookbook](.github/workflows/gh-pages.yml) runs on pull
-requests targeting `main`, pushes to `main`, and manual dispatches. It installs
-Zig 0.17.0, runs the recipe and cross-compilation checks, tests the book builder,
-builds `book/`, and checks the generated
-pages, links and search index. Successful builds from `main` publish to
+requests targeting `main`, pushes to `main`, and manual dispatches. It checks
+out Markdown Viewer beside the cookbook and uses Zig 0.17.1 to run the
+recipe and cross-compilation checks, test the builder, generate `book/`
+and check the pages, links and search index. Successful builds from `main` publish to
 [GitHub Pages](https://alogic0.github.io/zig-bbq-cookbook/). Pull requests and
 manual runs on other branches only run the build checks.
 
@@ -178,8 +179,8 @@ overrides are `ZIGREP_EXE`, `JQZ_EXE`, `ZIG_FILE_AUDIT_EXE` and
 zig-bbq-cookbook/
 ├── book.toml                    # Book metadata and rendering options
 ├── build.sh                     # Book builds, preview and verification
-├── build.zig                    # Zig 0.17.0 recipe tests
-├── tools/book/                  # Zig 0.17 documentation generator
+├── build.zig                    # Zig 0.17.1 recipe tests
+├── tools/book/                  # Zig 0.17.1 documentation generator
 ├── build.zig.zon                # Package manifest
 ├── src/                         # Markdown recipes (documentation)
 │   ├── SUMMARY.md              # Table of contents

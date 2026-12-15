@@ -1,5 +1,5 @@
 // Recipe 0.2: Installing Zig and Verifying Your Toolchain
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe demonstrates how to verify your Zig installation and use
 // basic toolchain commands. These examples assume Zig is already installed.
@@ -31,7 +31,7 @@ test "check Zig version info" {
 
     try testing.expectEqual(0, version.major);
     try testing.expectEqual(17, version.minor);
-    try testing.expectEqual(0, version.patch);
+    try testing.expectEqual(1, version.patch);
 }
 // ANCHOR_END: verify_version
 

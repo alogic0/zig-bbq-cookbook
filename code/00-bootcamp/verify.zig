@@ -2,5 +2,5 @@ const std = @import("std");
 const builtin = @import("builtin");
 
 test "cookbook Zig version" {
-    try std.testing.expectEqualStrings("0.17.0", builtin.zig_version_string);
+    try std.testing.expectEqualStrings("0.17.1", builtin.zig_version_string);
 }

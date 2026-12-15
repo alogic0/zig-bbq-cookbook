@@ -97,7 +97,7 @@ pub fn buildBook(gpa: Allocator, io: std.Io, root: std.Io.Dir) !void {
     try copySourceAssets(a, init.io, source_dir, output);
     try root.copyFile("theme/book.css", output, "theme/book.css", init.io, .{ .make_path = true });
     try root.copyFile("theme/book.js", output, "theme/book.js", init.io, .{ .make_path = true });
-    try root.copyFile("tools/book/vendor/viewer/LICENSE", output, "licenses/zig-markdown-viewer.txt", init.io, .{ .make_path = true });
+    try root.copyFile("theme/viewer/LICENSE", output, "licenses/zig-markdown-viewer.txt", init.io, .{ .make_path = true });
     const SearchPage = struct { title: []const u8, url: []const u8, text: []const u8 };
     var search: std.ArrayList(SearchPage) = .empty;
     var print: Writer.Allocating = .init(init.gpa);
@@ -190,7 +190,7 @@ pub fn buildBook(gpa: Allocator, io: std.Io, root: std.Io.Dir) !void {
     try writeFile(init.io, output, "build-info.json", try std.json.Stringify.valueAlloc(a, .{
         .generator = "zig-bbq-book",
         .zig_version = @import("builtin").zig_version_string,
-        .renderer_revision = "c9316c1f7a4ade9466634de01d93984f41755e31",
+        .renderer_version = renderer.version,
         .page_count = pages.items.len,
         .navigation_count = navigation_count,
         .pages = pages.items,
@@ -417,6 +417,10 @@ test {
 
 test "failed includes preserve the previous book and allow recovery" {
     try @import("integration.zig").failureRecovery(buildBook);
+}
+
+test "chapter and print views retain heading links, highlighting, math and diagrams" {
+    try @import("integration.zig").rendererOutput(buildBook);
 }
 
 test "source-backed excerpts copy whole files in chapter and print views" {

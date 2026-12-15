@@ -44,46 +44,46 @@ scoop install zig
 choco install zig
 ```
 
-Package managers may install a different Zig release. Continue to [Step 3: Verify Installation](#step-3-verify-installation) and use the [manual download](#option-b-manual-download) if the result is not 0.17.0.
+Package managers may install a different Zig release. Continue to [Step 3: Verify Installation](#step-3-verify-installation) and use the [manual download](#option-b-manual-download) if the result is not 0.17.1.
 
 ---
 
 ### Option B: Manual Download
 
-If you need a specific version (like 0.17.0 for this cookbook) or your package manager doesn't have Zig, download it manually.
+If you need a specific version (like 0.17.1 for this cookbook) or your package manager doesn't have Zig, download it manually.
 
 #### Step 1: Download Zig
 
-Choose **0.17.0**, the version used by this cookbook, from the [official Zig downloads](https://ziglang.org/download/). Select the archive for your operating system and CPU.
+Choose **0.17.1**, the version used by this cookbook, from the [official Zig downloads](https://ziglang.org/download/). Select the archive for your operating system and CPU.
 
-- **Linux** — Run `uname -m`. For `x86_64`, download `zig-x86_64-linux-0.17.0.tar.xz`. For `aarch64`, download `zig-aarch64-linux-0.17.0.tar.xz`.
-- **macOS** — Choose `zig-aarch64-macos-0.17.0.tar.xz` for Apple Silicon or `zig-x86_64-macos-0.17.0.tar.xz` for Intel.
-- **Windows** — Choose the ZIP for your CPU, such as `zig-x86_64-windows-0.17.0.zip`.
+- **Linux** — Run `uname -m`. For `x86_64`, download `zig-x86_64-linux-0.17.1.tar.xz`. For `aarch64`, download `zig-aarch64-linux-0.17.1.tar.xz`.
+- **macOS** — Choose `zig-aarch64-macos-0.17.1.tar.xz` for Apple Silicon or `zig-x86_64-macos-0.17.1.tar.xz` for Intel.
+- **Windows** — Choose the ZIP for your CPU, such as `zig-x86_64-windows-0.17.1.zip`.
 
 #### Step 2: Extract and Add to PATH
 
 **Linux**
 
-Open a terminal in the directory containing the download. Install Zig under your home directory so you can keep several versions side by side without `sudo`. The cookbook's `build.sh` looks for version 0.17.0 here. On x86_64 or aarch64, run
+Open a terminal in the directory containing the download. Install Zig under your home directory so you can keep several versions side by side without `sudo`. The cookbook's `build.sh` looks for version 0.17.1 here. On x86_64 or aarch64, run
 
 ```bash
-mkdir -p "$HOME/.zig/0.17.0/files"
-tar -xf "zig-$(uname -m)-linux-0.17.0.tar.xz" \
-    -C "$HOME/.zig/0.17.0/files" --strip-components=1
-export PATH="$HOME/.zig/0.17.0/files:$PATH"
+mkdir -p "$HOME/.zig/0.17.1/files"
+tar -xf "zig-$(uname -m)-linux-0.17.1.tar.xz" \
+    -C "$HOME/.zig/0.17.1/files" --strip-components=1
+export PATH="$HOME/.zig/0.17.1/files:$PATH"
 ```
 
-For another Linux architecture, use the filename you downloaded in the `tar` command. For a shared installation, an administrator can install the complete distribution in a root-owned directory such as `/opt/zig-0.17.0` and link `/usr/local/bin/zig` to `/opt/zig-0.17.0/zig`.
+For another Linux architecture, use the filename you downloaded in the `tar` command. For a shared installation, an administrator can install the complete distribution in a root-owned directory such as `/opt/zig-0.17.1` and link `/usr/local/bin/zig` to `/opt/zig-0.17.1/zig`.
 
 **macOS**
 
-From the download directory, run the following on Apple Silicon. On an Intel Mac, use `zig-x86_64-macos-0.17.0.tar.xz` in the `tar` command.
+From the download directory, run the following on Apple Silicon. On an Intel Mac, use `zig-x86_64-macos-0.17.1.tar.xz` in the `tar` command.
 
 ```bash
-mkdir -p "$HOME/.zig/0.17.0/files"
-tar -xf zig-aarch64-macos-0.17.0.tar.xz \
-    -C "$HOME/.zig/0.17.0/files" --strip-components=1
-export PATH="$HOME/.zig/0.17.0/files:$PATH"
+mkdir -p "$HOME/.zig/0.17.1/files"
+tar -xf zig-aarch64-macos-0.17.1.tar.xz \
+    -C "$HOME/.zig/0.17.1/files" --strip-components=1
+export PATH="$HOME/.zig/0.17.1/files:$PATH"
 ```
 
 On Linux and macOS, the `export` line makes `zig` available in the current terminal. Add that same line to `~/.bashrc` for Bash or `~/.zshrc` for Zsh to use it in future interactive shells.
@@ -102,7 +102,7 @@ Run these commands to verify Zig is installed correctly:
 ```bash
 # Check version
 zig version
-# Must output: 0.17.0 for these examples
+# Must output: 0.17.1 for these examples
 
 # Check environment
 zig env
@@ -123,7 +123,7 @@ From the directory where you saved the file, run
 zig test verify.zig
 ```
 
-With Zig 0.17.0, the last line reads `All 1 tests passed.`
+With Zig 0.17.1, the last line reads `All 1 tests passed.`
 
 ## Discussion
 
@@ -131,14 +131,14 @@ With Zig 0.17.0, the last line reads `All 1 tests passed.`
 
 When you run `zig version`, you'll see output like:
 ```
-0.17.0
+0.17.1
 ```
 
 This tells you exactly which version of Zig you're running. This matters because Zig is still evolving, and different versions have different features and APIs.
 
 ### Understanding `zig env`
 
-Run `zig env` to see which installation your shell selected. For the per-user installation above, `.zig_exe` should end in `/.zig/0.17.0/files/zig` and `.version` should be `"0.17.0"`. The `.std_dir` field shows where the standard library lives, and `.global_cache_dir` shows where Zig caches build artifacts.
+Run `zig env` to see which installation your shell selected. For the per-user installation above, `.zig_exe` should end in `/.zig/0.17.1/files/zig` and `.version` should be `"0.17.1"`. The `.std_dir` field shows where the standard library lives, and `.global_cache_dir` shows where Zig caches build artifacts.
 
 ### Code Formatting with `zig fmt`
 
@@ -215,7 +215,7 @@ zig init             # Create a new library project
 - **Solution**: You have multiple Zig installations. Check `which zig` (Unix) or `where zig` (Windows) to see which one is being used.
 
 **Problem**: Tests fail with weird errors
-- **Solution**: Make sure you're using Zig 0.17.0. Earlier versions have different APIs.
+- **Solution**: Make sure you're using Zig 0.17.1. Earlier versions have different APIs.
 
 **Problem**: Editor doesn't recognize Zig
 - **Solution**: Install the Zig Language Server (ZLS) for your editor. See [zigtools.org](https://zigtools.org/) for setup.

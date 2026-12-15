@@ -6,7 +6,7 @@ Save this complete program as [`hello.zig`](../../code/00-bootcamp/hello.zig). W
 {{#include ../../code/00-bootcamp/hello.zig}}
 ```
 
-Run the program with Zig 0.17.0.
+Run the program with Zig 0.17.1.
 
 ```bash
 zig run hello.zig

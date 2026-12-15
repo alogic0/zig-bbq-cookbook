@@ -60,10 +60,10 @@ pub fn sourceCopies(comptime build: anytype) !void {
 fn fixture() !testing.TmpDir {
     var tmp = testing.tmpDir(.{});
     errdefer tmp.cleanup();
-    for ([_][]const u8{ "src", "code", "theme/viewer", "assets", "tools/book/vendor/viewer" }) |dir| {
+    for ([_][]const u8{ "src", "code", "theme/viewer", "assets" }) |dir| {
         try tmp.dir.createDirPath(io, dir);
     }
-    for ([_][]const u8{ "theme/book.css", "theme/book.js", "tools/book/vendor/viewer/LICENSE" }) |file| {
+    for ([_][]const u8{ "theme/book.css", "theme/book.js", "theme/viewer/LICENSE" }) |file| {
         try tmp.dir.writeFile(io, .{ .sub_path = file, .data = "" });
     }
     try tmp.dir.writeFile(io, .{ .sub_path = "book.toml", .data = "[book]\ntitle = \"Fixture\"\nsrc = \"src\"\n" });
@@ -71,6 +71,42 @@ fn fixture() !testing.TmpDir {
     try tmp.dir.writeFile(io, .{ .sub_path = "src/README.md", .data = "# Fixture\n\n{{#include ../code/example.zig:example}}\n" });
     try tmp.dir.writeFile(io, .{ .sub_path = "code/example.zig", .data = "// ANCHOR: example\nOriginal content.\n// ANCHOR_END: example\n" });
     return tmp;
+}
+
+pub fn rendererOutput(comptime build: anytype) !void {
+    var tmp = try fixture();
+    defer tmp.cleanup();
+    const markdown =
+        \\# Heading
+        \\
+        \\[Details](#heading-2) and $x^2$.
+        \\
+        \\## Heading
+        \\
+        \\```zig
+        \\const n = 42;
+        \\```
+        \\
+        \\```mermaid
+        \\graph TD
+        \\  Start[Begin] --> Stop[Finish]
+        \\```
+    ;
+    try tmp.dir.writeFile(io, .{ .sub_path = "src/README.md", .data = markdown });
+    try build(testing.allocator, io, tmp.dir);
+    inline for (.{ "index", "print" }, .{ "", "p0-" }) |page, prefix| {
+        const html = try tmp.dir.readFileAlloc(io, "book/" ++ page ++ ".html", testing.allocator, .limited(1024 * 1024));
+        defer testing.allocator.free(html);
+        for ([_][]const u8{
+            "<h2 id=\"" ++ prefix ++ "heading-2\">",
+            "<a href=\"#" ++ prefix ++ "heading-2\">Details</a>",
+            "<span class=\"syntax-keyword\">const</span>",
+            "<math class=\"zig-math\"",
+            "class=\"zig-diagram-svg\"",
+        }) |expected| {
+            try testing.expect(std.mem.indexOf(u8, html, expected) != null);
+        }
+    }
 }
 
 pub fn failureRecovery(comptime build: anytype) !void {

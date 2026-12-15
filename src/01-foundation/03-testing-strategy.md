@@ -8,7 +8,7 @@ Testing is built into Zig. No external frameworks, no complex setup. Just write 
 
 - **Every recipe includes a test block** using `std.testing`
 - **Tests live alongside code** in the same file
-- **All code must be compilable** with Zig v0.17.0
+- **All code must be compilable** with Zig v0.17.1
 - **Tests ensure recipes don't break** on Zig version updates
 
 ## Basic Testing
