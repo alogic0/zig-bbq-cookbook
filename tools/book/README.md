@@ -1,19 +1,24 @@
 # Native book builder
 
-The book builder uses Zig 0.17.1 and the public `renderer` module from a
-checkout of `zig-markdown-viewer` next to the cookbook. For a new checkout,
-run these commands from the cookbook root to use the same revision as CI.
+Run `./build.sh book` from the cookbook root. Zig 0.17.1 fetches the
+Markdown Viewer package pinned in [build.zig.zon](build.zig.zon) and imports
+its public `renderer` module. Local builds and CI use the same package.
+The root recipe suite (`./build.sh test`) also uses Zig 0.17.1.
+
+To try a local Viewer checkout, pass its path to `--fork` for each build.
+For example, with the Viewer next to the cookbook, run these commands
+from the cookbook root.
 
 ```sh
-git clone https://github.com/alogic0/zig-markdown-viewer.git ../zig-markdown-viewer
-git -C ../zig-markdown-viewer checkout --detach 4a122d782644812d5601ba2655c78d5486d01a16
-./build.sh book
+./build.sh test-book --fork "$PWD/../zig-markdown-viewer"
+./build.sh book --fork "$PWD/../zig-markdown-viewer"
+tools/book/zig-out/bin/zig-bbq-book check "$PWD"
 ```
 
-If you already have a compatible sibling checkout, run `./build.sh book`
-directly. Local builds use the sibling's working files. The root recipe
-suite (`./build.sh test`) uses the same Zig 0.17.1 compiler as the builder.
-The generator renders Markdown and syntax highlighting at build time. The published pages need only static hosting.
+The last command checks the generated pages using the executable built
+with the local Viewer. Run `./build.sh book` again to return to the pinned
+package. The generator renders Markdown and syntax highlighting at build
+time. The published pages need only static hosting.
 
 `main.zig` assembles the site. `core.zig` handles configuration, SUMMARY,
 code includes, URL rewriting, print anchors and search text. Each page gets a
@@ -92,17 +97,16 @@ The generator calls `renderer.renderAllocOptions` with safe URLs enabled.
 Markdown Viewer selects the Markdown parser, math typesetter, syntax
 highlighter, regex and Mermaid revisions. Generated `build-info.json` records
 `renderer_version` from the imported module and `zig_version` from the compiler.
-CI pins the exact Viewer commit in `.github/workflows/gh-pages.yml`.
+The book manifest pins the exact Viewer commit and its Zig package hash.
 
 The HTML tokenizer adapter selects raw-text modes and restores whitespace
 around trimmed text spans. The optional tool and browser checks use
 zig-process 0.6.1 for child-process ownership.
 
-To upgrade the renderer, run the builder and browser checks with the new
-sibling revision. Compare chapter and print output, links, heading IDs and
-search entries. Publish the Viewer revision before updating the workflow
-pin and setup command above. For the tokenizer and process libraries, update
-the commit and package hash in `build.zig.zon`.
+To upgrade the renderer, test the candidate with `--fork`. Compare chapter
+and print output, links, heading IDs and search entries. Once the Viewer
+commit is published, update its URL and Zig package hash in `build.zig.zon`.
+Repeat the builder and browser checks with the pinned package.
 
 The styles under `theme/viewer/` remain at zig-markdown-viewer 0.21.4.
 The content stylesheet and math font are unchanged, and

@@ -4,7 +4,10 @@
     .fingerprint = 0x1e9a96b0e9509abc,
     .minimum_zig_version = "0.17.1",
     .dependencies = .{
-        .markdown_viewer = .{ .path = "../../../zig-markdown-viewer" },
+        .markdown_viewer = .{
+            .url = "git+https://github.com/alogic0/zig-markdown-viewer.git#4c57ec0542a600ca4883bb58c28106243ffec6b7",
+            .hash = "zig_markdown_viewer-0.46.1-22MftxaoNQBtSEB9bLw3Rc49pRUkCTrb_yJSXkdS0F0y",
+        },
         .html_tokenizer = .{
             .url = "git+https://github.com/alogic0/zig-html-tokenizer.git#a5cfa335a3066bdfa2224618c7b3c539584cf5af",
             .hash = "zig_html_tokenizer-0.1.0-e-neHvEmCQCvfIl0dQ8tee99oL1LvdDnq3LEQU5a5mSG",
