@@ -1,4 +1,4 @@
-// Recipe 20.1: Concurrent TCP servers with std.Io (Zig 0.17.0)
+// Recipe 20.1: Concurrent TCP servers with std.Io (Zig 0.17.1)
 const std = @import("std");
 const testing = std.testing;
 const net = std.Io.net;

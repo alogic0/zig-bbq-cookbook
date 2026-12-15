@@ -1,5 +1,5 @@
 // Recipe 3.1: Rounding numerical values
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe demonstrates various rounding operations on floating-point numbers
 // using Zig's built-in functions and math library.

@@ -1,5 +1,5 @@
 // Recipe 4.2: Delegating iteration
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe demonstrates how to delegate iteration to inner iterators,
 // creating composite iterators and wrapping existing iterators.

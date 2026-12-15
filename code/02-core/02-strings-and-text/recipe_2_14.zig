@@ -1,5 +1,5 @@
 // Recipe 2.14: Standardizing Unicode text with ICU
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // EDUCATIONAL FOCUS: This recipe demonstrates C library interoperability patterns.
 // For production code, consider pure-Zig alternatives like Ziglyph.

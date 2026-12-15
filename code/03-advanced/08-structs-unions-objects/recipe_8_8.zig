@@ -1,5 +1,5 @@
 // Recipe 8.8: Extending a Property in a Subclass
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 
 const std = @import("std");
 const testing = std.testing;

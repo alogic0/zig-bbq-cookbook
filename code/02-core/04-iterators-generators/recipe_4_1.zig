@@ -1,5 +1,5 @@
 // Recipe 4.1: Manually consuming an iterator
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe demonstrates the standard Zig iterator pattern using next()
 // returning ?T, and how to manually consume iterators.

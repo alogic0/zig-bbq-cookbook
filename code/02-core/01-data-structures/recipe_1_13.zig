@@ -1,5 +1,5 @@
 // Recipe 1.13: Sorting a List of Structs by a Common Field
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe demonstrates various sorting techniques, with special attention to
 // performance pitfalls when sorting by expensive-to-compute keys.

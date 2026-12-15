@@ -1,5 +1,5 @@
 // Recipe 11.1: Making HTTP Requests
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // Educational demonstration of HTTP client patterns in Zig.
 // The native client helper makes real requests and is tested against a local

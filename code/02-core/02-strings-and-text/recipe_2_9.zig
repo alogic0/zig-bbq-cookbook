@@ -1,5 +1,5 @@
 // Recipe 2.9: Interpolating variables in strings
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe demonstrates string formatting and variable interpolation
 // using std.fmt functions for building formatted strings.

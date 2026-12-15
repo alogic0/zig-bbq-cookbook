@@ -1,5 +1,5 @@
 // Recipe 3.10: Performing matrix and linear algebra calculations
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe demonstrates basic matrix operations and linear algebra
 // calculations using Zig's type system and memory safety features.

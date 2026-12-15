@@ -1,5 +1,5 @@
 // Recipe 2.8: Combining and concatenating strings
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe demonstrates various ways to combine and concatenate strings
 // using allocators, ArrayList, join, and format functions.

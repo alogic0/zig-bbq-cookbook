@@ -1,5 +1,5 @@
 // Recipe 3.6: Performing complex-valued math
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe demonstrates working with complex numbers using std.math.Complex
 // for mathematical, engineering, and signal processing applications.

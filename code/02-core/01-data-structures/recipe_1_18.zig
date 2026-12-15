@@ -1,5 +1,5 @@
 // Recipe 1.18: Mapping names to sequence elements
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe demonstrates different approaches to naming and accessing
 // elements in sequences: structs, tuples, and enums. Each has different

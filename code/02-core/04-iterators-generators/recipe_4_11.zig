@@ -1,5 +1,5 @@
 // Recipe 4.11: Iterating over multiple sequences simultaneously (Zip iterators)
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe demonstrates how to iterate over multiple sequences simultaneously,
 // combining values from different sources into tuples or structs.

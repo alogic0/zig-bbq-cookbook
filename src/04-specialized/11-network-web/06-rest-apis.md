@@ -525,7 +525,7 @@ Key patterns:
 
 ### Integration with HTTP Client
 
-Use Zig 0.17.0's `std.http.Client.fetch` for the transport layer. This standalone helper accepts a complete, encoded URL and an optional request body; it writes the response into caller-provided storage:
+Use Zig 0.17.1's `std.http.Client.fetch` for the transport layer. This standalone helper accepts a complete, encoded URL and an optional request body; it writes the response into caller-provided storage:
 
 ```zig
 pub fn sendRestRequest(io: std.Io, allocator: std.mem.Allocator, url: []const u8, method: std.http.Method, payload: ?[]const u8, response: *std.Io.Writer) !std.http.Status {

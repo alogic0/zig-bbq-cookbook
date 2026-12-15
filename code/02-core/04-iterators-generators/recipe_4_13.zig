@@ -1,5 +1,5 @@
 // Recipe 4.13: Creating data processing pipelines
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe demonstrates how to compose multiple iterator operations together
 // to create data processing pipelines without intermediate allocations.

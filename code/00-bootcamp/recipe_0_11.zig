@@ -1,5 +1,5 @@
 // Recipe 0.11: Optionals, Errors, and Resource Cleanup (EXPANDED)
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe covers optionals (?T), error unions (!T), and resource cleanup
 // with defer and errdefer.

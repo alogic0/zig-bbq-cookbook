@@ -1,5 +1,5 @@
 // Recipe 0.13: Testing and Debugging Fundamentals
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe covers creating tests, using std.testing, and debugging techniques.
 

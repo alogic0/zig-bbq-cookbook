@@ -1,4 +1,4 @@
-// Recipe 5.21: File positions and buffering in Zig 0.17.0
+// Recipe 5.21: File positions and buffering in Zig 0.17.1
 const std = @import("std");
 const testing = std.testing;
 

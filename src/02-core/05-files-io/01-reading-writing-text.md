@@ -194,9 +194,9 @@ pub fn processLargeFile(
 
 ## Discussion
 
-### Zig 0.17.0 I/O API
+### Zig 0.17.1 I/O API
 
-The examples use Zig 0.17.0's explicit I/O interfaces:
+The examples use Zig 0.17.1's explicit I/O interfaces:
 
 - **Explicit I/O and buffers**: Pass `io` and a buffer to `file.reader(io, &buffer)` and `file.writer(io, &buffer)`
 - **Access via interface**: Get the reader/writer interface with `&file_reader.interface`

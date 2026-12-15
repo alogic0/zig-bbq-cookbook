@@ -1,5 +1,5 @@
 // Recipe 1.12: Determining Most Frequently Occurring Items
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // Demonstrates frequency counting and finding most common elements using HashMaps.
 // Run: zig test code/02-core/01-data-structures/recipe_1_12.zig

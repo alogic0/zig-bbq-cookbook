@@ -1,5 +1,5 @@
 // Recipe 8.20: Implementing the Visitor Pattern
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 
 const std = @import("std");
 const testing = std.testing;

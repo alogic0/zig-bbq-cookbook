@@ -1,5 +1,5 @@
 // Recipe 20.4: Implementing a basic HTTP/1.1 parser from scratch
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 const std = @import("std");
 const testing = std.testing;
 const mem = std.mem;

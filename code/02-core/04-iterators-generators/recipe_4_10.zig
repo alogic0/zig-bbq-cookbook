@@ -1,5 +1,5 @@
 // Recipe 4.10: Iterating over index-value pairs
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe demonstrates how to iterate over sequences while tracking indices,
 // including Zig's built-in index syntax and custom enumerate patterns.

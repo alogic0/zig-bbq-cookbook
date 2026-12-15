@@ -1,5 +1,5 @@
 // Recipe 2.5: Searching and replacing text
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe demonstrates various approaches to replacing text in strings,
 // including single replacement, global replacement, and replace all.

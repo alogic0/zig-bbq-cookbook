@@ -1,5 +1,5 @@
 // Testing Strategy Examples
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This file demonstrates all testing patterns covered in the foundation guide.
 // Run: zig test code/01-foundation/testing_examples.zig

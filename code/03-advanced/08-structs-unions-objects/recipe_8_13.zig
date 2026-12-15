@@ -1,5 +1,5 @@
 // Recipe 8.13: Implementing a Data Model or Type System
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 
 const std = @import("std");
 const testing = std.testing;

@@ -1,5 +1,5 @@
 // Recipe 3.8: Calculating with fractions
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe demonstrates implementing rational number (fraction) arithmetic
 // for exact calculations without floating-point precision loss.

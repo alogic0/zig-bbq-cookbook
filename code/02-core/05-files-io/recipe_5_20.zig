@@ -1,5 +1,5 @@
 // Recipe 5.20: Using Directory Handles for Testable File Operations
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe demonstrates Zig's directory-handle-based filesystem API,
 // showing how to write testable file operations using Dir handles instead

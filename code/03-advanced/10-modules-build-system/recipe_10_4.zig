@@ -1,5 +1,5 @@
 // Recipe 10.4: Splitting a Module into Multiple Files
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe demonstrates how to split a large module into multiple files
 // while maintaining a clean public API through an aggregator module.

@@ -1,5 +1,5 @@
 // Recipe 3.2: Performing accurate decimal calculations
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe demonstrates fixed-point arithmetic for accurate decimal calculations,
 // avoiding floating-point precision issues common in financial and precise calculations.

@@ -586,7 +586,7 @@ pub fn isExpired(self: *const OAuth2Token, io: std.Io) bool {
 
 The recipe simulates token exchange. A real token request sends a form-encoded POST body to the HTTPS token endpoint. Encode every field value, including the authorization code, client ID, redirect URI, and PKCE verifier, before joining the fields with `&`.
 
-This helper sends an already encoded body using Zig 0.17.0's HTTP API:
+This helper sends an already encoded body using Zig 0.17.1's HTTP API:
 
 ```zig
 pub fn postTokenRequest(io: std.Io, allocator: std.mem.Allocator, endpoint: []const u8, encoded_form: []const u8, response: *std.Io.Writer) !std.http.Status {

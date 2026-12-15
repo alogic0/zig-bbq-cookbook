@@ -1,5 +1,5 @@
 // Recipe 2.10: Aligning text strings
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe demonstrates text alignment and formatting for tables,
 // columns, and structured output.

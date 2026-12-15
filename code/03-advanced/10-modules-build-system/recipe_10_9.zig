@@ -1,5 +1,5 @@
 // Recipe 10.9: Adding Directories to the Build Path
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe demonstrates how to organize code across multiple directories
 // and configure the build system to find modules in different locations.

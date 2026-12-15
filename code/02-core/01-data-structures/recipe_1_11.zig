@@ -1,5 +1,5 @@
 // Recipe 1.11: Naming Slices and Indices
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // Demonstrates using named constants and descriptive patterns for slice operations.
 // Run: zig test code/02-core/01-data-structures/recipe_1_11.zig

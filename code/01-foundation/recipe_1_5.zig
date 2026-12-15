@@ -1,5 +1,5 @@
 // Recipe 1.5: Build Modes and Safety Features
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe demonstrates Zig's build modes and safety features,
 // showing how different optimization levels affect runtime safety checks.

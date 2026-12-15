@@ -123,13 +123,15 @@ var dec = Decompress.init(&reader, .gzip, &.{});
 
 ### Note on Compression
 
-As of Zig 0.17.0, the compression side of `std.compress.flate` is not yet fully implemented. For creating gzip/zlib files, you'll need to:
+Zig 0.17.1 can also write gzip and zlib streams. Initialize
+`std.compress.flate.Compress` with a buffered output writer, a working
+buffer of at least `std.compress.flate.max_window_len` bytes, the desired
+container (`.gzip` or `.zlib`) and a compression level such as `.level_6`.
+Write the input to `compressor.writer`, then call `try compressor.finish()`
+to complete the stream and flush the underlying output writer separately.
 
-1. Use external tools (`gzip`, `zlib`)
-2. Wait for Zig stdlib completion
-3. Use a third-party Zig compression library
-
-Decompression (reading) works perfectly and is production-ready.
+The tests for this recipe use the system `gzip` command and Python's `zlib`
+module to generate inputs for Zig's decompressor.
 
 ### Related Functions
 

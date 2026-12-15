@@ -1,5 +1,5 @@
 // Recipe 0.14: Projects, Modules, and Dependencies
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe covers project structure, modules, and the build system.
 

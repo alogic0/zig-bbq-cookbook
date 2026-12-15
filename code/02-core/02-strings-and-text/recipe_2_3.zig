@@ -1,5 +1,5 @@
 // Recipe 2.3: Matching strings using shell wildcard patterns
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe demonstrates implementing simple glob-style wildcard matching
 // similar to shell filename patterns (* and ?).

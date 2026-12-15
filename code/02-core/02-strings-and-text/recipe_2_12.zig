@@ -1,5 +1,5 @@
 // Recipe 2.12: Handling byte strings vs unicode strings
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe demonstrates the difference between byte strings and Unicode strings,
 // UTF-8 iteration, validation, and proper Unicode handling in Zig.

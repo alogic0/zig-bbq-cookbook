@@ -1,5 +1,5 @@
 // Recipe 1.2: Working with Slices
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // Demonstrates how to work with Zig's slice type for safe array manipulation.
 // Run: zig test code/02-core/01-data-structures/recipe_1_2.zig

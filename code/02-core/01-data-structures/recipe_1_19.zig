@@ -1,5 +1,5 @@
 // Recipe 1.19: Transforming and reducing data simultaneously
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe demonstrates idiomatic approaches to transforming and reducing
 // data in Zig using explicit loops rather than functional-style chains.

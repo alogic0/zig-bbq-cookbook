@@ -1,5 +1,5 @@
 // Recipe 3.11: Picking things at random
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe demonstrates using Zig's random number generation facilities
 // for various randomization tasks using std.rand.

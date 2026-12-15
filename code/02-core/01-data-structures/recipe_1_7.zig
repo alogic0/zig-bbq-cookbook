@@ -1,5 +1,5 @@
 // Recipe 1.7: Keeping Dictionaries in Order
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // Demonstrates ArrayHashMap for maintaining insertion order in hash maps.
 // Run: zig test code/02-core/01-data-structures/recipe_1_7.zig

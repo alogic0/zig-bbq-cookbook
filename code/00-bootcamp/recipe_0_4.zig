@@ -1,5 +1,5 @@
 // Recipe 0.4: Variables, Constants, and Type Inference
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe demonstrates how to declare variables and constants,
 // understand mutability, and work with type inference.

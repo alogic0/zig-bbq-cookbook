@@ -1,5 +1,5 @@
 // Recipe 11.3: WebSocket Communication
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // Educational demonstration of WebSocket patterns in Zig.
 // Shows WebSocket frame structure, handshake, and message handling patterns.

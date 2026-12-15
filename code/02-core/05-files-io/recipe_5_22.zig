@@ -1,5 +1,5 @@
 // Recipe 5.22: Common File I/O Errors and Solutions
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe demonstrates common file I/O errors and how to handle them properly.
 // Understanding these errors helps write robust file handling code.

@@ -1,5 +1,5 @@
 // Recipe 5.4: Reading and writing binary data
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe demonstrates reading and writing binary data to files, including
 // integers, floats, packed structs, and handling endianness for cross-platform files.

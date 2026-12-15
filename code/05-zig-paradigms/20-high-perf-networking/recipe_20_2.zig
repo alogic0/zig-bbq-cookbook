@@ -1,4 +1,4 @@
-// Recipe 20.2: File transfers with Zig 0.17.0
+// Recipe 20.2: File transfers with Zig 0.17.1
 const std = @import("std");
 const testing = std.testing;
 

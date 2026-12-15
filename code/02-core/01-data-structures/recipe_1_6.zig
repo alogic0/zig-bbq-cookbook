@@ -1,5 +1,5 @@
 // Recipe 1.6: Mapping Keys to Multiple Values
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // Demonstrates how to create multimap structures where keys have multiple values.
 // Run: zig test code/02-core/01-data-structures/recipe_1_6.zig

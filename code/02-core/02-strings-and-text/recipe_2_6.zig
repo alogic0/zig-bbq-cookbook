@@ -1,5 +1,5 @@
 // Recipe 2.6: Searching and replacing case-insensitive text
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe demonstrates case-insensitive string operations including
 // searching, replacing, and comparing text regardless of case.

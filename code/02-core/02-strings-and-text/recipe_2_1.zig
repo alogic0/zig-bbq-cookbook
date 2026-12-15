@@ -1,5 +1,5 @@
 // Recipe 2.1: Splitting strings on any of multiple delimiters
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe demonstrates various approaches to splitting strings in Zig
 // using the standard library's tokenization and splitting functions.

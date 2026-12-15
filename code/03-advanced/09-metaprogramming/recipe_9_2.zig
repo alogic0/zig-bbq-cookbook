@@ -1,5 +1,5 @@
 // Recipe 9.2: Preserving Function Metadata When Writing Decorators
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 
 const std = @import("std");
 const testing = std.testing;

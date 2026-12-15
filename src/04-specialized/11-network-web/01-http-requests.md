@@ -6,7 +6,7 @@ You want to make HTTP requests in Zig, similar to Python's `requests` library. Y
 
 ## Solution
 
-Zig 0.17.0's `std.http.Client` takes both an allocator and a `std.Io` implementation. Its `fetch` method sends a request and streams the response body into a writer supplied by the caller.
+Zig 0.17.1's `std.http.Client` takes both an allocator and a `std.Io` implementation. Its `fetch` method sends a request and streams the response body into a writer supplied by the caller.
 
 ### Native HTTP Requests
 

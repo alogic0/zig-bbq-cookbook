@@ -1,5 +1,5 @@
 // Recipe 1.17: Extracting a subset of a dictionary
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe demonstrates how to extract a subset of key-value pairs from
 // a hashmap based on keys or value criteria.

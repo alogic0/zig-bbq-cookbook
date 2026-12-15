@@ -1,5 +1,5 @@
 // Error Handling Patterns
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This file demonstrates all error handling patterns covered in the foundation guide.
 // Run: zig test code/01-foundation/error_handling.zig

@@ -1,5 +1,5 @@
 // Recipe 4.9: Iterating over all possible combinations or permutations
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe demonstrates algorithms for generating combinations and permutations,
 // from basic recursive approaches to advanced iterative algorithms like Knuth's

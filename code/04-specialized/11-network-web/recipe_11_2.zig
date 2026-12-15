@@ -1,5 +1,5 @@
 // Recipe 11.2: Working with JSON APIs
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // Educational demonstration of JSON API patterns in Zig.
 // Shows JSON parsing, serialization, and API interaction patterns.

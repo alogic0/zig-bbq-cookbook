@@ -1,5 +1,5 @@
 // Recipe 1.8: Calculating with Dictionaries
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // Demonstrates calculations and transformations on HashMap values.
 // Run: zig test code/02-core/01-data-structures/recipe_1_8.zig

@@ -1,5 +1,5 @@
 // Recipe 10.10: Importing Modules Using a Name Given in a String
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe demonstrates working with dynamic module selection in Zig.
 // Unlike Python's importlib, Zig's @import requires compile-time known strings.

@@ -1,5 +1,5 @@
 // Recipe 4.4: Implementing the iterator protocol
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe demonstrates creating a standardized iterator protocol and
 // generic utilities that work with any conforming iterator.

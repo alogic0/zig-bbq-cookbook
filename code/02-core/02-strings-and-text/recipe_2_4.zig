@@ -1,5 +1,5 @@
 // Recipe 2.4: Matching and searching for text patterns
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe demonstrates various string searching techniques in Zig
 // using std.mem functions for substring search and pattern matching.

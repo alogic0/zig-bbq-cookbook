@@ -1,5 +1,5 @@
 // Recipe 9.5: Enforcing Type Checking on a Function Using a Decorator
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 
 const std = @import("std");
 const testing = std.testing;

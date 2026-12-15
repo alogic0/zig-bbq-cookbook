@@ -1,5 +1,5 @@
 // Recipe 1.10: Removing Duplicates While Maintaining Order
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // Demonstrates deduplication techniques while preserving insertion order.
 // Run: zig test code/02-core/01-data-structures/recipe_1_10.zig

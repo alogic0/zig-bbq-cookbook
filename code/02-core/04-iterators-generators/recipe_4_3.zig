@@ -1,5 +1,5 @@
 // Recipe 4.3: Creating new iteration patterns
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe demonstrates creating custom iterator patterns with complex
 // state management, including stateful generators and iterators with memory.

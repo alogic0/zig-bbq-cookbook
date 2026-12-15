@@ -1,4 +1,4 @@
-// Recipe 20.5: IPv4 multicast with Zig 0.17.0 (Linux)
+// Recipe 20.5: IPv4 multicast with Zig 0.17.1 (Linux)
 const std = @import("std");
 const testing = std.testing;
 const net = std.Io.net;

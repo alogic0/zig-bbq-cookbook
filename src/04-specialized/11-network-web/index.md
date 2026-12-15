@@ -1,6 +1,6 @@
 # Chapter 11: Network and Web Programming
 
-Build HTTP clients with Zig 0.17.0's `std.http.Client` and learn application-level networking patterns.
+Build HTTP clients with Zig 0.17.1's `std.http.Client` and learn application-level networking patterns.
 
 ## Topics
 

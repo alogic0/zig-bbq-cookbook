@@ -1,5 +1,5 @@
 // Recipe 5.2: Printing to a file
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe demonstrates how to use formatted printing to write data to files,
 // similar to how std.debug.print works for stdout but directed to file handles.

@@ -1,5 +1,5 @@
 // Recipe 5.1: Reading and writing text data
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe demonstrates how to efficiently read and write text files using
 // buffered I/O operations, handle line-by-line processing, and manage file resources.

@@ -1,5 +1,5 @@
 // Recipe 11.4: Building a Simple HTTP Server
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // Educational demonstration of HTTP server patterns in Zig.
 // Shows request parsing, response building, routing, and middleware patterns.

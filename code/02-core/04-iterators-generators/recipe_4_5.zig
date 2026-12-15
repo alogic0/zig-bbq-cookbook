@@ -1,5 +1,5 @@
 // Recipe 4.5: Iterating in reverse
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe demonstrates various patterns for iterating in reverse order,
 // including reverse iterators, bidirectional iteration, and reverse views.

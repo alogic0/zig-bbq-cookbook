@@ -1,5 +1,5 @@
 // Recipe 8.11: Simplifying the Initialization of Data Structures
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 
 const std = @import("std");
 const testing = std.testing;

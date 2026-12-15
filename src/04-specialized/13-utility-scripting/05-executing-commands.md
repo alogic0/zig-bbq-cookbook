@@ -38,7 +38,7 @@ Writing a large input before reading stdout can deadlock when both pipes fill. T
 {{#include ../../../code/04-specialized/13-utility-scripting/recipe_13_5.zig:exec_with_timeout}}
 ```
 
-Convert a duration to a deadline once so repeated I/O operations share one time budget. In Zig 0.17.0, `std.process.run` applies this timeout while collecting output. If a child closes both output pipes and then keeps running, its final wait is not covered by that timeout. Use separately supervised process execution when the entire process lifetime must have a deadline.
+Convert a duration to a deadline once so repeated I/O operations share one time budget. In Zig 0.17.1, `std.process.run` applies this timeout while collecting output. If a child closes both output pipes and then keeps running, its final wait is not covered by that timeout. Use separately supervised process execution when the entire process lifetime must have a deadline.
 
 ### Environment and Working Directory
 

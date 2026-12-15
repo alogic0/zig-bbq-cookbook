@@ -1,5 +1,5 @@
 // Recipe 8.12: Defining an Interface or Abstract Base Class
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 
 const std = @import("std");
 const testing = std.testing;

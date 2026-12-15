@@ -1,5 +1,5 @@
 // Recipe 0.9: Understanding Pointers and References (CRITICAL)
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This is essential for beginners from garbage-collected languages.
 // Understand when and how to use pointers in Zig.

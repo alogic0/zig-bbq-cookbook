@@ -1,5 +1,5 @@
 // Recipe 9.17: Initializing Struct Members at Definition Time
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe demonstrates compile-time struct initialization patterns,
 // default values, and automatic field population.

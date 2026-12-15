@@ -1,5 +1,5 @@
 // Recipe 8.5: Encapsulating Names in a Struct
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 
 const std = @import("std");
 

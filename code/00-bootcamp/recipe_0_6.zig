@@ -1,5 +1,5 @@
 // Recipe 0.6: Arrays, ArrayLists, and Slices (CRITICAL)
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This is the #1 confusion point for Zig beginners!
 // This recipe clarifies the three fundamental sequence types in Zig.

@@ -1,5 +1,5 @@
 // Recipe 0.12: Understanding Allocators (CRITICAL)
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This is critical for beginners from garbage-collected languages.
 // Zig requires explicit memory allocation - no hidden allocations.

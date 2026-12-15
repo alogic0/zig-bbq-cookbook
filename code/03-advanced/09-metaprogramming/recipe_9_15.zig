@@ -1,5 +1,5 @@
 // Recipe 9.15: Enforcing Coding Conventions in Structs
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe demonstrates how to use compile-time validation to enforce
 // naming conventions, field requirements, and structural patterns in structs.

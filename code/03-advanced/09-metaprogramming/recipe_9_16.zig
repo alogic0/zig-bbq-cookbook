@@ -1,5 +1,5 @@
 // Recipe 9.16: Defining Structs Programmatically
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe demonstrates how to create struct types at compile time using @Type.
 // All struct generation happens during compilation with zero runtime overhead.

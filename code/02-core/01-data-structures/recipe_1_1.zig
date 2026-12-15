@@ -1,5 +1,5 @@
 // Recipe 1.1: Unpacking and Destructuring
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // Demonstrates how to unpack tuples and arrays into separate variables.
 // Run: zig test code/02-core/01-data-structures/recipe_1_1.zig

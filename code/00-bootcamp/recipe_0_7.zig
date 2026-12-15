@@ -1,5 +1,5 @@
 // Recipe 0.7: Functions and the Standard Library (EXPANDED)
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe covers defining functions, working with the standard library,
 // and introduces basic comptime parameters for generic functions.

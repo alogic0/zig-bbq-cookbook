@@ -1,5 +1,5 @@
 // Recipe 0.5: Primitive Data and Basic Arrays
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe demonstrates Zig's primitive types (integers, floats, booleans)
 // and basic fixed-size arrays.

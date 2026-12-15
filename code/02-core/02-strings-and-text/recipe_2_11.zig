@@ -1,5 +1,5 @@
 // Recipe 2.11: Reformatting text to fixed columns
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe demonstrates text wrapping, word breaking, and reformatting
 // text to fit within fixed column widths.

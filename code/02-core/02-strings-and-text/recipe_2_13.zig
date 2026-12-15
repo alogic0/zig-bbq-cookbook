@@ -1,5 +1,5 @@
 // Recipe 2.13: Sanitizing and Cleaning Up Text
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // Advanced text sanitization including whitespace normalization, line ending
 // conversion, URL encoding/decoding, ANSI escape code removal, and HTML entity

@@ -1,5 +1,5 @@
 // Recipe 10.11: Distributing Packages
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe demonstrates how to prepare and distribute Zig packages.
 // Unlike Python's setup.py and PyPI, Zig uses build.zig.zon and Git-based packages.

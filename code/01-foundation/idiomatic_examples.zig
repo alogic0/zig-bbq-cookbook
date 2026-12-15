@@ -1,5 +1,5 @@
 // Idiomatic Zig Examples
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This file demonstrates all the idiomatic patterns covered in the foundation guide.
 // Run: zig test code/01-foundation/idiomatic_examples.zig

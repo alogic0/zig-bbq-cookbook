@@ -38,7 +38,7 @@ Custom allocators give you precise control over memory management, enabling spec
 
 ### The Allocator Interface
 
-In Zig 0.17.0, the `std.mem.Allocator` interface requires a VTable with four functions:
+In Zig 0.17.1, the `std.mem.Allocator` interface requires a VTable with four functions:
 
 **alloc**: Allocate memory of a given size and alignment. Returns a pointer or null on failure.
 
@@ -56,7 +56,7 @@ Each function receives:
 
 ### Alignment Handling
 
-In Zig 0.17.0, allocator vtable functions receive alignment as `std.mem.Alignment`:
+In Zig 0.17.1, allocator vtable functions receive alignment as `std.mem.Alignment`:
 
 ```zig
 fn alloc(ctx: *anyopaque, len: usize, ptr_align: std.mem.Alignment, ret_addr: usize) ?[*]u8
@@ -124,7 +124,7 @@ This verifies your code correctly handles allocation failures, a critical requir
 
 ### The remap Function
 
-The `remap` function is required in Zig 0.17.0's allocator interface. It attempts to reallocate memory to a new size, potentially moving it to a different location.
+The `remap` function is required in Zig 0.17.1's allocator interface. It attempts to reallocate memory to a new size, potentially moving it to a different location.
 
 For simple allocators that don't support reallocation:
 

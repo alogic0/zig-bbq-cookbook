@@ -499,9 +499,9 @@ This minimal helper truncates the destination and can leave partial output after
 - Verify content types
 - Use HTTPS for sensitive transfers
 
-### Zig 0.17.0 ArrayList API
+### Zig 0.17.1 ArrayList API
 
-This code uses the unmanaged ArrayList pattern in Zig 0.17.0:
+This code uses the unmanaged ArrayList pattern in Zig 0.17.1:
 
 ```zig
 var buffer = std.ArrayList(u8).empty;

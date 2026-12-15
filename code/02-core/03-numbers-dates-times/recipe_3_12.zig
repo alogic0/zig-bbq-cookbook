@@ -1,5 +1,5 @@
 // Recipe 3.12: Basic time conversions
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // std.time supplies unit constants. std.Io supplies clocks, typed durations,
 // and sleeping through the caller's I/O implementation.

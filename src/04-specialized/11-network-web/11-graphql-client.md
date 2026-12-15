@@ -532,7 +532,7 @@ defer allocator.free(graphql);
 
 ### Real Implementation Considerations
 
-The recipe models GraphQL requests and responses. To send a serialized GraphQL JSON document with Zig 0.17.0, use `fetch` with a POST payload:
+The recipe models GraphQL requests and responses. To send a serialized GraphQL JSON document with Zig 0.17.1, use `fetch` with a POST payload:
 
 ```zig
 pub fn postGraphql(io: std.Io, allocator: std.mem.Allocator, endpoint: []const u8, json_payload: []const u8, response: *std.Io.Writer) !std.http.Status {

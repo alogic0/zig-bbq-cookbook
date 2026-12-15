@@ -1,5 +1,5 @@
 // Recipe 3.4: Working with binary, octal, and hexadecimal integers
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe demonstrates working with integers in different bases: binary, octal,
 // and hexadecimal - including parsing, conversion, and bitwise operations.

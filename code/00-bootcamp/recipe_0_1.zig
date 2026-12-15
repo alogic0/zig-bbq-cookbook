@@ -1,5 +1,5 @@
 // Recipe 0.1: Understanding Zig's Philosophy
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe demonstrates the core principles that make Zig different from
 // other languages. These examples show why Zig makes the choices it does.

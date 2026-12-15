@@ -1,5 +1,5 @@
 // Recipe 6.6: Interacting with a Relational Database (SQLite)
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe demonstrates two approaches to SQLite database interaction:
 // 1. Beginner: Using a simple wrapper library (zqlite.zig)

@@ -377,7 +377,7 @@ test "read xml file" {
 
 ### Using C Libraries
 
-For full XML support, use a library such as libxml2. In Zig 0.17.0, generate a header including `<libxml/parser.h>` and `<libxml/tree.h>` and translate it with `b.addTranslateC`. Use `translated.linkSystemLibrary("xml2", .{})` to discover its include paths through pkg-config, expose `translated.createModule()` as `c`, and link libc and `xml2` on the application module. See [Recipe 15.1](../../04-specialized/15-c-interoperability/01-accessing-c-code.md) for the build pattern.
+For full XML support, use a library such as libxml2. In Zig 0.17.1, generate a header including `<libxml/parser.h>` and `<libxml/tree.h>` and translate it with `b.addTranslateC`. Use `translated.linkSystemLibrary("xml2", .{})` to discover its include paths through pkg-config, expose `translated.createModule()` as `c`, and link libc and `xml2` on the application module. See [Recipe 15.1](../../04-specialized/15-c-interoperability/01-accessing-c-code.md) for the build pattern.
 
 The application then imports the generated module:
 

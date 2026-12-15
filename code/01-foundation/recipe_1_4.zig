@@ -1,5 +1,5 @@
 // Recipe 1.4: When to Pass by Pointer vs Value
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe demonstrates when to pass arguments by value vs by pointer,
 // covering performance considerations, mutability requirements, and Zig idioms.

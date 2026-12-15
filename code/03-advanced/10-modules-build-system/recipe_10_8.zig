@@ -1,5 +1,5 @@
 // Recipe 10.8: Reading Datafiles Within a Package
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe demonstrates how to access data files packaged with your code.
 // Unlike Python's importlib.resources or pkg_resources, Zig provides compile-time

@@ -1,5 +1,5 @@
 // Recipe 1.16: Filtering sequence elements
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe demonstrates idiomatic filtering of sequence elements in Zig
 // using ArrayList and explicit loops rather than functional-style iterators.

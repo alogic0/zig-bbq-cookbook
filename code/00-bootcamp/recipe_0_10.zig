@@ -1,5 +1,5 @@
 // Recipe 0.10: Structs, Enums, and Simple Data Models
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe covers creating custom types with structs, enums,
 // and tagged unions for simple data modeling.

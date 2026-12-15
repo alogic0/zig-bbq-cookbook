@@ -1,5 +1,5 @@
 // Recipe 10.7: Making a Directory or Zip File Runnable as a Main Script
-// Target Zig Version: 0.17.0
+// Target Zig Version: 0.17.1
 //
 // This recipe demonstrates Zig's approach to creating executable packages.
 // Unlike Python's __main__.py pattern, Zig uses build.zig to define entry points.
