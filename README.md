@@ -6,6 +6,7 @@
 
 <p align="center">
   <a href="https://alogic0.github.io/zig-bbq-cookbook/"><strong>Read the Cookbook Online</strong></a>
+  · <a href="https://alogic0.github.io/zig-bbq-cookbook/zig-bbq-cookbook.zip"><strong>Download ZIP</strong></a>
 </p>
 
 <p align="center">
@@ -50,6 +51,9 @@ The Zig BBQ Cookbook is a comprehensive, cookbook-style guide teaching Zig progr
 - **Phase 5: Zig Paradigms** - 32/32 recipes (100%)
 
 ## Quick Start
+
+To read offline, extract the entire ZIP and open `book/index.html` in your
+browser. Reading and searching the book require no local server or Zig compiler.
 
 ### Requirements
 
@@ -147,11 +151,13 @@ To enable publishing in a new fork:
 3. Push the workflow to `main`, or select **Build and deploy Zig cookbook →
    Run workflow** in the Actions tab with `main` selected.
 
-The workflow uploads the generated site as a Pages artifact; no `gh-pages`
-branch or personal access token is needed. Only the deployment job receives
-Pages write permission. If you fork this repository under another owner,
-update the site links in this README and the repository/edit URLs in
-`book.toml`. See GitHub's [publishing source instructions](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
+The workflow packages the checked `book/` directory, extracts the ZIP and
+compares key files before adding `zig-bbq-cookbook.zip` to the Pages artifact.
+Each successful deployment updates the site and the offline download together.
+Only the deployment job receives Pages write permission. If you fork this
+repository under another owner, update the site links in this README and
+`src/README.md` and the repository/edit URLs in `book.toml`.
+See GitHub's [publishing source instructions](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
 for the repository settings.
 
 ### Checks with local Zig tools

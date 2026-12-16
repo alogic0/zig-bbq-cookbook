@@ -2,6 +2,10 @@
 
 Welcome to the Zig BBQ Cookbook - your comprehensive guide to Zig programming through practical, tested recipes.
 
+**[Download the latest cookbook (ZIP)](https://alogic0.github.io/zig-bbq-cookbook/zig-bbq-cookbook.zip)** for offline reading.
+Extract the entire archive and open `book/index.html` in your browser.
+Search, navigation and code examples work offline.
+
 ## About This Book
 
 This cookbook is organized into 5 phases covering 20 chapters with ~200 recipes:
